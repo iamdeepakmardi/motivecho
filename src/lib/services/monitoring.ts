@@ -5,12 +5,25 @@ import { runCompetitorCrawl, CrawlExecutionResult } from "./crawler/engine";
 
 let memoryMonitoringJobs: MonitoringJob[] = [];
 
+/** Converts a monitoring frequency string to milliseconds */
+function frequencyToMs(frequency: string): number {
+  switch (frequency) {
+    case "hourly":
+      return 60 * 60 * 1000;
+    case "weekly":
+      return 7 * 24 * 60 * 60 * 1000;
+    case "daily":
+    default:
+      return 24 * 60 * 60 * 1000;
+  }
+}
+
 export async function getMonitoringJobs(): Promise<MonitoringJob[]> {
   if (db) {
     try {
       const records = await db.query.monitoringJobs.findMany();
       if (records.length > 0) {
-        return records.map(r => ({
+        return records.map((r) => ({
           id: r.id,
           competitorId: r.competitorId,
           pagesMonitored: r.pagesMonitored,
@@ -27,21 +40,22 @@ export async function getMonitoringJobs(): Promise<MonitoringJob[]> {
 }
 
 export async function triggerImmediateScan(
-  competitorId: string, 
-  extra?: { competitorName?: string; domain?: string; url?: string }
+  competitorId: string,
+  extra?: { competitorName?: string; domain?: string; url?: string; monitoringFrequency?: string }
 ): Promise<CrawlExecutionResult> {
-  const result = await runCompetitorCrawl({ 
+  const result = await runCompetitorCrawl({
     competitorId,
     competitorName: extra?.competitorName,
     domain: extra?.domain,
     url: extra?.url,
   });
 
-  // Update job timestamps in memory & db
   const now = new Date();
-  const nextScan = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  // Use the competitor's actual monitoring frequency for correct next scan scheduling
+  const frequencyMs = frequencyToMs(extra?.monitoringFrequency || "daily");
+  const nextScan = new Date(now.getTime() + frequencyMs);
 
-  memoryMonitoringJobs = memoryMonitoringJobs.map(job => {
+  memoryMonitoringJobs = memoryMonitoringJobs.map((job) => {
     if (job.competitorId === competitorId) {
       return {
         ...job,
@@ -54,7 +68,8 @@ export async function triggerImmediateScan(
 
   if (db) {
     try {
-      await db.update(schema.monitoringJobs)
+      await db
+        .update(schema.monitoringJobs)
         .set({ lastScanAt: now, nextScanAt: nextScan })
         .where(eq(schema.monitoringJobs.competitorId, competitorId));
     } catch (err) {
@@ -66,7 +81,7 @@ export async function triggerImmediateScan(
 }
 
 export async function toggleJobStatus(competitorId: string): Promise<MonitoringJob | null> {
-  const job = memoryMonitoringJobs.find(j => j.competitorId === competitorId);
+  const job = memoryMonitoringJobs.find((j) => j.competitorId === competitorId);
   if (!job) return null;
 
   const nextStatus = job.status === "active" ? "paused" : "active";
@@ -74,7 +89,8 @@ export async function toggleJobStatus(competitorId: string): Promise<MonitoringJ
 
   if (db) {
     try {
-      await db.update(schema.monitoringJobs)
+      await db
+        .update(schema.monitoringJobs)
         .set({ status: nextStatus })
         .where(eq(schema.monitoringJobs.competitorId, competitorId));
     } catch (err) {

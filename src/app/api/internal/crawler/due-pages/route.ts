@@ -1,0 +1,276 @@
+import { NextResponse } from "next/server";
+import { db, schema } from "@/lib/db";
+import { lte, eq, and } from "drizzle-orm";
+import { addChange } from "@/lib/services/changes";
+import { sendHighImpactAlertEmail } from "@/lib/services/email/resend";
+import { Change } from "@/lib/mock-data/types";
+
+const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
+
+/** Validates the Worker's bearer token */
+function isAuthorized(request: Request): boolean {
+  if (!INTERNAL_API_SECRET) return true; // allow in dev when not configured
+  const authHeader = request.headers.get("Authorization");
+  return authHeader === `Bearer ${INTERNAL_API_SECRET}`;
+}
+
+/**
+ * GET /api/internal/crawler/due-pages
+ *
+ * Returns all competitor pages that are due for a crawl (nextScanAt <= now, status active).
+ * Also supports:
+ *   ?previousSnapshot=1&pageId=<id> — returns the previous snapshot text for a page
+ */
+export async function GET(request: Request) {
+  if (!isAuthorized(request)) {
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+
+  // Fetch previous snapshot for a specific page
+  if (searchParams.get("previousSnapshot") === "1") {
+    const pageId = searchParams.get("pageId");
+    if (!pageId) {
+      return NextResponse.json({ success: false, error: "pageId required" }, { status: 400 });
+    }
+
+    if (!db) {
+      return NextResponse.json({ success: true, data: null });
+    }
+
+    try {
+      const snap = await db.query.snapshots.findFirst({
+        where: eq(schema.snapshots.competitorPageId, pageId),
+        orderBy: (snapshots, { desc }) => [desc(snapshots.createdAt)],
+      });
+
+      return NextResponse.json({
+        success: true,
+        data: snap
+          ? { id: snap.id, text: snap.textContentSnippet || "" }
+          : null,
+      });
+    } catch (err) {
+      console.error("GET due-pages previousSnapshot error:", err);
+      return NextResponse.json({ success: true, data: null });
+    }
+  }
+
+  // Normal path: return due pages
+  if (!db) {
+    return NextResponse.json({ success: true, data: [] });
+  }
+
+  try {
+    const now = new Date();
+
+    // Get active monitoring jobs where nextScanAt <= now
+    const dueJobs = await db.query.monitoringJobs.findMany({
+      where: and(
+        eq(schema.monitoringJobs.status, "active"),
+        lte(schema.monitoringJobs.nextScanAt, now)
+      ),
+    });
+
+    if (dueJobs.length === 0) {
+      return NextResponse.json({ success: true, data: [] });
+    }
+
+    const competitorIds = dueJobs.map((j) => j.competitorId);
+
+    // Get all active pages for due competitors
+    const pages: Array<{
+      pageId: string;
+      competitorId: string;
+      competitorName: string;
+      domain: string;
+      url: string;
+      pageType: string;
+      requiresBrowser: boolean;
+      previousHash: string | null;
+      monitoringFrequency: string;
+    }> = [];
+
+    for (const competitorId of competitorIds) {
+      const competitor = await db.query.competitors.findFirst({
+        where: eq(schema.competitors.id, competitorId),
+      });
+
+      if (!competitor || competitor.status !== "active") continue;
+
+      const competitorPages = await db.query.competitorPages.findMany({
+        where: and(
+          eq(schema.competitorPages.competitorId, competitorId),
+          eq(schema.competitorPages.status, "active")
+        ),
+      });
+
+      for (const page of competitorPages) {
+        pages.push({
+          pageId: page.id,
+          competitorId: competitor.id,
+          competitorName: competitor.name,
+          domain: competitor.domain,
+          url: page.url,
+          pageType: page.pageType,
+          requiresBrowser: page.requiresBrowser,
+          previousHash: page.lastSnapshotHash,
+          monitoringFrequency: competitor.monitoringFrequency,
+        });
+      }
+    }
+
+    return NextResponse.json({ success: true, data: pages });
+  } catch (error) {
+    console.error("GET /api/internal/crawler/due-pages error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to fetch due pages" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * POST /api/internal/crawler/due-pages
+ *
+ * Handles two types of payloads from the diff-ai-queue Worker consumer:
+ *   type: "change" — persists a detected Change + Alert record
+ *   type: "email"  — sends a high-impact email alert
+ *
+ * PATCH /api/internal/crawler/due-pages
+ * Updates page last crawl state (no change path — just timestamp update).
+ */
+export async function POST(request: Request) {
+  if (!isAuthorized(request)) {
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json() as {
+      type?: "change" | "email";
+      change?: Change;
+      competitorId?: string;
+      competitorName?: string;
+      competitorDomain?: string;
+      changeTitle?: string;
+      changeType?: string;
+      impact?: string;
+      aiExplanation?: string;
+      whyItMatters?: string;
+      recommendedAction?: string;
+    };
+
+    if (body.type === "change" && body.change) {
+      await addChange(body.change);
+
+      // Also create an alert record
+      if (db) {
+        try {
+          await db.insert(schema.alerts).values({
+            id: `alert-${body.change.id}`,
+            orgId: process.env.DEFAULT_ORG_ID || "default-org",
+            changeId: body.change.id,
+            competitorId: body.change.competitorId,
+            title: body.change.title,
+            impact: body.change.impact,
+            read: false,
+            dismissed: false,
+            sentEmail: false,
+            createdAt: new Date(),
+          });
+        } catch (dbErr) {
+          console.warn("Alert insert failed:", dbErr);
+        }
+      }
+
+      return NextResponse.json({ success: true });
+    }
+
+    if (body.type === "email") {
+      // Fetch real recipients from DB
+      const recipients: string[] = [];
+      if (db) {
+        try {
+          const settings = await db.query.userNotificationSettings.findMany({
+            where: eq(schema.userNotificationSettings.highImpactEmail, true),
+          });
+          for (const s of settings) {
+            const user = await db.query.users.findFirst({
+              where: eq(schema.users.id, s.userId),
+            });
+            if (user?.email) recipients.push(user.email);
+          }
+        } catch (err) {
+          console.warn("Could not fetch email recipients:", err);
+        }
+      }
+
+      const fallbackEmail = process.env.ALERT_EMAIL || "";
+      const toList = recipients.length > 0 ? recipients : fallbackEmail ? [fallbackEmail] : [];
+
+      for (const to of toList) {
+        await sendHighImpactAlertEmail({
+          to,
+          competitorName: body.competitorName || "Competitor",
+          competitorDomain: body.competitorDomain || "",
+          changeTitle: body.changeTitle || "High Impact Change Detected",
+          changeType: body.changeType || "content",
+          impact: body.impact || "high",
+          aiExplanation: body.aiExplanation || "",
+          whyItMatters: body.whyItMatters || "",
+          recommendedAction: body.recommendedAction || "",
+          changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes`,
+        });
+      }
+
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ success: false, error: "Unknown type" }, { status: 400 });
+  } catch (error) {
+    console.error("POST /api/internal/crawler/due-pages error:", error);
+    return NextResponse.json(
+      { success: false, error: "Internal error" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * PATCH /api/internal/crawler/due-pages
+ * Called after a no-change crawl to update timestamps without creating a change record.
+ */
+export async function PATCH(request: Request) {
+  if (!isAuthorized(request)) {
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json() as {
+      pageId: string;
+      currentHash: string;
+      hasChange: boolean;
+      durationMs?: number;
+    };
+
+    if (db && body.pageId) {
+      try {
+        await db
+          .update(schema.competitorPages)
+          .set({
+            lastCrawledAt: new Date(),
+            lastSnapshotHash: body.currentHash,
+          })
+          .where(eq(schema.competitorPages.id, body.pageId));
+      } catch (err) {
+        console.warn("Page timestamp update failed:", err);
+      }
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("PATCH /api/internal/crawler/due-pages error:", error);
+    return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });
+  }
+}

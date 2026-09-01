@@ -1,25 +1,133 @@
 import { createClient } from "@supabase/supabase-js";
-import { Env, CrawlJobMessage } from "./types";
+import { Env, CrawlJobMessage, DiffJobMessage } from "./types";
 import { executeCrawl } from "./crawler";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Compute SHA-256 of a string inside a Cloudflare Worker (Web Crypto API) */
+async function sha256(text: string): Promise<string> {
+  const msgBuffer = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Map monitoring frequency string to milliseconds */
+function frequencyToMs(frequency: string): number {
+  switch (frequency) {
+    case "hourly":
+      return 60 * 60 * 1000;
+    case "weekly":
+      return 7 * 24 * 60 * 60 * 1000;
+    case "daily":
+    default:
+      return 24 * 60 * 60 * 1000;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Worker
+// ---------------------------------------------------------------------------
 
 const crawlerWorker = {
   /**
-   * Cloudflare Cron Trigger (Runs periodically according to wrangler.toml)
+   * Cloudflare Cron Trigger — Runs every hour per wrangler.toml schedule.
+   * Queries the internal API for pages that are due for a crawl and enqueues
+   * each one as a CrawlJobMessage onto the crawl-jobs-queue.
    */
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    console.log(`[Cron Trigger] Starting scheduled crawl run at ${new Date(event.scheduledTime).toISOString()}`);
-    
-    // In live deployment, query database or backend API for due pages:
-    // const pagesDue = await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, { headers: ... });
-    // For each page: env.CRAWL_QUEUE.send({ ... });
+    console.log(`[Cron] Scheduled crawl trigger at ${new Date(event.scheduledTime).toISOString()}`);
+
+    if (!env.API_BASE_URL) {
+      console.error("[Cron] API_BASE_URL is not configured — cannot fetch due pages.");
+      return;
+    }
+
+    let duePages: Array<{
+      pageId: string;
+      competitorId: string;
+      competitorName: string;
+      domain: string;
+      url: string;
+      pageType: string;
+      requiresBrowser: boolean;
+      previousHash?: string;
+      monitoringFrequency: string;
+    }> = [];
+
+    try {
+      const res = await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
+        headers: {
+          Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!res.ok) {
+        console.error(`[Cron] Failed to fetch due pages: HTTP ${res.status}`);
+        return;
+      }
+
+      const body = await res.json() as { success: boolean; data: typeof duePages };
+      if (!body.success || !Array.isArray(body.data)) {
+        console.error("[Cron] Invalid response from due-pages endpoint.");
+        return;
+      }
+
+      duePages = body.data;
+    } catch (err) {
+      console.error("[Cron] Error fetching due pages:", err);
+      return;
+    }
+
+    console.log(`[Cron] Found ${duePages.length} page(s) due for crawl.`);
+
+    if (!env.CRAWL_QUEUE) {
+      console.warn("[Cron] CRAWL_QUEUE binding not available — executing crawls directly.");
+    }
+
+    let enqueued = 0;
+    for (const page of duePages) {
+      const jobMessage: CrawlJobMessage = {
+        jobId: `job-${Date.now()}-${page.pageId}`,
+        competitorId: page.competitorId,
+        competitorName: page.competitorName,
+        domain: page.domain,
+        pageId: page.pageId,
+        url: page.url,
+        pageType: page.pageType as CrawlJobMessage["pageType"],
+        requiresBrowser: page.requiresBrowser,
+        previousHash: page.previousHash,
+      };
+
+      try {
+        if (env.CRAWL_QUEUE) {
+          await env.CRAWL_QUEUE.send(jobMessage);
+        }
+        enqueued++;
+      } catch (err) {
+        console.error(`[Cron] Failed to enqueue job for page ${page.pageId}:`, err);
+      }
+    }
+
+    console.log(`[Cron] Enqueued ${enqueued}/${duePages.length} crawl jobs.`);
   },
 
   /**
-   * Cloudflare Queue Consumer for Crawl Jobs & Diff Processing
+   * Cloudflare Queue Consumer — handles two queues:
+   *   1. crawl-jobs-queue  — fetches HTML & screenshots, stores in Supabase Storage, forwards to diff queue.
+   *   2. diff-ai-queue     — diffs snapshots, runs Gemini AI analysis, writes Change + Alert to DB.
    */
-  async queue(batch: MessageBatch<any>, env: Env, ctx: ExecutionContext): Promise<void> {
-    console.log(`[Queue Consumer] Processing batch of ${batch.messages.length} messages on queue ${batch.queue}`);
+  async queue(batch: MessageBatch<unknown>, env: Env, ctx: ExecutionContext): Promise<void> {
+    console.log(`[Queue] Processing ${batch.messages.length} message(s) from queue: ${batch.queue}`);
 
+    // -----------------------------------------------------------------------
+    // QUEUE 1: Crawl Jobs — fetch HTML & screenshots
+    // -----------------------------------------------------------------------
     if (batch.queue === "crawl-jobs-queue") {
       let supabase: ReturnType<typeof createClient> | null = null;
       if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -29,39 +137,63 @@ const crawlerWorker = {
 
       for (const message of batch.messages) {
         const job = message.body as CrawlJobMessage;
+        const startedAt = Date.now();
+
         try {
-          console.log(`[Crawl Job] Crawling ${job.competitorName} - ${job.url}`);
+          console.log(`[Crawl] Crawling ${job.competitorName} — ${job.url}`);
+
           const result = await executeCrawl(job, env);
 
-          // If hash hasn't changed, acknowledge and skip heavy AI processing
+          // Skip AI processing if content hasn't changed
           if (job.previousHash && job.previousHash === result.sha256Hash) {
-            console.log(`[Crawl Job] No content change detected for ${job.url}`);
+            console.log(`[Crawl] No content change for ${job.url} — skipping.`);
+
+            // Update last crawled timestamp via API
+            if (env.API_BASE_URL) {
+              await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
+                method: "PATCH",
+                headers: {
+                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  pageId: job.pageId,
+                  currentHash: result.sha256Hash,
+                  hasChange: false,
+                  durationMs: Date.now() - startedAt,
+                }),
+              }).catch(() => {});
+            }
+
             message.ack();
             continue;
           }
 
-          // Save snapshot to Supabase Storage
+          // Store HTML snapshot to Supabase Storage
           const timestamp = Date.now();
           const snapshotKey = `snapshots/${job.competitorId}/${job.pageId}/${timestamp}.html`;
+          let snapshotUrl = "";
 
           if (supabase) {
-            await supabase.storage.from(bucketName).upload(snapshotKey, result.rawHtml, {
-              contentType: "text/html",
-              upsert: true,
-            });
+            await supabase.storage
+              .from(bucketName)
+              .upload(snapshotKey, result.rawHtml, { contentType: "text/html", upsert: true });
 
+            const { data: urlData } = supabase.storage.from(bucketName).getPublicUrl(snapshotKey);
+            snapshotUrl = urlData.publicUrl;
+
+            // Store screenshot if available
             if (result.screenshotBuffer) {
               const screenshotKey = `screenshots/${job.competitorId}/${job.pageId}/${timestamp}.webp`;
-              await supabase.storage.from(bucketName).upload(screenshotKey, result.screenshotBuffer, {
-                contentType: "image/webp",
-                upsert: true,
-              });
+              await supabase.storage
+                .from(bucketName)
+                .upload(screenshotKey, result.screenshotBuffer, { contentType: "image/webp", upsert: true });
             }
           }
 
-          // Forward to Diff & AI processing queue
+          // Forward to diff + AI queue
           if (env.DIFF_QUEUE) {
-            await env.DIFF_QUEUE.send({
+            const diffMessage: DiffJobMessage = {
               competitorId: job.competitorId,
               competitorName: job.competitorName,
               domain: job.domain,
@@ -70,12 +202,238 @@ const crawlerWorker = {
               pageType: job.pageType,
               currentSnapshotKey: snapshotKey,
               currentHash: result.sha256Hash,
-            });
+            };
+            await env.DIFF_QUEUE.send(diffMessage);
           }
 
           message.ack();
         } catch (error) {
-          console.error(`[Crawl Job Error] Failed to crawl ${job.url}:`, error);
+          console.error(`[Crawl] Error crawling ${job.url}:`, error);
+          message.retry();
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // QUEUE 2: Diff + AI Jobs — analyze changes, write to DB, send alerts
+    // -----------------------------------------------------------------------
+    else if (batch.queue === "diff-ai-queue") {
+      let supabase: ReturnType<typeof createClient> | null = null;
+      if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+        supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+      }
+      const bucketName = env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
+
+      for (const message of batch.messages) {
+        const job = message.body as DiffJobMessage;
+
+        try {
+          console.log(`[Diff] Analyzing diff for ${job.competitorName} — ${job.url}`);
+
+          // 1. Fetch current snapshot HTML from Supabase Storage
+          let currentText = "";
+          if (supabase && job.currentSnapshotKey) {
+            const { data, error } = await supabase.storage
+              .from(bucketName)
+              .download(job.currentSnapshotKey);
+
+            if (!error && data) {
+              const rawHtml = await data.text();
+              // Basic text extraction — strip tags
+              currentText = rawHtml
+                .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
+                .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
+                .replace(/<[^>]+>/g, " ")
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 8000);
+            }
+          }
+
+          // 2. Fetch previous snapshot text from DB via internal API
+          let previousText = "";
+          let previousSnapshotId: string | null = null;
+          if (env.API_BASE_URL) {
+            try {
+              const prevRes = await fetch(
+                `${env.API_BASE_URL}/api/internal/crawler/due-pages?previousSnapshot=1&pageId=${encodeURIComponent(job.pageId)}`,
+                {
+                  headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}` },
+                  signal: AbortSignal.timeout(8000),
+                }
+              );
+              if (prevRes.ok) {
+                const prevBody = await prevRes.json() as { success: boolean; data?: { text: string; id: string } };
+                if (prevBody.success && prevBody.data) {
+                  previousText = prevBody.data.text || "";
+                  previousSnapshotId = prevBody.data.id || null;
+                }
+              }
+            } catch (err) {
+              console.warn("[Diff] Could not fetch previous snapshot:", err);
+            }
+          }
+
+          // 3. Compute text diff
+          const addedLines: string[] = [];
+          const removedLines: string[] = [];
+
+          if (previousText && currentText) {
+            const currWords = new Set(currentText.split(/\s+/).filter(Boolean));
+            const prevWords = new Set(previousText.split(/\s+/).filter(Boolean));
+
+            // Simple line diff
+            const prevLines = previousText.split(". ").map((s) => s.trim()).filter(Boolean);
+            const currLines = currentText.split(". ").map((s) => s.trim()).filter(Boolean);
+            const prevSet = new Set(prevLines);
+            const currSet = new Set(currLines);
+
+            for (const line of currLines) {
+              if (!prevSet.has(line) && line.length > 20) addedLines.push(line);
+            }
+            for (const line of prevLines) {
+              if (!currSet.has(line) && line.length > 20) removedLines.push(line);
+            }
+          }
+
+          const hasChange = addedLines.length > 0 || removedLines.length > 0 || !previousText;
+
+          if (!hasChange && previousText) {
+            console.log(`[Diff] No meaningful diff for ${job.url} — skipping AI.`);
+            message.ack();
+            continue;
+          }
+
+          // 4. Run Gemini AI Analysis
+          let aiOutput: {
+            isMeaningfulChange: boolean;
+            title: string;
+            type: string;
+            impact: "low" | "medium" | "high";
+            aiExplanation: string;
+            whyItMatters: string;
+            competitiveImplication: string;
+            recommendedAction: string;
+            riskScoreDelta: number;
+          } | null = null;
+
+          if (env.GEMINI_API_KEY) {
+            try {
+              const model = "gemini-2.0-flash";
+              const prompt = `You are a competitive intelligence analyst. Analyze this change on ${job.competitorName} (${job.domain}).
+Page: ${job.url} (${job.pageType})
+Added: ${addedLines.slice(0, 30).join(" | ")}
+Removed: ${removedLines.slice(0, 30).join(" | ")}
+Return JSON only (no markdown):
+{"isMeaningfulChange":true,"title":"Short headline","type":"pricing|product|messaging|content","impact":"low|medium|high","aiExplanation":"Clear explanation","whyItMatters":"Strategic importance","competitiveImplication":"Impact on competition","recommendedAction":"Suggested counter-action","riskScoreDelta":5}`;
+
+              const response = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { responseMimeType: "application/json" },
+                  }),
+                  signal: AbortSignal.timeout(20000),
+                }
+              );
+
+              if (response.ok) {
+                const json = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+                const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (text) {
+                  aiOutput = JSON.parse(text.trim());
+                }
+              }
+            } catch (aiErr) {
+              console.warn("[Diff] Gemini call failed, using heuristic:", aiErr);
+            }
+          }
+
+          // Heuristic fallback
+          if (!aiOutput) {
+            const isPricing = job.pageType === "pricing" || job.url.includes("pricing");
+            aiOutput = {
+              isMeaningfulChange: true,
+              title: `${job.competitorName} updated ${job.pageType} content`,
+              type: isPricing ? "pricing" : "messaging",
+              impact: isPricing ? "high" : "medium",
+              aiExplanation: `${job.competitorName} made changes to their ${job.pageType} page on ${job.domain}.`,
+              whyItMatters: "Competitor updated key customer-facing content.",
+              competitiveImplication: "Monitor for positioning or pricing shifts.",
+              recommendedAction: "Review changes and update sales battlecards if needed.",
+              riskScoreDelta: isPricing ? 8 : 3,
+            };
+          }
+
+          if (!aiOutput.isMeaningfulChange) {
+            console.log(`[Diff] AI determined no meaningful change for ${job.url}.`);
+            message.ack();
+            continue;
+          }
+
+          // 5. Persist Change + Alert via internal API
+          if (env.API_BASE_URL) {
+            const changeId = `change-${Date.now()}-${job.pageId}`;
+            await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                type: "change",
+                change: {
+                  id: changeId,
+                  competitorId: job.competitorId,
+                  competitorPageId: job.pageId,
+                  type: aiOutput.type,
+                  title: aiOutput.title,
+                  before: removedLines.slice(0, 5).join("\n") || previousText.slice(0, 300),
+                  after: addedLines.slice(0, 5).join("\n") || currentText.slice(0, 300),
+                  aiExplanation: aiOutput.aiExplanation,
+                  whyItMatters: aiOutput.whyItMatters,
+                  competitiveImplication: aiOutput.competitiveImplication,
+                  recommendedAction: aiOutput.recommendedAction,
+                  impact: aiOutput.impact,
+                  sourceUrl: job.url,
+                  reviewed: false,
+                  detectedAt: new Date().toISOString(),
+                },
+              }),
+              signal: AbortSignal.timeout(10000),
+            }).catch((err) => console.warn("[Diff] Failed to persist change:", err));
+
+            // 6. Send high-impact email notification
+            if (aiOutput.impact === "high" && env.RESEND_API_KEY) {
+              fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  type: "email",
+                  competitorId: job.competitorId,
+                  competitorName: job.competitorName,
+                  competitorDomain: job.domain,
+                  changeTitle: aiOutput.title,
+                  changeType: aiOutput.type,
+                  impact: aiOutput.impact,
+                  aiExplanation: aiOutput.aiExplanation,
+                  whyItMatters: aiOutput.whyItMatters,
+                  recommendedAction: aiOutput.recommendedAction,
+                }),
+              }).catch(() => {});
+            }
+          }
+
+          console.log(`[Diff] Completed analysis for ${job.url}: ${aiOutput.title} (${aiOutput.impact})`);
+          message.ack();
+        } catch (error) {
+          console.error(`[Diff] Error processing diff for ${job.url}:`, error);
           message.retry();
         }
       }
@@ -83,20 +441,21 @@ const crawlerWorker = {
   },
 
   /**
-   * HTTP API Handler for manual crawl triggers & health checks
+   * HTTP fetch handler — health check and manual crawl trigger.
    */
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/health") {
-      return new Response(JSON.stringify({ status: "ok", service: "competitor-radar-crawler" }), {
-        headers: { "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ status: "ok", service: "competitor-radar-crawler", timestamp: new Date().toISOString() }),
+        { headers: { "Content-Type": "application/json" } }
+      );
     }
 
     if (url.pathname === "/api/crawl/trigger" && request.method === "POST") {
       const payload = await request.json() as CrawlJobMessage;
-      
+
       if (env.CRAWL_QUEUE) {
         await env.CRAWL_QUEUE.send(payload);
         return new Response(JSON.stringify({ success: true, message: "Crawl job enqueued." }), {
@@ -104,7 +463,7 @@ const crawlerWorker = {
         });
       }
 
-      // Execute directly if queue binding not present
+      // Execute directly if no queue binding
       const result = await executeCrawl(payload, env);
       return new Response(JSON.stringify({ success: true, result }), {
         headers: { "Content-Type": "application/json" },

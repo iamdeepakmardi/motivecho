@@ -31,16 +31,23 @@ export default function Overview() {
     .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
     .slice(0, 4);
 
-  // Compute live chart data from real changes
+  // Compute live chart data from real changes — uses proper Date comparison not fragile string prefix
   const chartData = Array.from({ length: 7 }).map((_, i) => {
     const targetDate = subDays(new Date(), 6 - i);
-    const dateStr = format(targetDate, "yyyy-MM-dd");
+    const startOfDay = new Date(targetDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(targetDate);
+    endOfDay.setHours(23, 59, 59, 999);
     const dateLabel = format(targetDate, "MMM dd");
-    
-    const daysChanges = changes.filter(c => c.detectedAt && c.detectedAt.startsWith(dateStr));
-    const pricing = daysChanges.filter(c => c.type === "pricing").length;
-    const product = daysChanges.filter(c => c.type === "product").length;
-    const messaging = daysChanges.filter(c => c.type === "messaging").length;
+
+    const daysChanges = changes.filter((c) => {
+      if (!c.detectedAt) return false;
+      const d = new Date(c.detectedAt);
+      return d >= startOfDay && d <= endOfDay;
+    });
+    const pricing = daysChanges.filter((c) => c.type === "pricing").length;
+    const product = daysChanges.filter((c) => c.type === "product").length;
+    const messaging = daysChanges.filter((c) => c.type === "messaging").length;
 
     return {
       date: dateLabel,
@@ -49,6 +56,7 @@ export default function Overview() {
       messaging,
     };
   });
+
 
   return (
     <div className="space-y-6">

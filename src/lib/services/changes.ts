@@ -1,5 +1,5 @@
 import { db, schema } from "@/lib/db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, type SQL } from "drizzle-orm";
 import { Change } from "@/lib/mock-data/types";
 
 let memoryChanges: Change[] = [];
@@ -9,22 +9,49 @@ export interface ChangeFilterParams {
   impact?: "low" | "medium" | "high";
   type?: string;
   reviewed?: boolean;
+  limit?: number;
+  offset?: number;
 }
 
 export async function getChanges(filters?: ChangeFilterParams): Promise<Change[]> {
+  const limit = filters?.limit ?? 100;
+  const offset = filters?.offset ?? 0;
+
   if (db) {
     try {
+      // Build WHERE conditions at DB level — no post-fetch JS filtering
+      const conditions: SQL[] = [];
+      if (filters?.competitorId) {
+        conditions.push(eq(schema.changes.competitorId, filters.competitorId));
+      }
+      if (filters?.impact) {
+        conditions.push(eq(schema.changes.impact, filters.impact));
+      }
+      if (filters?.type) {
+        conditions.push(eq(schema.changes.type, filters.type));
+      }
+      if (filters?.reviewed !== undefined) {
+        conditions.push(eq(schema.changes.reviewed, filters.reviewed));
+      }
+
       const records = await db.query.changes.findMany({
+        where: conditions.length > 0 ? and(...conditions) : undefined,
         orderBy: [desc(schema.changes.detectedAt)],
+        limit,
+        offset,
       });
-      if (records.length > 0) {
-        let results = records.map(r => ({
+
+      if (records.length > 0 || conditions.length > 0) {
+        return records.map((r) => ({
           id: r.id,
           competitorId: r.competitorId,
+          competitorPageId: r.competitorPageId ?? undefined,
           type: r.type as Change["type"],
           title: r.title,
           before: r.beforeText,
           after: r.afterText,
+          beforeScreenshotUrl: r.beforeScreenshotUrl ?? undefined,
+          afterScreenshotUrl: r.afterScreenshotUrl ?? undefined,
           aiExplanation: r.aiExplanation,
           whyItMatters: r.whyItMatters,
           competitiveImplication: r.competitiveImplication,
@@ -34,41 +61,30 @@ export async function getChanges(filters?: ChangeFilterParams): Promise<Change[]
           sourceUrl: r.sourceUrl,
           reviewed: r.reviewed,
         }));
-
-        if (filters?.competitorId) {
-          results = results.filter(c => c.competitorId === filters.competitorId);
-        }
-        if (filters?.impact) {
-          results = results.filter(c => c.impact === filters.impact);
-        }
-        if (filters?.type) {
-          results = results.filter(c => c.type === filters.type);
-        }
-        if (filters?.reviewed !== undefined) {
-          results = results.filter(c => c.reviewed === filters.reviewed);
-        }
-        return results;
       }
     } catch (err) {
       console.warn("DB query failed, falling back to memory:", err);
     }
   }
 
+  // Memory fallback
   let results = [...memoryChanges];
   if (filters?.competitorId) {
-    results = results.filter(c => c.competitorId === filters.competitorId);
+    results = results.filter((c) => c.competitorId === filters.competitorId);
   }
   if (filters?.impact) {
-    results = results.filter(c => c.impact === filters.impact);
+    results = results.filter((c) => c.impact === filters.impact);
   }
   if (filters?.type) {
-    results = results.filter(c => c.type === filters.type);
+    results = results.filter((c) => c.type === filters.type);
   }
   if (filters?.reviewed !== undefined) {
-    results = results.filter(c => c.reviewed === filters.reviewed);
+    results = results.filter((c) => c.reviewed === filters.reviewed);
   }
 
-  return results.sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
+  return results
+    .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+    .slice(offset, offset + limit);
 }
 
 export async function getChangeById(id: string): Promise<Change | null> {
@@ -81,10 +97,13 @@ export async function getChangeById(id: string): Promise<Change | null> {
         return {
           id: r.id,
           competitorId: r.competitorId,
+          competitorPageId: r.competitorPageId ?? undefined,
           type: r.type as Change["type"],
           title: r.title,
           before: r.beforeText,
           after: r.afterText,
+          beforeScreenshotUrl: r.beforeScreenshotUrl ?? undefined,
+          afterScreenshotUrl: r.afterScreenshotUrl ?? undefined,
           aiExplanation: r.aiExplanation,
           whyItMatters: r.whyItMatters,
           competitiveImplication: r.competitiveImplication,
@@ -99,20 +118,18 @@ export async function getChangeById(id: string): Promise<Change | null> {
       console.warn("DB query failed, falling back to memory:", err);
     }
   }
-  return memoryChanges.find(c => c.id === id) || null;
+  return memoryChanges.find((c) => c.id === id) || null;
 }
 
 export async function markChangeReviewed(id: string): Promise<boolean> {
   if (db) {
     try {
-      await db.update(schema.changes)
-        .set({ reviewed: true })
-        .where(eq(schema.changes.id, id));
+      await db.update(schema.changes).set({ reviewed: true }).where(eq(schema.changes.id, id));
     } catch (err) {
       console.warn("DB update failed:", err);
     }
   }
-  memoryChanges = memoryChanges.map(c => c.id === id ? { ...c, reviewed: true } : c);
+  memoryChanges = memoryChanges.map((c) => (c.id === id ? { ...c, reviewed: true } : c));
   return true;
 }
 
@@ -122,10 +139,13 @@ export async function addChange(change: Change): Promise<Change> {
       await db.insert(schema.changes).values({
         id: change.id,
         competitorId: change.competitorId,
+        competitorPageId: change.competitorPageId,
         type: change.type,
         title: change.title,
         beforeText: change.before,
         afterText: change.after,
+        beforeScreenshotUrl: change.beforeScreenshotUrl,
+        afterScreenshotUrl: change.afterScreenshotUrl,
         aiExplanation: change.aiExplanation,
         whyItMatters: change.whyItMatters,
         competitiveImplication: change.competitiveImplication,
@@ -141,4 +161,8 @@ export async function addChange(change: Change): Promise<Change> {
   }
   memoryChanges.unshift(change);
   return change;
+}
+
+export function addChangeToMemory(change: Change): void {
+  memoryChanges.unshift(change);
 }

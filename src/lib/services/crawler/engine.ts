@@ -8,6 +8,7 @@ import { db, schema } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { Change, CompetitorPage } from "@/lib/mock-data/types";
 import { getCompetitorById } from "../competitors";
+import { addChange } from "../changes";
 
 export interface CrawlExecutionParams {
   competitorId: string;
@@ -80,7 +81,7 @@ async function getPreviousSnapshot(
         orderBy: [desc(schema.snapshots.createdAt)],
       });
       if (record) {
-        return {
+        const snap: StoredSnapshot = {
           id: record.id,
           pageId: record.competitorPageId,
           competitorId,
@@ -91,6 +92,8 @@ async function getPreviousSnapshot(
           storageUrlScreenshot: record.storageUrlScreenshot || undefined,
           capturedAt: record.createdAt.toISOString(),
         };
+        memorySnapshots.set(cacheKey, snap);
+        return snap;
       }
     } catch (err) {
       console.warn("[Crawl Engine] DB snapshot lookup skipped:", err);
@@ -101,7 +104,7 @@ async function getPreviousSnapshot(
 }
 
 /**
- * Saves a new historical snapshot
+ * Saves a new historical snapshot to the in-memory cache and DB
  */
 async function saveSnapshot(snapshot: StoredSnapshot): Promise<void> {
   const cacheKey = `${snapshot.competitorId}:${snapshot.pageId}`;
@@ -126,19 +129,89 @@ async function saveSnapshot(snapshot: StoredSnapshot): Promise<void> {
 }
 
 /**
+ * Writes a crawl_run telemetry record to the database
+ */
+async function writeCrawlRun(params: {
+  id: string;
+  competitorPageId: string;
+  status: "completed" | "no_change" | "failed";
+  httpStatus?: number;
+  durationMs?: number;
+  usedBrowser?: boolean;
+  storageHtmlKey?: string;
+  storageScreenshotKey?: string;
+  errorMessage?: string;
+}): Promise<void> {
+  if (!db) return;
+  try {
+    await db.insert(schema.crawlRuns).values({
+      id: params.id,
+      competitorPageId: params.competitorPageId,
+      status: params.status,
+      httpStatus: params.httpStatus,
+      executionDurationMs: params.durationMs,
+      usedBrowserRendering: params.usedBrowser ?? false,
+      storageHtmlKey: params.storageHtmlKey,
+      storageScreenshotKey: params.storageScreenshotKey,
+      errorMessage: params.errorMessage,
+      startedAt: new Date(),
+      completedAt: new Date(),
+    });
+  } catch (err) {
+    console.warn("[Crawl Engine] crawlRuns insert skipped:", err);
+  }
+}
+
+/**
+ * Fetches email addresses for users with high-impact email notifications enabled.
+ * Falls back to env var ALERT_EMAIL if DB is unavailable.
+ */
+async function getHighImpactAlertRecipients(): Promise<string[]> {
+  const fallback = process.env.ALERT_EMAIL || process.env.RESEND_FROM_EMAIL || "";
+
+  if (db) {
+    try {
+      const settings = await db.query.userNotificationSettings.findMany({
+        where: eq(schema.userNotificationSettings.highImpactEmail, true),
+      });
+
+      if (settings.length > 0) {
+        // Join with users table to get email addresses
+        const userIds = settings.map((s) => s.userId);
+        const recipients: string[] = [];
+        for (const userId of userIds) {
+          const user = await db.query.users.findFirst({
+            where: eq(schema.users.id, userId),
+          });
+          if (user?.email) {
+            recipients.push(user.email);
+          }
+        }
+        if (recipients.length > 0) return recipients;
+      }
+    } catch (err) {
+      console.warn("[Crawl Engine] Could not fetch notification recipients:", err);
+    }
+  }
+
+  return fallback ? [fallback] : [];
+}
+
+/**
  * Executes an end-to-end crawl run:
  * 1. Fetches target page HTML.
  * 2. Normalizes DOM and calculates current SHA-256 hash.
  * 3. Retrieves the REAL previous snapshot for this page.
- *    - If NO previous snapshot: Captures real live screenshot, stores Snapshot #1 as BASELINE. Returns `hasChange: false` (Zero false alerts).
+ *    - If NO previous snapshot: Captures real live screenshot, stores Snapshot #1 as BASELINE. Returns `hasChange: false`.
  *    - If previous snapshot exists & hash is identical: Returns `hasChange: false`.
- *    - If previous snapshot exists & hash is different: Computes real diff between Snapshot #1 and Snapshot #2,
- *      captures new screenshot, invokes Gemini AI, and generates a genuine Change record.
+ *    - If previous snapshot exists & hash is different: Computes real diff, captures new screenshot,
+ *      invokes Gemini AI, persists a genuine Change + Alert record to DB.
  */
 export async function runCompetitorCrawl(
   params: CrawlExecutionParams,
 ): Promise<CrawlExecutionResult> {
   const startTime = Date.now();
+  const crawlRunId = `run-${Date.now()}-${params.competitorId}`;
 
   // 1. Resolve competitor & page info
   let competitorName = params.competitorName || "Competitor";
@@ -175,6 +248,7 @@ export async function runCompetitorCrawl(
 
   // 2. Fetch live website HTML
   let rawHtml = "";
+  let httpStatus = 200;
   try {
     const response = await fetch(targetUrl, {
       headers: {
@@ -185,6 +259,7 @@ export async function runCompetitorCrawl(
       },
       signal: AbortSignal.timeout(12000),
     });
+    httpStatus = response.status;
     rawHtml = await response.text();
   } catch (error) {
     console.warn(
@@ -231,8 +306,8 @@ export async function runCompetitorCrawl(
       `[Crawl Engine] Initial baseline scan for ${competitorName} (${targetUrl}). Capturing live screenshot & baseline.`,
     );
 
-    // Capture real live high-resolution screenshot and upload to Supabase Storage
     let baselineScreenshotUrl = "";
+    let htmlStorageKey = "";
     try {
       const screenshotUpload = await captureAndStoreScreenshot({
         url: targetUrl,
@@ -240,11 +315,12 @@ export async function runCompetitorCrawl(
         pageId: `${pageId}-baseline`,
       });
       baselineScreenshotUrl = screenshotUpload.url;
-      await storageService.uploadHtmlSnapshot(
+      const htmlUpload = await storageService.uploadHtmlSnapshot(
         params.competitorId,
         pageId,
         rawHtml,
       );
+      htmlStorageKey = htmlUpload.key;
     } catch (storageErr) {
       console.warn(
         "[Crawl Engine] Supabase Storage upload error during baseline:",
@@ -253,7 +329,6 @@ export async function runCompetitorCrawl(
       baselineScreenshotUrl = `https://image.thum.io/get/width/1440/crop/900/${targetUrl}`;
     }
 
-    // Save baseline snapshot
     const baselineSnapshot: StoredSnapshot = {
       id: `snap-${Date.now()}`,
       pageId,
@@ -261,12 +336,23 @@ export async function runCompetitorCrawl(
       cleanText: normalized.cleanText,
       cleanTextHash: normalized.sha256Hash,
       rawHtmlHash: normalized.sha256Hash,
+      storageUrlHtml: htmlStorageKey || undefined,
       storageUrlScreenshot: baselineScreenshotUrl,
       capturedAt: new Date().toISOString(),
     };
     await saveSnapshot(baselineSnapshot);
 
-    // Initial scan MUST NOT create a fake change record!
+    // Write crawlRun telemetry
+    await writeCrawlRun({
+      id: crawlRunId,
+      competitorPageId: pageId,
+      status: "no_change",
+      httpStatus,
+      durationMs: Date.now() - startTime,
+      usedBrowser: false,
+      storageHtmlKey: htmlStorageKey,
+    });
+
     return {
       competitorId: params.competitorId,
       pageId,
@@ -289,6 +375,16 @@ export async function runCompetitorCrawl(
     console.log(
       `[Crawl Engine] No content change detected for ${competitorName} (${targetUrl}).`,
     );
+
+    await writeCrawlRun({
+      id: crawlRunId,
+      competitorPageId: pageId,
+      status: "no_change",
+      httpStatus,
+      durationMs: Date.now() - startTime,
+      usedBrowser: false,
+    });
+
     return {
       competitorId: params.competitorId,
       pageId,
@@ -309,6 +405,7 @@ export async function runCompetitorCrawl(
 
   // 5. Capture new live "After" screenshot and store in Supabase Storage
   let newScreenshotUrl = "";
+  let htmlStorageKey = "";
   try {
     const afterUpload = await captureAndStoreScreenshot({
       url: targetUrl,
@@ -316,11 +413,12 @@ export async function runCompetitorCrawl(
       pageId,
     });
     newScreenshotUrl = afterUpload.url;
-    await storageService.uploadHtmlSnapshot(
+    const htmlUpload = await storageService.uploadHtmlSnapshot(
       params.competitorId,
       pageId,
       rawHtml,
     );
+    htmlStorageKey = htmlUpload.key;
   } catch (storageErr) {
     console.warn(
       "[Crawl Engine] Supabase Storage snapshot error on change:",
@@ -337,18 +435,19 @@ export async function runCompetitorCrawl(
     cleanText: normalized.cleanText,
     cleanTextHash: normalized.sha256Hash,
     rawHtmlHash: normalized.sha256Hash,
+    storageUrlHtml: htmlStorageKey || undefined,
     storageUrlScreenshot: newScreenshotUrl,
     capturedAt: new Date().toISOString(),
   };
   await saveSnapshot(currentSnapshot);
 
-  // 6. Compute REAL Diff between previous actual clean text and current clean text
+  // 6. Compute REAL Diff
   const diffResult = computeTextDiff(
     previousSnapshot.cleanText,
     normalized.cleanText,
   );
 
-  // 7. Run Gemini AI Analysis on the ACTUAL diff
+  // 7. Run Gemini AI Analysis
   let aiOutput;
   try {
     aiOutput = await analyzeCompetitorChange({
@@ -412,21 +511,38 @@ export async function runCompetitorCrawl(
     reviewed: false,
   };
 
-  // 9. If High Impact, dispatch Resend email notification
+  // 9. Persist Change record to DB (previously missing!)
+  await addChange(changeRecord);
+
+  // 10. Write crawlRun telemetry
+  await writeCrawlRun({
+    id: crawlRunId,
+    competitorPageId: pageId,
+    status: "completed",
+    httpStatus,
+    durationMs: Date.now() - startTime,
+    usedBrowser: false,
+    storageHtmlKey: htmlStorageKey,
+  });
+
+  // 11. If High Impact, dispatch Resend email notification to real recipients
   if (aiOutput.impact === "high") {
     try {
-      await sendHighImpactAlertEmail({
-        to: "team@example.com",
-        competitorName,
-        competitorDomain: cleanDomain,
-        changeTitle: aiOutput.title,
-        changeType: aiOutput.type,
-        impact: aiOutput.impact,
-        aiExplanation: aiOutput.aiExplanation,
-        whyItMatters: aiOutput.whyItMatters,
-        recommendedAction: aiOutput.recommendedAction,
-        changeUrl: `https://competitor-radar.deepakmardi22.workers.dev/app/changes/${changeRecord.id}`,
-      });
+      const recipients = await getHighImpactAlertRecipients();
+      for (const recipientEmail of recipients) {
+        await sendHighImpactAlertEmail({
+          to: recipientEmail,
+          competitorName,
+          competitorDomain: cleanDomain,
+          changeTitle: aiOutput.title,
+          changeType: aiOutput.type,
+          impact: aiOutput.impact,
+          aiExplanation: aiOutput.aiExplanation,
+          whyItMatters: aiOutput.whyItMatters,
+          recommendedAction: aiOutput.recommendedAction,
+          changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes/${changeRecord.id}`,
+        });
+      }
     } catch (emailErr) {
       console.warn("[Crawl Engine] Email dispatch skipped:", emailErr);
     }

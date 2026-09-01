@@ -73,7 +73,7 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
 }
 `;
 
-      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+      const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
         {
@@ -153,7 +153,7 @@ Return a valid JSON object matching this schema (raw JSON only, no markdown form
 }
 `;
 
-      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+      const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
         {
