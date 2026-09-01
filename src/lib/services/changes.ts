@@ -1,9 +1,8 @@
 import { db, schema } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { Change } from "@/lib/mock-data/types";
-import { mockChanges } from "@/lib/mock-data/seed";
 
-let memoryChanges: Change[] = [...mockChanges];
+let memoryChanges: Change[] = [];
 
 export interface ChangeFilterParams {
   competitorId?: string;

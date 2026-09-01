@@ -1,11 +1,12 @@
 import { db, schema } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { Report } from "@/lib/mock-data/types";
-import { mockReports, mockCompetitors, mockChanges } from "@/lib/mock-data/seed";
 import { generateExecutiveReport } from "./ai/gemini";
+import { getCompetitors } from "./competitors";
+import { getChanges } from "./changes";
 import { format, subDays } from "date-fns";
 
-let memoryReports: Report[] = [...mockReports];
+let memoryReports: Report[] = [];
 
 export async function getReports(): Promise<Report[]> {
   if (db) {
@@ -64,14 +65,17 @@ export async function getReportById(id: string): Promise<Report | null> {
 export async function createReport(period: "weekly" | "monthly" = "weekly"): Promise<Report> {
   const dateRangeLabel = `${format(subDays(new Date(), period === "weekly" ? 7 : 30), "MMM d")} - ${format(new Date(), "MMM d, yyyy")}`;
   
-  const competitorsList = mockCompetitors.map(c => ({
+  const allCompetitors = await getCompetitors();
+  const allChanges = await getChanges();
+
+  const competitorsList = allCompetitors.map(c => ({
     name: c.name,
     industry: c.industry,
     changesCount: c.changesCount,
   }));
 
-  const changesList = mockChanges.slice(0, 10).map(c => {
-    const comp = mockCompetitors.find(comp => comp.id === c.competitorId);
+  const changesList = allChanges.slice(0, 10).map(c => {
+    const comp = allCompetitors.find(comp => comp.id === c.competitorId);
     return {
       competitorName: comp?.name || "Competitor",
       title: c.title,

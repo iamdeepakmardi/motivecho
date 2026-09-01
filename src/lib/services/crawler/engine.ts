@@ -5,8 +5,8 @@ import { storageService } from "../storage";
 import { sendHighImpactAlertEmail } from "../email/resend";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
-import { Change, Competitor } from "@/lib/mock-data/types";
-import { mockCompetitors, mockChanges } from "@/lib/mock-data/seed";
+import { Change } from "@/lib/mock-data/types";
+import { getCompetitorById } from "../competitors";
 
 export interface CrawlExecutionParams {
   competitorId: string;
@@ -41,22 +41,11 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
   let domain = "example.com";
   let defaultUrl = "https://example.com";
 
-  if (db) {
-    const compRecord = await db.query.competitors.findFirst({
-      where: eq(schema.competitors.id, params.competitorId),
-    });
-    if (compRecord) {
-      competitorName = compRecord.name;
-      domain = compRecord.domain;
-      defaultUrl = `https://${compRecord.domain}`;
-    }
-  } else {
-    const mockComp = mockCompetitors.find(c => c.id === params.competitorId);
-    if (mockComp) {
-      competitorName = mockComp.name;
-      domain = mockComp.domain;
-      defaultUrl = `https://${mockComp.domain}`;
-    }
+  const comp = await getCompetitorById(params.competitorId);
+  if (comp) {
+    competitorName = comp.name;
+    domain = comp.domain;
+    defaultUrl = `https://${comp.domain}`;
   }
 
   const targetUrl = params.url || (params.pageType === "pricing" ? `${defaultUrl}/pricing` : defaultUrl);

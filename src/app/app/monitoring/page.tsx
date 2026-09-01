@@ -59,53 +59,61 @@ export default function Monitoring() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {monitoringJobs.map(job => {
-              const comp = competitors.find(c => c.id === job.competitorId);
-              if (!comp) return null;
-              
-              return (
-                <TableRow key={job.id}>
-                  <TableCell>
-                    <div className="font-medium">{comp.name}</div>
-                    <div className="text-xs text-muted-foreground">{comp.domain}</div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={job.status === "active" ? "default" : job.status === "paused" ? "secondary" : "destructive"} className="capitalize">
-                      {job.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="capitalize">{comp.monitoringFrequency}</TableCell>
-                  <TableCell>{job.pagesMonitored}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{format(new Date(job.lastScanAt), "MMM d, h:mm a")}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {job.status === "active" ? format(new Date(job.nextScanAt), "MMM d, h:mm a") : "-"}
-                  </TableCell>
-                  <TableCell className="text-right space-x-2">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleForceScan(comp.id)}
-                      title="Force Scan Now"
-                      disabled={job.status !== "active" || scanningId === comp.id}
-                    >
-                      {scanningId === comp.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                      ) : (
-                        <RefreshCw className="h-4 w-4" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => toggleMonitoringStatus(comp.id)}
-                      title={job.status === "active" ? "Pause" : "Resume"}
-                    >
-                      {job.status === "active" ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+            {monitoringJobs.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                  No monitoring jobs active. Add a competitor to start crawler schedules.
+                </TableCell>
+              </TableRow>
+            ) : (
+              monitoringJobs.map(job => {
+                const comp = competitors.find(c => c.id === job.competitorId);
+                if (!comp) return null;
+                
+                return (
+                  <TableRow key={job.id}>
+                    <TableCell>
+                      <div className="font-medium">{comp.name}</div>
+                      <div className="text-xs text-muted-foreground">{comp.domain}</div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={job.status === "active" ? "default" : job.status === "paused" ? "secondary" : "destructive"} className="capitalize">
+                        {job.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="capitalize">{comp.monitoringFrequency}</TableCell>
+                    <TableCell>{job.pagesMonitored}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{format(new Date(job.lastScanAt), "MMM d, h:mm a")}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {job.status === "active" ? format(new Date(job.nextScanAt), "MMM d, h:mm a") : "-"}
+                    </TableCell>
+                    <TableCell className="text-right space-x-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleForceScan(comp.id)}
+                        title="Force Scan Now"
+                        disabled={job.status !== "active" || scanningId === comp.id}
+                      >
+                        {scanningId === comp.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                        ) : (
+                          <RefreshCw className="h-4 w-4" />
+                        )}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => toggleMonitoringStatus(comp.id)}
+                        title={job.status === "active" ? "Pause" : "Resume"}
+                      >
+                        {job.status === "active" ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
           </TableBody>
         </Table>
       </div>

@@ -1,9 +1,8 @@
 import { db, schema } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { Alert } from "@/lib/mock-data/types";
-import { mockAlerts } from "@/lib/mock-data/seed";
 
-let memoryAlerts: Alert[] = [...mockAlerts];
+let memoryAlerts: Alert[] = [];
 
 export async function getAlerts(): Promise<Alert[]> {
   if (db) {

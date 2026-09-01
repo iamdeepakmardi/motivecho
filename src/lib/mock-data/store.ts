@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { Competitor, Change, Insight, Alert, Report, MonitoringJob } from "./types";
-import { mockCompetitors, mockChanges, mockInsights, mockAlerts, mockReports, mockMonitoringJobs } from "./seed";
 
 interface AppState {
   // Session
@@ -31,26 +30,40 @@ interface AppState {
   markChangeReviewed: (id: string) => void;
   addChange: (change: Change) => void;
   addReport: (report: Report) => void;
+  clearAllData: () => void;
 }
 
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
-      isLoggedIn: false,
-      hasCompletedOnboarding: false,
+      isLoggedIn: true,
+      hasCompletedOnboarding: true,
       login: () => set({ isLoggedIn: true }),
       logout: () => set({ isLoggedIn: false, hasCompletedOnboarding: false }),
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
 
-      competitors: mockCompetitors,
-      changes: mockChanges,
-      insights: mockInsights,
-      alerts: mockAlerts,
-      reports: mockReports,
-      monitoringJobs: mockMonitoringJobs,
+      competitors: [],
+      changes: [],
+      insights: [],
+      alerts: [],
+      reports: [],
+      monitoringJobs: [],
 
       addCompetitor: (competitor) =>
-        set((state) => ({ competitors: [...state.competitors, competitor] })),
+        set((state) => ({
+          competitors: [competitor, ...state.competitors],
+          monitoringJobs: [
+            {
+              id: `job-${competitor.id}`,
+              competitorId: competitor.id,
+              pagesMonitored: 1,
+              lastScanAt: new Date().toISOString(),
+              nextScanAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+              status: "active",
+            },
+            ...state.monitoringJobs,
+          ],
+        })),
       deleteCompetitor: (id) =>
         set((state) => ({
           competitors: state.competitors.filter((c) => c.id !== id),
@@ -97,18 +110,38 @@ export const useAppStore = create<AppState>()(
       addChange: (change) =>
         set((state) => ({
           changes: [change, ...state.changes],
+          alerts: [
+            {
+              id: `alert-${change.id}`,
+              changeId: change.id,
+              competitorId: change.competitorId,
+              title: change.title,
+              impact: change.impact,
+              read: false,
+              dismissed: false,
+              createdAt: new Date().toISOString(),
+            },
+            ...state.alerts,
+          ],
         })),
 
       addReport: (report) =>
         set((state) => ({
           reports: [report, ...state.reports],
         })),
+
+      clearAllData: () =>
+        set({
+          competitors: [],
+          changes: [],
+          insights: [],
+          alerts: [],
+          reports: [],
+          monitoringJobs: [],
+        }),
     }),
     {
-      name: "competitor-radar-storage",
-      // Only persist session data + mutations. For simplicity in a mock, we can persist everything,
-      // but in real app we might not persist mock data if it gets too large. 
-      // For this prototype, persisting everything is fine.
+      name: "competitor-radar-live-storage",
     }
   )
 );

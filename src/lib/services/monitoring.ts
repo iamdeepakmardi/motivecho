@@ -1,10 +1,9 @@
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { MonitoringJob } from "@/lib/mock-data/types";
-import { mockMonitoringJobs } from "@/lib/mock-data/seed";
 import { runCompetitorCrawl, CrawlExecutionResult } from "./crawler/engine";
 
-let memoryMonitoringJobs: MonitoringJob[] = [...mockMonitoringJobs];
+let memoryMonitoringJobs: MonitoringJob[] = [];
 
 export async function getMonitoringJobs(): Promise<MonitoringJob[]> {
   if (db) {

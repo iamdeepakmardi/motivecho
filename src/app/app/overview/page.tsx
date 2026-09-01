@@ -3,7 +3,7 @@
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { useAppStore } from "@/lib/mock-data/store";
-import { Target, Zap, AlertTriangle, Activity, ArrowUpRight } from "lucide-react";
+import { Target, Zap, AlertTriangle, Activity, ArrowUpRight, Plus, Sparkles } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
@@ -19,13 +19,6 @@ import {
 } from "recharts";
 import { format, subDays } from "date-fns";
 
-const chartData = Array.from({ length: 7 }).map((_, i) => ({
-  date: format(subDays(new Date(), 6 - i), "MMM dd"),
-  pricing: Math.floor(Math.random() * 10),
-  product: Math.floor(Math.random() * 15),
-  messaging: Math.floor(Math.random() * 8),
-}));
-
 export default function Overview() {
   const { competitors, changes, alerts } = useAppStore();
   
@@ -38,15 +31,42 @@ export default function Overview() {
     .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
     .slice(0, 4);
 
+  // Compute live chart data from real changes
+  const chartData = Array.from({ length: 7 }).map((_, i) => {
+    const targetDate = subDays(new Date(), 6 - i);
+    const dateStr = format(targetDate, "yyyy-MM-dd");
+    const dateLabel = format(targetDate, "MMM dd");
+    
+    const daysChanges = changes.filter(c => c.detectedAt && c.detectedAt.startsWith(dateStr));
+    const pricing = daysChanges.filter(c => c.type === "pricing").length;
+    const product = daysChanges.filter(c => c.type === "product").length;
+    const messaging = daysChanges.filter(c => c.type === "messaging").length;
+
+    return {
+      date: dateLabel,
+      pricing,
+      product,
+      messaging,
+    };
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader 
         title="Overview" 
         description="Here's what's happening in your competitive landscape today."
         action={
-          <Button asChild>
-            <Link href="/app/reports">Generate Report</Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline">
+              <Link href="/app/competitors">
+                <Plus className="h-4 w-4 mr-1.5" />
+                Add Competitor
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/app/reports">Generate Report</Link>
+            </Button>
+          </div>
         }
       />
 
@@ -61,14 +81,12 @@ export default function Overview() {
           title="Changes (Last 7d)"
           value={recentChanges}
           icon={<Activity className="h-4 w-4" />}
-          trend={{ value: "+12%", positive: true }}
-          description="vs previous 7 days"
+          description="across tracked domains"
         />
         <StatCard
           title="High Impact Events"
           value={highImpactChanges.length}
           icon={<Zap className="h-4 w-4" />}
-          trend={{ value: "-2", positive: true }}
           description="needs review"
         />
         <StatCard
@@ -96,7 +114,7 @@ export default function Overview() {
                     </linearGradient>
                   </defs>
                   <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
                   <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
                   <Tooltip 
                     contentStyle={{ borderRadius: '8px', border: '1px solid hsl(var(--border))' }}
@@ -112,18 +130,39 @@ export default function Overview() {
 
         <Card className="md:col-span-3">
           <CardHeader>
-            <CardTitle>AI Weekly Summary</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              AI Weekly Summary
+            </CardTitle>
             <CardDescription>Generated strategic insights</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="rounded-md bg-muted/50 p-4 text-sm leading-relaxed text-muted-foreground">
-              <p className="mb-2"><strong className="text-foreground">Pricing Volatility:</strong> We observed 3 hidden price increases this week via feature gating, particularly in the project management space.</p>
-              <p><strong className="text-foreground">Positioning Trend:</strong> 60% of monitored competitors have updated their homepages to heavily emphasize "AI-first" capabilities, moving away from traditional feature lists.</p>
-            </div>
-            <div>
-              <h4 className="text-sm font-semibold mb-2">Recommended Action</h4>
-              <p className="text-sm text-muted-foreground">Ensure your sales team is prepared with competitive battlecards focusing on data privacy and workflow reliability to counter the AI hype.</p>
-            </div>
+            {competitors.length === 0 ? (
+              <div className="rounded-md bg-muted/40 p-6 text-center text-sm text-muted-foreground space-y-3">
+                <p>No competitors currently tracked.</p>
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/app/competitors">
+                    <Plus className="h-3.5 w-3.5 mr-1" />
+                    Add your first competitor
+                  </Link>
+                </Button>
+              </div>
+            ) : changes.length === 0 ? (
+              <div className="rounded-md bg-muted/40 p-6 text-center text-sm text-muted-foreground space-y-2">
+                <p className="font-medium text-foreground">Monitoring active for {competitors.length} competitors.</p>
+                <p>Gemini AI will synthesize strategic insights and trends once the first website changes are detected.</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-md bg-muted/50 p-4 text-sm leading-relaxed text-muted-foreground">
+                  <p className="mb-2"><strong className="text-foreground">Latest Trends:</strong> Actively monitoring {competitors.length} competitors across {changes.length} recorded change events.</p>
+                </div>
+                <div>
+                  <h4 className="text-sm font-semibold mb-1">Recommended Action</h4>
+                  <p className="text-sm text-muted-foreground">Run a manual crawl scan in the Monitoring tab to verify fresh DOM snapshots.</p>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -139,37 +178,44 @@ export default function Overview() {
           </Button>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {highImpactChanges.map(change => {
-              const competitor = competitors.find(c => c.id === change.competitorId);
-              return (
-                <div key={change.id} className="flex items-start justify-between p-4 border rounded-lg hover:bg-muted/30 transition-colors">
-                  <div className="flex gap-4">
-                    <div className="mt-0.5">
-                      <Badge variant="destructive" className="capitalize">{change.impact}</Badge>
-                    </div>
-                    <div>
-                      <Link href={`/app/changes/${change.id}`} className="font-semibold hover:underline">
-                        {change.title}
-                      </Link>
-                      <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
-                        <span className="font-medium text-foreground">{competitor?.name}</span>
-                        <span>•</span>
-                        <span className="capitalize">{change.type}</span>
-                        <span>•</span>
-                        <span>{format(new Date(change.detectedAt), "MMM d, h:mm a")}</span>
+          {highImpactChanges.length === 0 ? (
+            <div className="text-center py-10 text-muted-foreground border rounded-lg border-dashed">
+              <p className="text-sm">No high impact changes recorded yet.</p>
+              <p className="text-xs text-muted-foreground mt-1">Changes detected by automated scans will show up here.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {highImpactChanges.map(change => {
+                const competitor = competitors.find(c => c.id === change.competitorId);
+                return (
+                  <div key={change.id} className="flex items-start justify-between p-4 border rounded-lg hover:bg-muted/30 transition-colors">
+                    <div className="flex gap-4">
+                      <div className="mt-0.5">
+                        <Badge variant="destructive" className="capitalize">{change.impact}</Badge>
+                      </div>
+                      <div>
+                        <Link href={`/app/changes/${change.id}`} className="font-semibold hover:underline">
+                          {change.title}
+                        </Link>
+                        <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
+                          <span className="font-medium text-foreground">{competitor?.name || "Competitor"}</span>
+                          <span>•</span>
+                          <span className="capitalize">{change.type}</span>
+                          <span>•</span>
+                          <span>{format(new Date(change.detectedAt), "MMM d, h:mm a")}</span>
+                        </div>
                       </div>
                     </div>
+                    <Button asChild variant="ghost" size="icon">
+                      <Link href={`/app/changes/${change.id}`}>
+                        <ArrowUpRight className="h-4 w-4" />
+                      </Link>
+                    </Button>
                   </div>
-                  <Button asChild variant="ghost" size="icon">
-                    <Link href={`/app/changes/${change.id}`}>
-                      <ArrowUpRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

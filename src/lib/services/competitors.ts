@@ -1,10 +1,9 @@
 import { db, schema } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { Competitor } from "@/lib/mock-data/types";
-import { mockCompetitors } from "@/lib/mock-data/seed";
 
-// In-memory runtime cache for seamless local dev & instant reactive queries
-let memoryCompetitors: Competitor[] = [...mockCompetitors];
+// Runtime cache for live queries
+let memoryCompetitors: Competitor[] = [];
 
 export async function getCompetitors(): Promise<Competitor[]> {
   if (db) {
