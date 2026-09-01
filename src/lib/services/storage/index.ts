@@ -30,8 +30,19 @@ class StorageServiceImpl implements StorageService {
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
     this.bucketName = process.env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
 
-    if (supabaseUrl && supabaseKey && !supabaseUrl.includes("your-project.supabase.co")) {
-      this.supabase = createClient(supabaseUrl, supabaseKey);
+    try {
+      if (
+        supabaseUrl && 
+        supabaseKey && 
+        !supabaseUrl.includes("your-project.supabase.co") && 
+        !supabaseKey.includes("your-supabase") &&
+        supabaseKey.length > 20
+      ) {
+        this.supabase = createClient(supabaseUrl, supabaseKey);
+      }
+    } catch (err) {
+      console.warn("Could not initialize Supabase storage client, using fallback:", err);
+      this.supabase = null;
     }
   }
 

@@ -26,10 +26,15 @@ export interface WeeklyDigestEmailParams {
 
 function getResendClient(): Resend | null {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey || apiKey.startsWith("re_123456")) {
+  if (!apiKey || apiKey.startsWith("re_123456") || apiKey.includes("your-resend") || apiKey.length < 20) {
     return null;
   }
-  return new Resend(apiKey);
+  try {
+    return new Resend(apiKey);
+  } catch (err) {
+    console.warn("Could not instantiate Resend client:", err);
+    return null;
+  }
 }
 
 export async function sendHighImpactAlertEmail(params: HighImpactAlertEmailParams) {

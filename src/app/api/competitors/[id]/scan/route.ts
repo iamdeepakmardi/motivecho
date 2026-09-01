@@ -7,10 +7,25 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const result = await triggerImmediateScan(id);
+    let body: any = {};
+    try {
+      body = await request.json();
+    } catch {
+      // Body is optional
+    }
+
+    const result = await triggerImmediateScan(id, {
+      competitorName: body?.competitorName,
+      domain: body?.domain,
+      url: body?.url,
+    });
+
     return NextResponse.json({ success: true, data: result });
-  } catch (error) {
+  } catch (error: any) {
     console.error("POST /api/competitors/[id]/scan error:", error);
-    return NextResponse.json({ success: false, error: "Failed to execute scan" }, { status: 500 });
+    return NextResponse.json({ 
+      success: false, 
+      error: error?.message || "Failed to execute scan" 
+    }, { status: 500 });
   }
 }

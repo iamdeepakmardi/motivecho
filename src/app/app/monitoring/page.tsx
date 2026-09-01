@@ -16,10 +16,20 @@ export default function Monitoring() {
 
   const handleForceScan = async (competitorId: string) => {
     setScanningId(competitorId);
-    toast("Live scan initiated", { description: "Cloudflare crawler & Gemini AI diff pipeline dispatched..." });
+    const comp = competitors.find(c => c.id === competitorId);
+    toast("Live scan initiated", { description: `Cloudflare crawler & AI diff pipeline dispatched for ${comp?.domain || "target"}...` });
     
     try {
-      const res = await fetch(`/api/competitors/${competitorId}/scan`, { method: "POST" });
+      const res = await fetch(`/api/competitors/${competitorId}/scan`, { 
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          competitorId,
+          competitorName: comp?.name || "Competitor",
+          domain: comp?.domain || "example.com",
+          url: comp?.domain ? `https://${comp.domain}` : undefined,
+        }),
+      });
       const data = await res.json();
       
       if (data.success && data.data?.change) {

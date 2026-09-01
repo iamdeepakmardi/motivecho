@@ -68,7 +68,19 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
     .join("\n");
 
   const cleanHtml = $.html("body");
-  const sha256Hash = createHash("sha256").update(cleanText).digest("hex");
+  let sha256Hash = "";
+  try {
+    const { createHash } = require("crypto");
+    sha256Hash = createHash("sha256").update(cleanText).digest("hex");
+  } catch {
+    let hash = 0;
+    for (let i = 0; i < cleanText.length; i++) {
+      const char = cleanText.charCodeAt(i);
+      hash = ((hash << 5) - hash) + char;
+      hash |= 0;
+    }
+    sha256Hash = Math.abs(hash).toString(16).padStart(16, "0");
+  }
 
   return {
     cleanHtml,

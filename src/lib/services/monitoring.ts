@@ -26,8 +26,16 @@ export async function getMonitoringJobs(): Promise<MonitoringJob[]> {
   return memoryMonitoringJobs;
 }
 
-export async function triggerImmediateScan(competitorId: string): Promise<CrawlExecutionResult> {
-  const result = await runCompetitorCrawl({ competitorId });
+export async function triggerImmediateScan(
+  competitorId: string, 
+  extra?: { competitorName?: string; domain?: string; url?: string }
+): Promise<CrawlExecutionResult> {
+  const result = await runCompetitorCrawl({ 
+    competitorId,
+    competitorName: extra?.competitorName,
+    domain: extra?.domain,
+    url: extra?.url,
+  });
 
   // Update job timestamps in memory & db
   const now = new Date();
