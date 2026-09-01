@@ -11,7 +11,10 @@ export interface CrawlResult {
   usedBrowser: boolean;
 }
 
-export async function executeCrawl(job: CrawlJobMessage, env: Env): Promise<CrawlResult> {
+export async function executeCrawl(
+  job: CrawlJobMessage,
+  env: Env,
+): Promise<CrawlResult> {
   let rawHtml = "";
   let httpStatus = 200;
   let usedBrowser = false;
@@ -23,7 +26,9 @@ export async function executeCrawl(job: CrawlJobMessage, env: Env): Promise<Craw
     try {
       const page = await browser.newPage();
       await page.setViewport({ width: 1440, height: 900 });
-      await page.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0");
+      await page.setUserAgent(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
+      );
 
       const response = await page.goto(job.url, {
         waitUntil: "networkidle2",
@@ -33,8 +38,41 @@ export async function executeCrawl(job: CrawlJobMessage, env: Env): Promise<Craw
       httpStatus = response?.status() || 200;
       rawHtml = await page.content();
 
-      // Capture screenshot
-      const screenshot = await page.screenshot({ fullPage: false, type: "webp", quality: 80 });
+      // Scroll through the page to trigger lazy-loaded content before screenshotting.
+      // @cloudflare/puppeteer's remote browser does not reliably capture content
+      // beyond the initial viewport with fullPage:true unless the content has
+      // been scrolled into view first.
+      await page.evaluate(async () => {
+        await new Promise<void>((resolve) => {
+          const scrollStep = 250; // px per tick
+          const tickDelay = 120; // ms between ticks
+          // Cast to any: this runs in browser context, but the worker tsconfig
+          // has no dom lib so `document`/`Document` are unknown to TypeScript.
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const doc = (globalThis as any).document;
+          const timer = setInterval(() => {
+            const el = doc.scrollingElement ?? doc.documentElement;
+            const { scrollTop, scrollHeight, clientHeight } = el;
+            el.scrollBy(0, scrollStep);
+            if (scrollTop + clientHeight >= scrollHeight) {
+              clearInterval(timer);
+              resolve();
+            }
+          }, tickDelay);
+        });
+      });
+
+      // Scroll back to top and wait briefly for any re-render
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await page.evaluate(() => (globalThis as any).window.scrollTo(0, 0));
+      await new Promise((r) => setTimeout(r, 500));
+
+      // Capture full-page screenshot (entire site from top to footer)
+      const screenshot = await page.screenshot({
+        fullPage: true,
+        type: "webp",
+        quality: 80,
+      });
       screenshotBuffer = screenshot.buffer as ArrayBuffer;
     } finally {
       await browser.close();
@@ -43,8 +81,10 @@ export async function executeCrawl(job: CrawlJobMessage, env: Env): Promise<Craw
     // Fast HTTP Fetch fallback
     const res = await fetch(job.url, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; CompetitorRadarBot/1.0; +https://competitorradar.io)",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "User-Agent":
+          "Mozilla/5.0 (compatible; CompetitorRadarBot/1.0; +https://competitorradar.io)",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       },
     });
 
@@ -54,20 +94,19 @@ export async function executeCrawl(job: CrawlJobMessage, env: Env): Promise<Craw
 
   // Clean and normalize content
   const $ = cheerio.load(rawHtml);
-  $("script, style, noscript, iframe, svg, canvas, link, meta, [id*='cookie'], [class*='cookie']").remove();
+  $(
+    "script, style, noscript, iframe, svg, canvas, link, meta, [id*='cookie'], [class*='cookie']",
+  ).remove();
 
-  const cleanText = $("body")
-    .text()
-    .split("\n")
-    .map(line => line.trim())
-    .filter(Boolean)
-    .join("\n");
+  const cleanText = $("body").text().replace(/\s+/g, " ").trim();
 
-  // Calculate SHA-256 hash using Web Crypto API
-  const msgUint8 = new TextEncoder().encode(cleanText);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", msgUint8);
+  // Compute SHA-256
+  const msgBuffer = new TextEncoder().encode(cleanText);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
-  const sha256Hash = hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
+  const sha256Hash = hashArray
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 
   return {
     rawHtml,

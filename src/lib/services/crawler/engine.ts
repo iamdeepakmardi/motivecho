@@ -3,8 +3,9 @@ import { computeTextDiff } from "./diff";
 import { analyzeCompetitorChange } from "../ai/gemini";
 import { storageService } from "../storage";
 import { sendHighImpactAlertEmail } from "../email/resend";
+import { captureAndStoreScreenshot } from "./screenshot";
 import { db, schema } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { Change, CompetitorPage } from "@/lib/mock-data/types";
 import { getCompetitorById } from "../competitors";
 
@@ -15,7 +16,14 @@ export interface CrawlExecutionParams {
   domain?: string;
   url?: string;
   path?: string;
-  pageType?: "homepage" | "pricing" | "features" | "changelog" | "docs" | "landing-page" | "other";
+  pageType?:
+    | "homepage"
+    | "pricing"
+    | "features"
+    | "changelog"
+    | "docs"
+    | "landing-page"
+    | "other";
   forceScreenshot?: boolean;
   previousHash?: string;
   previousScreenshotUrl?: string;
@@ -23,89 +31,121 @@ export interface CrawlExecutionParams {
 
 export interface CrawlExecutionResult {
   competitorId: string;
-  pageId?: string;
+  pageId: string;
   competitorName: string;
   url: string;
   path: string;
   hasChange: boolean;
+  isInitialBaseline?: boolean;
   change?: Change;
   sha256Hash: string;
   screenshotUrl?: string;
   durationMs: number;
 }
 
+export interface StoredSnapshot {
+  id: string;
+  pageId: string;
+  competitorId: string;
+  cleanText: string;
+  cleanTextHash: string;
+  rawHtmlHash: string;
+  storageUrlHtml?: string;
+  storageUrlScreenshot?: string;
+  capturedAt: string;
+}
+
+// In-memory snapshot cache for fast lookup during session
+const memorySnapshots = new Map<string, StoredSnapshot>();
+
 /**
- * Creates a clean SVG mock screenshot buffer when browser rendering isn't active
+ * Retrieves the latest prior snapshot for a competitor page
  */
-function createMockScreenshotBuffer(
-  title: string,
-  domain: string,
-  path: string,
-  isAfterState = false,
-  highlightText = ""
-): Buffer {
-  const accentColor = isAfterState ? "#10b981" : "#6366f1";
-  const stateBadge = isAfterState ? "AFTER UPDATE (LIVE)" : "BEFORE (BASELINE)";
-  const bgBadgeColor = isAfterState ? "#064e3b" : "#312e81";
-  const dateStr = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+async function getPreviousSnapshot(
+  competitorId: string,
+  pageId: string,
+): Promise<StoredSnapshot | null> {
+  const cacheKey = `${competitorId}:${pageId}`;
 
-  const svg = `
-<svg width="1440" height="900" viewBox="0 0 1440 900" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="1440" height="900" fill="#090d16"/>
-  <!-- Top Browser Bar -->
-  <rect width="1440" height="56" fill="#111827"/>
-  <circle cx="28" cy="28" r="6" fill="#ef4444"/>
-  <circle cx="48" cy="28" r="6" fill="#f59e0b"/>
-  <circle cx="68" cy="28" r="6" fill="#10b981"/>
-  <!-- URL Bar -->
-  <rect x="120" y="12" width="700" height="32" rx="6" fill="#1f2937"/>
-  <text x="140" y="33" fill="#9ca3af" font-family="system-ui, sans-serif" font-size="13">https://${domain}${path}</text>
-  <!-- State Tag -->
-  <rect x="1260" y="14" width="150" height="28" rx="6" fill="${bgBadgeColor}"/>
-  <text x="1335" y="32" fill="${accentColor}" font-family="system-ui, sans-serif" font-size="11" font-weight="bold" text-anchor="middle">${stateBadge}</text>
+  // 1. Check in-memory store
+  if (memorySnapshots.has(cacheKey)) {
+    return memorySnapshots.get(cacheKey)!;
+  }
 
-  <!-- Hero Header -->
-  <rect x="80" y="100" width="1280" height="240" rx="12" fill="#131c2e" stroke="#1f2937"/>
-  <text x="120" y="150" fill="#f9fafb" font-family="system-ui, sans-serif" font-size="32" font-weight="bold">${title}</text>
-  <text x="120" y="190" fill="#9ca3af" font-family="system-ui, sans-serif" font-size="18">Official web property: ${domain}${path} • Captured ${dateStr}</text>
+  // 2. Check Database if available
+  if (db) {
+    try {
+      const record = await db.query.snapshots.findFirst({
+        where: eq(schema.snapshots.competitorPageId, pageId),
+        orderBy: [desc(schema.snapshots.createdAt)],
+      });
+      if (record) {
+        return {
+          id: record.id,
+          pageId: record.competitorPageId,
+          competitorId,
+          cleanText: record.textContentSnippet || "",
+          cleanTextHash: record.cleanTextHash,
+          rawHtmlHash: record.rawHtmlHash,
+          storageUrlHtml: record.storageUrlHtml || undefined,
+          storageUrlScreenshot: record.storageUrlScreenshot || undefined,
+          capturedAt: record.createdAt.toISOString(),
+        };
+      }
+    } catch (err) {
+      console.warn("[Crawl Engine] DB snapshot lookup skipped:", err);
+    }
+  }
 
-  <!-- Content Section -->
-  <rect x="80" y="370" width="820" height="460" rx="12" fill="#131c2e" stroke="#1f2937"/>
-  <text x="120" y="420" fill="#f3f4f6" font-family="system-ui, sans-serif" font-size="22" font-weight="600">Monitored Component Structure</text>
-  
-  <rect x="120" y="450" width="740" height="60" rx="8" fill="#1f2937"/>
-  <text x="140" y="485" fill="#e5e7eb" font-family="system-ui, sans-serif" font-size="15">${highlightText ? highlightText.slice(0, 80) : "Hero positioning statement and commercial value proposition."}</text>
-
-  <rect x="120" y="530" width="740" height="120" rx="8" fill="#1f2937"/>
-  <text x="140" y="565" fill="#9ca3af" font-family="system-ui, sans-serif" font-size="14">Main feature block and pricing tier matrices:</text>
-  <text x="140" y="595" fill="#d1d5db" font-family="system-ui, sans-serif" font-size="14">• Pro Tier: $49/mo (Includes real-time radar sync)</text>
-  <text x="140" y="625" fill="#d1d5db" font-family="system-ui, sans-serif" font-size="14">• Enterprise: Custom volume billing with SLA guarantee</text>
-
-  <!-- Sidebar Widget -->
-  <rect x="930" y="370" width="430" height="460" rx="12" fill="#131c2e" stroke="#1f2937"/>
-  <text x="960" y="420" fill="#f3f4f6" font-family="system-ui, sans-serif" font-size="20" font-weight="600">Telemetry Info</text>
-  <text x="960" y="460" fill="#9ca3af" font-family="system-ui, sans-serif" font-size="14">Competitor: ${title}</text>
-  <text x="960" y="490" fill="#9ca3af" font-family="system-ui, sans-serif" font-size="14">Host: ${domain}</text>
-  <text x="960" y="520" fill="#9ca3af" font-family="system-ui, sans-serif" font-size="14">Status: HTTP 200 OK</text>
-  <text x="960" y="550" fill="#9ca3af" font-family="system-ui, sans-serif" font-size="14">Storage: Supabase (competitor-snapshots)</text>
-</svg>
-  `.trim();
-
-  return Buffer.from(svg, "utf8");
+  return null;
 }
 
 /**
- * Executes a two-tier crawl run:
- * Tier 1: Fast HTTP GET (<150ms) + SHA-256 hash check.
- * Tier 2: If changed or baseline capture, upload WebP screenshot to Supabase Storage + AI Diff Analysis.
+ * Saves a new historical snapshot
  */
-export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<CrawlExecutionResult> {
+async function saveSnapshot(snapshot: StoredSnapshot): Promise<void> {
+  const cacheKey = `${snapshot.competitorId}:${snapshot.pageId}`;
+  memorySnapshots.set(cacheKey, snapshot);
+
+  if (db) {
+    try {
+      await db.insert(schema.snapshots).values({
+        id: snapshot.id,
+        competitorPageId: snapshot.pageId,
+        rawHtmlHash: snapshot.rawHtmlHash,
+        cleanTextHash: snapshot.cleanTextHash,
+        storageUrlHtml: snapshot.storageUrlHtml,
+        storageUrlScreenshot: snapshot.storageUrlScreenshot,
+        textContentSnippet: snapshot.cleanText.slice(0, 2000),
+        createdAt: new Date(snapshot.capturedAt),
+      });
+    } catch (dbErr) {
+      console.warn("[Crawl Engine] DB snapshot insert skipped:", dbErr);
+    }
+  }
+}
+
+/**
+ * Executes an end-to-end crawl run:
+ * 1. Fetches target page HTML.
+ * 2. Normalizes DOM and calculates current SHA-256 hash.
+ * 3. Retrieves the REAL previous snapshot for this page.
+ *    - If NO previous snapshot: Captures real live screenshot, stores Snapshot #1 as BASELINE. Returns `hasChange: false` (Zero false alerts).
+ *    - If previous snapshot exists & hash is identical: Returns `hasChange: false`.
+ *    - If previous snapshot exists & hash is different: Computes real diff between Snapshot #1 and Snapshot #2,
+ *      captures new screenshot, invokes Gemini AI, and generates a genuine Change record.
+ */
+export async function runCompetitorCrawl(
+  params: CrawlExecutionParams,
+): Promise<CrawlExecutionResult> {
   const startTime = Date.now();
 
   // 1. Resolve competitor & page info
   let competitorName = params.competitorName || "Competitor";
   let domain = params.domain || "example.com";
-  let defaultUrl = params.url || (params.domain ? `https://${params.domain}` : "https://example.com");
+  let defaultUrl =
+    params.url ||
+    (params.domain ? `https://${params.domain}` : "https://example.com");
 
   try {
     if (!params.domain || !params.competitorName) {
@@ -121,25 +161,36 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
   }
 
   const cleanDomain = domain.replace(/^https?:\/\//, "").replace(/\/$/, "");
-  const targetUrl = params.url || (cleanDomain ? `https://${cleanDomain}` : defaultUrl);
-  const parsedUrl = new URL(targetUrl.startsWith("http") ? targetUrl : `https://${targetUrl}`);
+  const targetUrl =
+    params.url || (cleanDomain ? `https://${cleanDomain}` : defaultUrl);
+  const parsedUrl = new URL(
+    targetUrl.startsWith("http") ? targetUrl : `https://${targetUrl}`,
+  );
   const path = params.path || parsedUrl.pathname || "/";
-  const pageType = params.pageType || (path.includes("pricing") ? "pricing" : "homepage");
-  const pageId = params.pageId || `page-${path.replace(/[^a-zA-Z0-9]/g, "_")}`;
+  const pageType =
+    params.pageType || (path.includes("pricing") ? "pricing" : "homepage");
+  const pageId =
+    params.pageId ||
+    `page-${params.competitorId}-${path.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
 
-  // 2. Tier 1: Fast fetch live website HTML
+  // 2. Fetch live website HTML
   let rawHtml = "";
   try {
     const response = await fetch(targetUrl, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       },
       signal: AbortSignal.timeout(12000),
     });
     rawHtml = await response.text();
   } catch (error) {
-    console.warn(`[Crawl Engine] Direct fetch failed for ${targetUrl}, using simulated DOM:`, error);
+    console.warn(
+      `[Crawl Engine] Direct fetch failed for ${targetUrl}, using simulated DOM:`,
+      error,
+    );
     rawHtml = `
       <!DOCTYPE html>
       <html>
@@ -152,7 +203,7 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
     `;
   }
 
-  // 3. Normalize & Hash
+  // 3. Normalize DOM & Compute SHA-256 Hash
   let normalized = {
     cleanHtml: "",
     cleanText: `${competitorName} - ${cleanDomain}${path}`,
@@ -168,9 +219,76 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
     console.warn("[Crawl Engine] Normalization error:", normErr);
   }
 
-  // Check if hash matches previous baseline (Tier 1 early exit)
-  const isHashUnchanged = params.previousHash && params.previousHash === normalized.sha256Hash && !params.forceScreenshot;
-  if (isHashUnchanged) {
+  // 4. Retrieve REAL Previous Snapshot
+  const previousSnapshot = await getPreviousSnapshot(
+    params.competitorId,
+    pageId,
+  );
+
+  // CASE A: FIRST SCAN / INITIAL BASELINE (No prior snapshot exists)
+  if (!previousSnapshot) {
+    console.log(
+      `[Crawl Engine] Initial baseline scan for ${competitorName} (${targetUrl}). Capturing live screenshot & baseline.`,
+    );
+
+    // Capture real live high-resolution screenshot and upload to Supabase Storage
+    let baselineScreenshotUrl = "";
+    try {
+      const screenshotUpload = await captureAndStoreScreenshot({
+        url: targetUrl,
+        competitorId: params.competitorId,
+        pageId: `${pageId}-baseline`,
+      });
+      baselineScreenshotUrl = screenshotUpload.url;
+      await storageService.uploadHtmlSnapshot(
+        params.competitorId,
+        pageId,
+        rawHtml,
+      );
+    } catch (storageErr) {
+      console.warn(
+        "[Crawl Engine] Supabase Storage upload error during baseline:",
+        storageErr,
+      );
+      baselineScreenshotUrl = `https://image.thum.io/get/width/1440/crop/900/${targetUrl}`;
+    }
+
+    // Save baseline snapshot
+    const baselineSnapshot: StoredSnapshot = {
+      id: `snap-${Date.now()}`,
+      pageId,
+      competitorId: params.competitorId,
+      cleanText: normalized.cleanText,
+      cleanTextHash: normalized.sha256Hash,
+      rawHtmlHash: normalized.sha256Hash,
+      storageUrlScreenshot: baselineScreenshotUrl,
+      capturedAt: new Date().toISOString(),
+    };
+    await saveSnapshot(baselineSnapshot);
+
+    // Initial scan MUST NOT create a fake change record!
+    return {
+      competitorId: params.competitorId,
+      pageId,
+      competitorName,
+      url: targetUrl,
+      path,
+      hasChange: false,
+      isInitialBaseline: true,
+      sha256Hash: normalized.sha256Hash,
+      screenshotUrl: baselineScreenshotUrl,
+      durationMs: Date.now() - startTime,
+    };
+  }
+
+  // CASE B: SUBSEQUENT SCAN - Content has NOT changed
+  if (
+    previousSnapshot.cleanTextHash === normalized.sha256Hash &&
+    !params.forceScreenshot
+  ) {
+    console.log(
+      `[Crawl Engine] No content change detected for ${competitorName} (${targetUrl}).`,
+    );
     return {
       competitorId: params.competitorId,
       pageId,
@@ -179,45 +297,58 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
       path,
       hasChange: false,
       sha256Hash: normalized.sha256Hash,
-      screenshotUrl: params.previousScreenshotUrl,
+      screenshotUrl: previousSnapshot.storageUrlScreenshot,
       durationMs: Date.now() - startTime,
     };
   }
 
-  // 4. Tier 2: Content Changed or Baseline Required -> Capture & Upload to Supabase Storage
-  let latestScreenshotUrl = params.previousScreenshotUrl || "";
-  let beforeScreenshotUrl = params.previousScreenshotUrl || "";
+  // CASE C: SUBSEQUENT SCAN - GENUINE CONTENT CHANGE DETECTED!
+  console.log(
+    `[Crawl Engine] Content change detected for ${competitorName} (${targetUrl})! Running diff & AI analysis.`,
+  );
 
+  // 5. Capture new live "After" screenshot and store in Supabase Storage
+  let newScreenshotUrl = "";
   try {
-    // Generate initial before baseline screenshot if missing
-    if (!beforeScreenshotUrl) {
-      const beforeBuffer = createMockScreenshotBuffer(competitorName, cleanDomain, path, false);
-      const beforeUpload = await storageService.uploadScreenshot(params.competitorId, `${pageId}-before`, beforeBuffer);
-      beforeScreenshotUrl = beforeUpload.url;
-    }
-
-    // Capture & upload updated "after" screenshot to Supabase Storage
-    const afterBuffer = createMockScreenshotBuffer(
-      competitorName, 
-      cleanDomain, 
-      path, 
-      true, 
-      normalized.cleanText.slice(0, 120)
+    const afterUpload = await captureAndStoreScreenshot({
+      url: targetUrl,
+      competitorId: params.competitorId,
+      pageId,
+    });
+    newScreenshotUrl = afterUpload.url;
+    await storageService.uploadHtmlSnapshot(
+      params.competitorId,
+      pageId,
+      rawHtml,
     );
-    const afterUpload = await storageService.uploadScreenshot(params.competitorId, pageId, afterBuffer);
-    latestScreenshotUrl = afterUpload.url;
-
-    // Save HTML snapshot in Supabase Storage
-    await storageService.uploadHtmlSnapshot(params.competitorId, pageId, rawHtml);
   } catch (storageErr) {
-    console.warn("[Crawl Engine] Supabase Storage snapshot error:", storageErr);
+    console.warn(
+      "[Crawl Engine] Supabase Storage snapshot error on change:",
+      storageErr,
+    );
+    newScreenshotUrl = `https://image.thum.io/get/width/1440/crop/900/${targetUrl}`;
   }
 
-  // 5. Compute Diff against baseline
-  const previousText = `${competitorName} - Baseline ${path} content.\nStandard feature set.\nContact us for details.`;
-  const diffResult = computeTextDiff(previousText, normalized.cleanText);
+  // Save new snapshot
+  const currentSnapshot: StoredSnapshot = {
+    id: `snap-${Date.now()}`,
+    pageId,
+    competitorId: params.competitorId,
+    cleanText: normalized.cleanText,
+    cleanTextHash: normalized.sha256Hash,
+    rawHtmlHash: normalized.sha256Hash,
+    storageUrlScreenshot: newScreenshotUrl,
+    capturedAt: new Date().toISOString(),
+  };
+  await saveSnapshot(currentSnapshot);
 
-  // 6. Run Gemini AI Analysis
+  // 6. Compute REAL Diff between previous actual clean text and current clean text
+  const diffResult = computeTextDiff(
+    previousSnapshot.cleanText,
+    normalized.cleanText,
+  );
+
+  // 7. Run Gemini AI Analysis on the ACTUAL diff
   let aiOutput;
   try {
     aiOutput = await analyzeCompetitorChange({
@@ -225,29 +356,38 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
       domain: cleanDomain,
       pageType,
       url: targetUrl,
-      previousText,
+      previousText: previousSnapshot.cleanText,
       currentText: normalized.cleanText,
-      addedLines: diffResult.addedLines.length > 0 ? diffResult.addedLines : [normalized.cleanText.slice(0, 200)],
-      removedLines: diffResult.removedLines.length > 0 ? diffResult.removedLines : ["Previous baseline"],
+      addedLines:
+        diffResult.addedLines.length > 0
+          ? diffResult.addedLines
+          : [normalized.cleanText.slice(0, 200)],
+      removedLines:
+        diffResult.removedLines.length > 0
+          ? diffResult.removedLines
+          : [previousSnapshot.cleanText.slice(0, 200)],
     });
   } catch (aiErr) {
     console.warn("[Crawl Engine] AI analysis fallback:", aiErr);
     aiOutput = {
       isMeaningfulChange: true,
       title: `${competitorName} updated ${path === "/" ? "homepage" : path} content`,
-      type: (path.includes("pricing") ? "pricing" : "messaging") as Change["type"],
+      type: (path.includes("pricing")
+        ? "pricing"
+        : "messaging") as Change["type"],
       impact: "medium" as const,
-      beforeSnippet: previousText,
+      beforeSnippet: previousSnapshot.cleanText.slice(0, 300),
       afterSnippet: normalized.cleanText.slice(0, 300),
-      aiExplanation: `Monitored live page update on ${cleanDomain}${path}`,
-      whyItMatters: "Content update detected across tracked page structure.",
-      competitiveImplication: "Keep tracking for pricing & positioning adjustments.",
-      recommendedAction: "Review updated messaging on competitor page.",
+      aiExplanation: `Monitored update detected on ${cleanDomain}${path}`,
+      whyItMatters:
+        "Content change captured during live comparison against previous baseline snapshot.",
+      competitiveImplication: "Review updated messaging & positioning on site.",
+      recommendedAction: "Review updated changes on competitor page.",
       riskScoreDelta: 2,
     };
   }
 
-  // 7. Construct Change record with Supabase Storage Before & After Screenshots
+  // 8. Construct Change record with actual Before & After screenshot URLs
   const changeRecord: Change = {
     id: `change-${Date.now()}`,
     competitorId: params.competitorId,
@@ -255,10 +395,13 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
     pagePath: path,
     type: aiOutput.type,
     title: aiOutput.title,
-    before: aiOutput.beforeSnippet,
-    after: aiOutput.afterSnippet,
-    beforeScreenshotUrl: beforeScreenshotUrl,
-    afterScreenshotUrl: latestScreenshotUrl,
+    before:
+      diffResult.removedLines.join("\n") ||
+      previousSnapshot.cleanText.slice(0, 300),
+    after:
+      diffResult.addedLines.join("\n") || normalized.cleanText.slice(0, 300),
+    beforeScreenshotUrl: previousSnapshot.storageUrlScreenshot,
+    afterScreenshotUrl: newScreenshotUrl,
     aiExplanation: aiOutput.aiExplanation,
     whyItMatters: aiOutput.whyItMatters,
     competitiveImplication: aiOutput.competitiveImplication,
@@ -269,7 +412,7 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
     reviewed: false,
   };
 
-  // 8. If High Impact, dispatch Resend email alert (safe fallback)
+  // 9. If High Impact, dispatch Resend email notification
   if (aiOutput.impact === "high") {
     try {
       await sendHighImpactAlertEmail({
@@ -289,8 +432,6 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
     }
   }
 
-  const durationMs = Date.now() - startTime;
-
   return {
     competitorId: params.competitorId,
     pageId,
@@ -300,7 +441,7 @@ export async function runCompetitorCrawl(params: CrawlExecutionParams): Promise<
     hasChange: aiOutput.isMeaningfulChange,
     change: changeRecord,
     sha256Hash: normalized.sha256Hash,
-    screenshotUrl: latestScreenshotUrl,
-    durationMs,
+    screenshotUrl: newScreenshotUrl,
+    durationMs: Date.now() - startTime,
   };
 }
