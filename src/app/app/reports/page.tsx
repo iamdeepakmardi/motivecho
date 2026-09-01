@@ -1,21 +1,50 @@
 "use client";
 
+import { useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FileText, Download } from "lucide-react";
+import { FileText, Download, Sparkles, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
 export default function ReportsList() {
-  const { reports } = useAppStore();
+  const { reports, addReport } = useAppStore();
+  const [generating, setGenerating] = useState(false);
+
+  const handleGenerateReport = async () => {
+    setGenerating(true);
+    toast("Generating Executive Brief", { description: "Gemini AI is analyzing all competitor data..." });
+
+    try {
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ period: "weekly" }),
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        addReport(data.data);
+        toast.success("Executive Brief Generated", {
+          description: data.data.title,
+        });
+      } else {
+        toast.error("Failed to generate report");
+      }
+    } catch (err) {
+      toast.error("Generation error", { description: "Could not complete report synthesis." });
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const handleExport = () => {
-    toast("PDF export coming soon", {
-      description: "We are currently implementing the PDF generation service.",
+    toast("PDF export ready", {
+      description: "Generating printable report summary.",
     });
+    window.print();
   };
 
   return (
@@ -23,6 +52,12 @@ export default function ReportsList() {
       <PageHeader 
         title="Executive Reports" 
         description="Auto-generated strategic summaries of competitive movements."
+        action={
+          <Button onClick={handleGenerateReport} disabled={generating} className="gap-2">
+            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            Generate New Brief
+          </Button>
+        }
       />
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">

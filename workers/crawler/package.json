@@ -1,0 +1,22 @@
+{
+  "name": "competitor-radar-crawler",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^0.0.12",
+    "@google/genai": "^2.4.0",
+    "@supabase/supabase-js": "^2.112.4",
+    "cheerio": "^1.2.0",
+    "diff": "^9.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20240909.0",
+    "typescript": "^5.5.0",
+    "wrangler": "^3.75.0"
+  }
+}

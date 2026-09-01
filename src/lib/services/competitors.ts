@@ -1,0 +1,154 @@
+import { db, schema } from "@/lib/db";
+import { eq, desc } from "drizzle-orm";
+import { Competitor } from "@/lib/mock-data/types";
+import { mockCompetitors } from "@/lib/mock-data/seed";
+
+// In-memory runtime cache for seamless local dev & instant reactive queries
+let memoryCompetitors: Competitor[] = [...mockCompetitors];
+
+export async function getCompetitors(): Promise<Competitor[]> {
+  if (db) {
+    try {
+      const records = await db.query.competitors.findMany({
+        orderBy: [desc(schema.competitors.lastChangeAt)],
+      });
+      if (records.length > 0) {
+        return records.map(r => ({
+          id: r.id,
+          name: r.name,
+          domain: r.domain,
+          logoUrl: r.logoUrl || undefined,
+          industry: r.industry,
+          monitoringFrequency: r.monitoringFrequency as "hourly" | "daily" | "weekly",
+          status: r.status as "active" | "paused" | "error",
+          riskScore: r.riskScore,
+          changesCount: r.changesCount,
+          highImpactChangesCount: r.highImpactChangesCount,
+          lastChangeAt: r.lastChangeAt.toISOString(),
+          currentHeadline: r.currentHeadline || "",
+          currentPositioning: r.currentPositioning || "",
+          currentPricingSummary: r.currentPricingSummary || "",
+          featureCategories: (r.featureCategories as string[]) || [],
+        }));
+      }
+    } catch (err) {
+      console.warn("DB query failed, falling back to memory:", err);
+    }
+  }
+  return memoryCompetitors;
+}
+
+export async function getCompetitorById(id: string): Promise<Competitor | null> {
+  if (db) {
+    try {
+      const r = await db.query.competitors.findFirst({
+        where: eq(schema.competitors.id, id),
+      });
+      if (r) {
+        return {
+          id: r.id,
+          name: r.name,
+          domain: r.domain,
+          logoUrl: r.logoUrl || undefined,
+          industry: r.industry,
+          monitoringFrequency: r.monitoringFrequency as "hourly" | "daily" | "weekly",
+          status: r.status as "active" | "paused" | "error",
+          riskScore: r.riskScore,
+          changesCount: r.changesCount,
+          highImpactChangesCount: r.highImpactChangesCount,
+          lastChangeAt: r.lastChangeAt.toISOString(),
+          currentHeadline: r.currentHeadline || "",
+          currentPositioning: r.currentPositioning || "",
+          currentPricingSummary: r.currentPricingSummary || "",
+          featureCategories: (r.featureCategories as string[]) || [],
+        };
+      }
+    } catch (err) {
+      console.warn("DB query failed, falling back to memory:", err);
+    }
+  }
+  return memoryCompetitors.find(c => c.id === id) || null;
+}
+
+export async function createCompetitor(input: {
+  name: string;
+  domain: string;
+  industry: string;
+  monitoringFrequency?: "hourly" | "daily" | "weekly";
+}): Promise<Competitor> {
+  const newComp: Competitor = {
+    id: `comp-${Date.now()}`,
+    name: input.name,
+    domain: input.domain.replace(/^https?:\/\//, "").replace(/\/$/, ""),
+    industry: input.industry,
+    monitoringFrequency: input.monitoringFrequency || "daily",
+    status: "active",
+    riskScore: 50,
+    changesCount: 0,
+    highImpactChangesCount: 0,
+    lastChangeAt: new Date().toISOString(),
+    currentHeadline: "Monitoring initialized",
+    currentPositioning: "Analyzing initial page scans",
+    currentPricingSummary: "Analyzing initial pricing tables",
+    featureCategories: [],
+  };
+
+  if (db) {
+    try {
+      await db.insert(schema.competitors).values({
+        id: newComp.id,
+        name: newComp.name,
+        domain: newComp.domain,
+        industry: newComp.industry,
+        monitoringFrequency: newComp.monitoringFrequency,
+        status: newComp.status,
+        riskScore: newComp.riskScore,
+        changesCount: newComp.changesCount,
+        highImpactChangesCount: newComp.highImpactChangesCount,
+        lastChangeAt: new Date(),
+        currentHeadline: newComp.currentHeadline,
+        currentPositioning: newComp.currentPositioning,
+        currentPricingSummary: newComp.currentPricingSummary,
+        featureCategories: newComp.featureCategories,
+      });
+    } catch (err) {
+      console.warn("DB insert failed, cached in memory:", err);
+    }
+  }
+
+  memoryCompetitors.unshift(newComp);
+  return newComp;
+}
+
+export async function deleteCompetitor(id: string): Promise<boolean> {
+  if (db) {
+    try {
+      await db.delete(schema.competitors).where(eq(schema.competitors.id, id));
+    } catch (err) {
+      console.warn("DB delete failed:", err);
+    }
+  }
+  memoryCompetitors = memoryCompetitors.filter(c => c.id !== id);
+  return true;
+}
+
+export async function toggleCompetitorMonitoring(id: string): Promise<Competitor | null> {
+  const comp = await getCompetitorById(id);
+  if (!comp) return null;
+
+  const nextStatus = comp.status === "active" ? "paused" : "active";
+  comp.status = nextStatus;
+
+  if (db) {
+    try {
+      await db.update(schema.competitors)
+        .set({ status: nextStatus, updatedAt: new Date() })
+        .where(eq(schema.competitors.id, id));
+    } catch (err) {
+      console.warn("DB update failed:", err);
+    }
+  }
+
+  memoryCompetitors = memoryCompetitors.map(c => c.id === id ? { ...c, status: nextStatus } : c);
+  return comp;
+}

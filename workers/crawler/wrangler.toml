@@ -1,0 +1,44 @@
+name = "competitor-radar-crawler"
+main = "src/index.ts"
+compatibility_date = "2024-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Scheduled Cron Trigger for Crawler Scheduler
+[triggers]
+crons = ["0 * * * *"] # Run every hour
+
+# Cloudflare Browser Rendering Binding
+[browser]
+binding = "BROWSER"
+
+# Cloudflare Queues Producers & Consumers
+[[queues.producers]]
+queue = "crawl-jobs-queue"
+binding = "CRAWL_QUEUE"
+
+[[queues.producers]]
+queue = "diff-ai-queue"
+binding = "DIFF_QUEUE"
+
+[[queues.producers]]
+queue = "email-queue"
+binding = "EMAIL_QUEUE"
+
+[[queues.consumers]]
+queue = "crawl-jobs-queue"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "crawl-jobs-dlq"
+
+[[queues.consumers]]
+queue = "diff-ai-queue"
+max_batch_size = 5
+max_batch_timeout = 20
+max_retries = 2
+
+[vars]
+ENVIRONMENT = "production"
+API_BASE_URL = "https://competitorradar.io"
+SUPABASE_URL = "https://ybjlgmncxnnolwlmgpua.supabase.co"
+SUPABASE_STORAGE_BUCKET = "competitor-snapshots"

@@ -23,25 +23,43 @@ export default function CompetitorsList() {
     c.industry.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleAdd = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleAdd = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
-    addCompetitor({
-      id: `comp-new-${Date.now()}`,
-      name: formData.get("name") as string,
-      domain: formData.get("domain") as string,
-      industry: formData.get("industry") as string,
-      monitoringFrequency: "daily",
-      status: "active",
-      riskScore: 50,
-      changesCount: 0,
-      highImpactChangesCount: 0,
-      lastChangeAt: new Date().toISOString(),
-      currentHeadline: "Monitoring initialized...",
-      currentPositioning: "Waiting for first scan",
-      currentPricingSummary: "Waiting for first scan",
-      featureCategories: [],
-    });
+    const name = formData.get("name") as string;
+    const domain = formData.get("domain") as string;
+    const industry = formData.get("industry") as string;
+
+    try {
+      const res = await fetch("/api/competitors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, domain, industry }),
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        addCompetitor(data.data);
+      }
+    } catch (err) {
+      console.warn("API add failed, updating store directly:", err);
+      addCompetitor({
+        id: `comp-new-${Date.now()}`,
+        name,
+        domain: domain.replace(/^https?:\/\//, "").replace(/\/$/, ""),
+        industry,
+        monitoringFrequency: "daily",
+        status: "active",
+        riskScore: 50,
+        changesCount: 0,
+        highImpactChangesCount: 0,
+        lastChangeAt: new Date().toISOString(),
+        currentHeadline: "Monitoring initialized...",
+        currentPositioning: "Waiting for first scan",
+        currentPricingSummary: "Waiting for first scan",
+        featureCategories: [],
+      });
+    }
+
     setOpen(false);
   };
 

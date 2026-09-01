@@ -29,6 +29,8 @@ interface AppState {
   dismissAlert: (id: string) => void;
   
   markChangeReviewed: (id: string) => void;
+  addChange: (change: Change) => void;
+  addReport: (report: Report) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -90,6 +92,16 @@ export const useAppStore = create<AppState>()(
           changes: state.changes.map((c) =>
             c.id === id ? { ...c, reviewed: true } : c
           ),
+        })),
+
+      addChange: (change) =>
+        set((state) => ({
+          changes: [change, ...state.changes],
+        })),
+
+      addReport: (report) =>
+        set((state) => ({
+          reports: [report, ...state.reports],
         })),
     }),
     {

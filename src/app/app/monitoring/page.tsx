@@ -1,20 +1,42 @@
 "use client";
 
+import { useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Play, Pause, RefreshCw } from "lucide-react";
+import { Play, Pause, RefreshCw, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
 export default function Monitoring() {
-  const { monitoringJobs, competitors, toggleMonitoringStatus } = useAppStore();
+  const { monitoringJobs, competitors, toggleMonitoringStatus, addChange } = useAppStore();
+  const [scanningId, setScanningId] = useState<string | null>(null);
 
-  const handleForceScan = (id: string) => {
-    toast("Scan triggered", { description: "The crawler has been queued for an immediate scan." });
+  const handleForceScan = async (competitorId: string) => {
+    setScanningId(competitorId);
+    toast("Live scan initiated", { description: "Cloudflare crawler & Gemini AI diff pipeline dispatched..." });
+    
+    try {
+      const res = await fetch(`/api/competitors/${competitorId}/scan`, { method: "POST" });
+      const data = await res.json();
+      
+      if (data.success && data.data?.change) {
+        addChange(data.data.change);
+        toast.success("Scan & Analysis Complete", {
+          description: `Detected: ${data.data.change.title} (${data.data.durationMs}ms)`,
+        });
+      } else {
+        toast.info("Scan Complete", { description: "No new meaningful changes detected." });
+      }
+    } catch (err) {
+      toast.error("Scan Failed", { description: "An error occurred during the live crawl." });
+    } finally {
+      setScanningId(null);
+    }
   };
+
 
   return (
     <div className="space-y-6">
@@ -59,10 +81,25 @@ export default function Monitoring() {
                     {job.status === "active" ? format(new Date(job.nextScanAt), "MMM d, h:mm a") : "-"}
                   </TableCell>
                   <TableCell className="text-right space-x-2">
-                    <Button variant="ghost" size="icon" onClick={() => handleForceScan(job.id)} title="Force Scan Now" disabled={job.status !== "active"}>
-                      <RefreshCw className="h-4 w-4" />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleForceScan(comp.id)}
+                      title="Force Scan Now"
+                      disabled={job.status !== "active" || scanningId === comp.id}
+                    >
+                      {scanningId === comp.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                      ) : (
+                        <RefreshCw className="h-4 w-4" />
+                      )}
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={() => toggleMonitoringStatus(comp.id)} title={job.status === "active" ? "Pause" : "Resume"}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => toggleMonitoringStatus(comp.id)}
+                      title={job.status === "active" ? "Pause" : "Resume"}
+                    >
                       {job.status === "active" ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                     </Button>
                   </TableCell>
