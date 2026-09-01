@@ -7,7 +7,6 @@ const connectionString = process.env.DATABASE_URL;
 
 // Global singleton client for serverless / edge reuse
 declare global {
-  // eslint-disable-next-line no-var
   var _db: ReturnType<typeof drizzle<typeof fullSchema>> | undefined;
 }
 

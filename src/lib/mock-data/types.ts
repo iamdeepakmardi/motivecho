@@ -1,3 +1,16 @@
+export interface CompetitorPage {
+  id: string;
+  competitorId: string;
+  url: string;
+  path: string;
+  pageType: "homepage" | "pricing" | "features" | "changelog" | "docs" | "landing-page" | "other";
+  status: "active" | "paused" | "error";
+  lastHash?: string;
+  lastScreenshotUrl?: string;
+  lastCrawledAt?: string;
+  discoveredVia: "sitemap" | "navigation" | "manual";
+}
+
 export interface Competitor {
   id: string;
   name: string;
@@ -14,15 +27,20 @@ export interface Competitor {
   currentPositioning: string;
   currentPricingSummary: string;
   featureCategories: string[];
+  pages?: CompetitorPage[];
 }
 
 export interface Change {
   id: string;
   competitorId: string;
+  competitorPageId?: string;
+  pagePath?: string;
   type: "pricing" | "product" | "messaging" | "content" | "homepage" | "landing-page";
   title: string;
   before: string;
   after: string;
+  beforeScreenshotUrl?: string;
+  afterScreenshotUrl?: string;
   aiExplanation: string;
   whyItMatters: string;
   competitiveImplication: string;

@@ -6,6 +6,18 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export default defineConfig([{
-    extends: [...next],
-}]);
+export default defineConfig([
+  {
+    ignores: [
+      ".next/**",
+      ".open-next/**",
+      ".wrangler/**",
+      "node_modules/**",
+      "dist/**",
+      "workers/crawler/.wrangler/**",
+      "workers/crawler/node_modules/**",
+      "workers/crawler/dist/**",
+    ],
+  },
+  ...next,
+]);

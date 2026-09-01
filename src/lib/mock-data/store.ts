@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { Competitor, Change, Insight, Alert, Report, MonitoringJob } from "./types";
+import { Competitor, CompetitorPage, Change, Insight, Alert, Report, MonitoringJob } from "./types";
 
 interface AppState {
   // Session
@@ -12,6 +12,7 @@ interface AppState {
 
   // Data
   competitors: Competitor[];
+  competitorPages: Record<string, CompetitorPage[]>; // competitorId -> CompetitorPage[]
   changes: Change[];
   insights: Insight[];
   alerts: Alert[];
@@ -24,6 +25,13 @@ interface AppState {
   updateMonitoringFrequency: (id: string, frequency: "hourly" | "daily" | "weekly") => void;
   toggleMonitoringStatus: (id: string) => void;
   
+  // Page Actions
+  setCompetitorPages: (competitorId: string, pages: CompetitorPage[]) => void;
+  addCompetitorPage: (competitorId: string, page: CompetitorPage) => void;
+  removeCompetitorPage: (competitorId: string, pageId: string) => void;
+  togglePageMonitoring: (competitorId: string, pageId: string) => void;
+  updatePageScreenshot: (competitorId: string, pageId: string, screenshotUrl: string, hash?: string) => void;
+
   markAlertRead: (id: string) => void;
   dismissAlert: (id: string) => void;
   
@@ -43,15 +51,37 @@ export const useAppStore = create<AppState>()(
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
 
       competitors: [],
+      competitorPages: {},
       changes: [],
       insights: [],
       alerts: [],
       reports: [],
       monitoringJobs: [],
 
-      addCompetitor: (competitor) =>
+      addCompetitor: (competitor) => {
+        const rootPage: CompetitorPage = {
+          id: `page-${competitor.id}-root`,
+          competitorId: competitor.id,
+          url: `https://${competitor.domain}`,
+          path: "/",
+          pageType: "homepage",
+          status: "active",
+          discoveredVia: "manual",
+          lastCrawledAt: new Date().toISOString(),
+        };
+
         set((state) => ({
-          competitors: [competitor, ...state.competitors],
+          competitors: [
+            {
+              ...competitor,
+              pages: [rootPage],
+            },
+            ...state.competitors,
+          ],
+          competitorPages: {
+            ...state.competitorPages,
+            [competitor.id]: [rootPage],
+          },
           monitoringJobs: [
             {
               id: `job-${competitor.id}`,
@@ -63,20 +93,29 @@ export const useAppStore = create<AppState>()(
             },
             ...state.monitoringJobs,
           ],
-        })),
+        }));
+      },
+
       deleteCompetitor: (id) =>
-        set((state) => ({
-          competitors: state.competitors.filter((c) => c.id !== id),
-          changes: state.changes.filter((c) => c.competitorId !== id),
-          alerts: state.alerts.filter((a) => a.competitorId !== id),
-          monitoringJobs: state.monitoringJobs.filter((m) => m.competitorId !== id),
-        })),
+        set((state) => {
+          const newPages = { ...state.competitorPages };
+          delete newPages[id];
+          return {
+            competitors: state.competitors.filter((c) => c.id !== id),
+            competitorPages: newPages,
+            changes: state.changes.filter((c) => c.competitorId !== id),
+            alerts: state.alerts.filter((a) => a.competitorId !== id),
+            monitoringJobs: state.monitoringJobs.filter((m) => m.competitorId !== id),
+          };
+        }),
+
       updateMonitoringFrequency: (id, frequency) =>
         set((state) => ({
           competitors: state.competitors.map((c) =>
             c.id === id ? { ...c, monitoringFrequency: frequency } : c
           ),
         })),
+
       toggleMonitoringStatus: (id) =>
         set((state) => ({
           monitoringJobs: state.monitoringJobs.map((m) =>
@@ -91,10 +130,98 @@ export const useAppStore = create<AppState>()(
           ),
         })),
 
+      setCompetitorPages: (competitorId, pages) =>
+        set((state) => ({
+          competitorPages: {
+            ...state.competitorPages,
+            [competitorId]: pages,
+          },
+          competitors: state.competitors.map((c) =>
+            c.id === competitorId ? { ...c, pages } : c
+          ),
+          monitoringJobs: state.monitoringJobs.map((m) =>
+            m.competitorId === competitorId ? { ...m, pagesMonitored: pages.filter(p => p.status === "active").length } : m
+          ),
+        })),
+
+      addCompetitorPage: (competitorId, page) =>
+        set((state) => {
+          const existing = state.competitorPages[competitorId] || [];
+          if (existing.some(p => p.path === page.path || p.url === page.url)) {
+            return state;
+          }
+          const updated = [...existing, page];
+          return {
+            competitorPages: {
+              ...state.competitorPages,
+              [competitorId]: updated,
+            },
+            competitors: state.competitors.map((c) =>
+              c.id === competitorId ? { ...c, pages: updated } : c
+            ),
+            monitoringJobs: state.monitoringJobs.map((m) =>
+              m.competitorId === competitorId ? { ...m, pagesMonitored: updated.filter(p => p.status === "active").length } : m
+            ),
+          };
+        }),
+
+      removeCompetitorPage: (competitorId, pageId) =>
+        set((state) => {
+          const updated = (state.competitorPages[competitorId] || []).filter(p => p.id !== pageId);
+          return {
+            competitorPages: {
+              ...state.competitorPages,
+              [competitorId]: updated,
+            },
+            competitors: state.competitors.map((c) =>
+              c.id === competitorId ? { ...c, pages: updated } : c
+            ),
+            monitoringJobs: state.monitoringJobs.map((m) =>
+              m.competitorId === competitorId ? { ...m, pagesMonitored: updated.filter(p => p.status === "active").length } : m
+            ),
+          };
+        }),
+
+      togglePageMonitoring: (competitorId, pageId) =>
+        set((state) => {
+          const updated = (state.competitorPages[competitorId] || []).map(p =>
+            p.id === pageId ? { ...p, status: (p.status === "active" ? "paused" : "active") as "active" | "paused" } : p
+          );
+          return {
+            competitorPages: {
+              ...state.competitorPages,
+              [competitorId]: updated,
+            },
+            competitors: state.competitors.map((c) =>
+              c.id === competitorId ? { ...c, pages: updated } : c
+            ),
+            monitoringJobs: state.monitoringJobs.map((m) =>
+              m.competitorId === competitorId ? { ...m, pagesMonitored: updated.filter(p => p.status === "active").length } : m
+            ),
+          };
+        }),
+
+      updatePageScreenshot: (competitorId, pageId, screenshotUrl, hash) =>
+        set((state) => {
+          const updated = (state.competitorPages[competitorId] || []).map(p =>
+            p.id === pageId ? { ...p, lastScreenshotUrl: screenshotUrl, lastHash: hash || p.lastHash, lastCrawledAt: new Date().toISOString() } : p
+          );
+          return {
+            competitorPages: {
+              ...state.competitorPages,
+              [competitorId]: updated,
+            },
+            competitors: state.competitors.map((c) =>
+              c.id === competitorId ? { ...c, pages: updated } : c
+            ),
+          };
+        }),
+
       markAlertRead: (id) =>
         set((state) => ({
           alerts: state.alerts.map((a) => (a.id === id ? { ...a, read: true } : a)),
         })),
+
       dismissAlert: (id) =>
         set((state) => ({
           alerts: state.alerts.map((a) => (a.id === id ? { ...a, dismissed: true } : a)),
@@ -133,6 +260,7 @@ export const useAppStore = create<AppState>()(
       clearAllData: () =>
         set({
           competitors: [],
+          competitorPages: {},
           changes: [],
           insights: [],
           alerts: [],

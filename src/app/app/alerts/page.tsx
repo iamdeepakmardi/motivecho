@@ -22,7 +22,7 @@ export default function AlertsList() {
         <PageHeader title="Alerts" description="Actionable notifications requiring your attention." />
         <div className="text-center py-24 border rounded-lg bg-card">
           <Bell className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />
-          <h2 className="text-xl font-semibold mb-2">You're all caught up!</h2>
+          <h2 className="text-xl font-semibold mb-2">You&apos;re all caught up!</h2>
           <p className="text-muted-foreground">No active alerts at the moment.</p>
         </div>
       </div>

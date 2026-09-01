@@ -59,12 +59,15 @@ export const competitors = pgTable("competitors", {
 export const competitorPages = pgTable("competitor_pages", {
   id: text("id").primaryKey(),
   competitorId: text("competitor_id").notNull().references(() => competitors.id, { onDelete: "cascade" }),
-  pageType: varchar("page_type", { length: 64 }).notNull().default("homepage"), // "homepage" | "pricing" | "features" | "changelog" | "custom"
+  pageType: varchar("page_type", { length: 64 }).notNull().default("homepage"), // "homepage" | "pricing" | "features" | "changelog" | "docs" | "landing-page" | "other"
   url: text("url").notNull(),
+  path: text("path").notNull().default("/"),
   selectorTarget: text("selector_target"), // optional CSS selector to isolate e.g. .pricing-table
   requiresBrowser: boolean("requires_browser").notNull().default(false),
   lastCrawledAt: timestamp("last_crawled_at", { withTimezone: true }),
   lastSnapshotHash: text("last_snapshot_hash"),
+  lastScreenshotUrl: text("last_screenshot_url"),
+  discoveredVia: varchar("discovered_via", { length: 32 }).notNull().default("manual"), // "sitemap" | "navigation" | "manual"
   status: varchar("status", { length: 32 }).notNull().default("active"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
@@ -113,6 +116,8 @@ export const changes = pgTable("changes", {
   title: text("title").notNull(),
   beforeText: text("before_text").notNull().default(""),
   afterText: text("after_text").notNull().default(""),
+  beforeScreenshotUrl: text("before_screenshot_url"),
+  afterScreenshotUrl: text("after_screenshot_url"),
   aiExplanation: text("ai_explanation").notNull(),
   whyItMatters: text("why_it_matters").notNull(),
   competitiveImplication: text("competitive_implication").notNull(),

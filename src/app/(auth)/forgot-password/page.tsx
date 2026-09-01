@@ -8,7 +8,7 @@ export default function ForgotPassword() {
     <div className="space-y-6">
       <div className="space-y-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight">Reset password</h1>
-        <p className="text-muted-foreground text-sm">Enter your email address and we'll send you a link to reset your password.</p>
+        <p className="text-muted-foreground text-sm">Enter your email address and we&apos;ll send you a link to reset your password.</p>
       </div>
       <form className="space-y-4">
         <div className="space-y-2">

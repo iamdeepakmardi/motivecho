@@ -48,7 +48,7 @@ export default function Login() {
         </Button>
       </form>
       <div className="text-center text-sm">
-        Don't have an account?{" "}
+        Don&apos;t have an account?{" "}
         <Link href="/signup" className="font-medium text-primary hover:underline">
           Sign up
         </Link>

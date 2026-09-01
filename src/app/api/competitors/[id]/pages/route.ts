@@ -1,0 +1,182 @@
+import { NextRequest, NextResponse } from "next/server";
+import { validateCompetitorUrl } from "@/lib/utils/url-validator";
+import { runCompetitorCrawl } from "@/lib/services/crawler/engine";
+import { getCompetitorById } from "@/lib/services/competitors";
+import { db, schema } from "@/lib/db";
+import { eq, and } from "drizzle-orm";
+import { CompetitorPage } from "@/lib/mock-data/types";
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id: competitorId } = await params;
+
+    if (db) {
+      try {
+        const records = await db.query.competitorPages.findMany({
+          where: eq(schema.competitorPages.competitorId, competitorId),
+        });
+        if (records.length > 0) {
+          const pages: CompetitorPage[] = records.map(r => ({
+            id: r.id,
+            competitorId: r.competitorId,
+            url: r.url,
+            path: r.path,
+            pageType: r.pageType as CompetitorPage["pageType"],
+            status: r.status as CompetitorPage["status"],
+            lastHash: r.lastSnapshotHash || undefined,
+            lastScreenshotUrl: r.lastScreenshotUrl || undefined,
+            lastCrawledAt: r.lastCrawledAt?.toISOString(),
+            discoveredVia: r.discoveredVia as CompetitorPage["discoveredVia"],
+          }));
+          return NextResponse.json({ success: true, data: pages });
+        }
+      } catch (err) {
+        console.warn("DB query for pages failed, using memory fallback:", err);
+      }
+    }
+
+    return NextResponse.json({ success: true, data: [] });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || "Failed to fetch pages" }, { status: 500 });
+  }
+}
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id: competitorId } = await params;
+    const body = await request.json();
+    const { inputUrl, competitorDomain, competitorName } = body;
+
+    // 1. Resolve competitor domain
+    let domain = competitorDomain;
+    let name = competitorName || "Competitor";
+
+    if (!domain) {
+      const comp = await getCompetitorById(competitorId);
+      if (comp) {
+        domain = comp.domain;
+        name = comp.name;
+      }
+    }
+
+    if (!domain) {
+      return NextResponse.json({ success: false, error: "Competitor domain is required" }, { status: 400 });
+    }
+
+    // 2. Validate that inputUrl strictly matches the competitor's domain
+    const validation = validateCompetitorUrl(inputUrl, domain);
+    if (!validation.isValid) {
+      return NextResponse.json({
+        success: false,
+        error: validation.errorMessage || `URL must belong to ${domain}`,
+      }, { status: 400 });
+    }
+
+    const pageId = `page-${competitorId}-${validation.normalizedPath.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
+
+    // 3. Execute initial baseline crawl to capture HTML & WebP screenshot in Supabase Storage
+    const crawlResult = await runCompetitorCrawl({
+      competitorId,
+      pageId,
+      competitorName: name,
+      domain,
+      url: validation.normalizedUrl,
+      path: validation.normalizedPath,
+      pageType: validation.pageType,
+      forceScreenshot: true,
+    });
+
+    const newPage: CompetitorPage = {
+      id: pageId,
+      competitorId,
+      url: validation.normalizedUrl,
+      path: validation.normalizedPath,
+      pageType: validation.pageType,
+      status: "active",
+      lastHash: crawlResult.sha256Hash,
+      lastScreenshotUrl: crawlResult.screenshotUrl,
+      lastCrawledAt: new Date().toISOString(),
+      discoveredVia: body.discoveredVia || "manual",
+    };
+
+    // 4. Save to Database if active
+    if (db) {
+      try {
+        await db.insert(schema.competitorPages).values({
+          id: newPage.id,
+          competitorId: newPage.competitorId,
+          url: newPage.url,
+          path: newPage.path,
+          pageType: newPage.pageType,
+          status: newPage.status,
+          lastSnapshotHash: newPage.lastHash,
+          lastScreenshotUrl: newPage.lastScreenshotUrl,
+          discoveredVia: newPage.discoveredVia,
+          lastCrawledAt: new Date(),
+        }).onConflictDoUpdate({
+          target: schema.competitorPages.id,
+          set: {
+            url: newPage.url,
+            path: newPage.path,
+            lastSnapshotHash: newPage.lastHash,
+            lastScreenshotUrl: newPage.lastScreenshotUrl,
+            lastCrawledAt: new Date(),
+          },
+        });
+      } catch (dbErr) {
+        console.warn("DB insert page failed:", dbErr);
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        page: newPage,
+        crawlResult,
+      },
+    });
+  } catch (error: any) {
+    console.error("POST /api/competitors/[id]/pages error:", error);
+    return NextResponse.json({
+      success: false,
+      error: error?.message || "Failed to add competitor page",
+    }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id: competitorId } = await params;
+    const { searchParams } = new URL(request.url);
+    const pageId = searchParams.get("pageId");
+
+    if (!pageId) {
+      return NextResponse.json({ success: false, error: "pageId parameter missing" }, { status: 400 });
+    }
+
+    if (db) {
+      try {
+        await db.delete(schema.competitorPages)
+          .where(and(
+            eq(schema.competitorPages.id, pageId),
+            eq(schema.competitorPages.competitorId, competitorId)
+          ));
+      } catch (err) {
+        console.warn("DB delete page failed:", err);
+      }
+    }
+
+    return NextResponse.json({ success: true, message: "Page removed" });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || "Failed to delete page" }, { status: 500 });
+  }
+}

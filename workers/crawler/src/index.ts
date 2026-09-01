@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { Env, CrawlJobMessage } from "./types";
 import { executeCrawl } from "./crawler";
 
-export default {
+const crawlerWorker = {
   /**
    * Cloudflare Cron Trigger (Runs periodically according to wrangler.toml)
    */
@@ -114,3 +114,5 @@ export default {
     return new Response("Not Found", { status: 404 });
   },
 };
+
+export default crawlerWorker;

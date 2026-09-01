@@ -10,6 +10,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
+import { VisualDiffViewer } from "@/components/dashboard/VisualDiffViewer";
 
 export default function ChangeDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -56,8 +57,18 @@ export default function ChangeDetail({ params }: { params: Promise<{ id: string 
             {change.impact} Impact
           </Badge>
           <Badge variant="outline" className="capitalize">{change.type}</Badge>
+          {change.pagePath && <Badge variant="secondary" className="font-mono">{change.pagePath}</Badge>}
         </div>
       </div>
+
+      {/* Visual Diff Comparison Viewer */}
+      <VisualDiffViewer 
+        beforeUrl={change.beforeScreenshotUrl}
+        afterUrl={change.afterScreenshotUrl}
+        title={change.title}
+        sourceUrl={change.sourceUrl}
+        detectedAt={format(new Date(change.detectedAt), "MMM d, yyyy 'at' h:mm a")}
+      />
 
       <div className="grid gap-6 md:grid-cols-3">
         <div className="md:col-span-2 space-y-6">
@@ -65,7 +76,7 @@ export default function ChangeDetail({ params }: { params: Promise<{ id: string 
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <FileText className="h-5 w-5 text-muted-foreground" />
-                Before & After Diff
+                Text DOM Diff
               </CardTitle>
             </CardHeader>
             <CardContent>

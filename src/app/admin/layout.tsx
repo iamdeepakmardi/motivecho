@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { AdminSidebar } from "@/components/layout/AdminSidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { useAppStore } from "@/lib/mock-data/store";
 import { useRouter } from "next/navigation";
+
+const emptySubscribe = () => () => {};
 
 export default function AdminShellLayout({
   children,
@@ -13,19 +15,15 @@ export default function AdminShellLayout({
 }) {
   const { isLoggedIn } = useAppStore();
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
+  const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (mounted && !isLoggedIn) {
+    if (isMounted && !isLoggedIn) {
       router.push("/login");
     }
-  }, [mounted, isLoggedIn, router]);
+  }, [isMounted, isLoggedIn, router]);
 
-  if (!mounted || !isLoggedIn) {
+  if (!isMounted || !isLoggedIn) {
     return null;
   }
 

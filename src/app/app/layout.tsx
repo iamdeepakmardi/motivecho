@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { useAppStore } from "@/lib/mock-data/store";
 import { useRouter, usePathname } from "next/navigation";
+
+const emptySubscribe = () => () => {};
 
 export default function AppShellLayout({
   children,
@@ -14,24 +16,20 @@ export default function AppShellLayout({
   const { isLoggedIn, hasCompletedOnboarding } = useAppStore();
   const router = useRouter();
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
+  const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (mounted) {
+    if (isMounted) {
       if (!isLoggedIn) {
         router.push("/login");
       } else if (!hasCompletedOnboarding && pathname !== "/onboarding") {
         router.push("/onboarding");
       }
     }
-  }, [mounted, isLoggedIn, hasCompletedOnboarding, router, pathname]);
+  }, [isMounted, isLoggedIn, hasCompletedOnboarding, router, pathname]);
 
-  if (!mounted || !isLoggedIn) {
-    return null; // or a loading spinner
+  if (!isMounted || !isLoggedIn) {
+    return null;
   }
 
   return (

@@ -163,6 +163,28 @@ class StorageServiceImpl implements StorageService {
     };
   }
 
+  async getAsset(key: string): Promise<{ content: Buffer | string; contentType: string } | null> {
+    if (this.supabase) {
+      try {
+        const { data, error } = await this.supabase.storage
+          .from(this.bucketName)
+          .download(key);
+
+        if (!error && data) {
+          const arrayBuffer = await data.arrayBuffer();
+          const buffer = Buffer.from(arrayBuffer);
+          return { content: buffer, contentType: data.type || "application/octet-stream" };
+        }
+      } catch (err) {
+        console.warn("Supabase download asset error, checking memory:", err);
+      }
+    }
+
+    const item = this.memoryStore.get(key);
+    if (!item) return null;
+    return item;
+  }
+
   async getSnapshotContent(key: string): Promise<string | null> {
     if (this.supabase) {
       try {
@@ -185,3 +207,4 @@ class StorageServiceImpl implements StorageService {
 }
 
 export const storageService = new StorageServiceImpl();
+
