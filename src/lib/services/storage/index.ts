@@ -31,13 +31,21 @@ export interface StorageService {
   getSnapshotContent(key: string): Promise<string | null>;
 }
 
+const globalForStorage = globalThis as unknown as {
+  _storageMemoryStore?: Map<
+    string,
+    { content: string | Buffer; contentType: string }
+  >;
+};
+
 class StorageServiceImpl implements StorageService {
   private supabase: SupabaseClient | null = null;
   private bucketName: string;
-  private memoryStore = new Map<
-    string,
-    { content: string | Buffer; contentType: string }
-  >();
+  private memoryStore =
+    globalForStorage._storageMemoryStore ||
+    (globalForStorage._storageMemoryStore = new Map());
+
+  private bucketChecked = false;
 
   constructor() {
     const supabaseUrl = process.env.SUPABASE_URL;
@@ -65,6 +73,21 @@ class StorageServiceImpl implements StorageService {
     }
   }
 
+  private async ensureBucket() {
+    if (!this.supabase || this.bucketChecked) return;
+    try {
+      const { data: buckets } = await this.supabase.storage.listBuckets();
+      if (buckets && !buckets.some((b) => b.name === this.bucketName)) {
+        await this.supabase.storage.createBucket(this.bucketName, {
+          public: true,
+        });
+      }
+      this.bucketChecked = true;
+    } catch (err) {
+      console.warn("Could not create/check Supabase bucket:", err);
+    }
+  }
+
   async uploadHtmlSnapshot(
     competitorId: string,
     pageId: string,
@@ -76,6 +99,7 @@ class StorageServiceImpl implements StorageService {
 
     if (this.supabase) {
       try {
+        await this.ensureBucket();
         const { data, error } = await this.supabase.storage
           .from(this.bucketName)
           .upload(key, buffer, {
@@ -125,6 +149,7 @@ class StorageServiceImpl implements StorageService {
 
     if (this.supabase) {
       try {
+        await this.ensureBucket();
         const { data, error } = await this.supabase.storage
           .from(this.bucketName)
           .upload(key, imageBuffer, {

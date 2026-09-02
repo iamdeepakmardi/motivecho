@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -54,7 +54,7 @@ export function VisualDiffViewer({
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Derive intelligent fallback URLs based on context if missing
-  const getDerivedFallback = (isAfter: boolean) => {
+  const getDerivedFallback = useCallback((isAfter: boolean) => {
     const sUrl = (sourceUrl || "").toLowerCase();
     const cName = (competitorName || "").toLowerCase();
     const cTitle = (title || changeTitle || "").toLowerCase();
@@ -77,16 +77,45 @@ export function VisualDiffViewer({
 
     if (sourceUrl) {
       const clean = sourceUrl.startsWith("http") ? sourceUrl : `https://${sourceUrl}`;
-      return `https://image.thum.io/get/width/1440/noanim/${clean}`;
+      return `https://image.thum.io/get/fullpage/width/1440/noanim/${clean}`;
     }
 
     return isAfter
       ? "/screenshots/linear-pricing-after.svg"
       : "/screenshots/linear-pricing-before.svg";
+  }, [sourceUrl, competitorName, title, changeTitle]);
+
+  const [activeBefore, setActiveBefore] = useState<string>(
+    beforeUrl || getDerivedFallback(false),
+  );
+  const [activeAfter, setActiveAfter] = useState<string>(
+    afterUrl || getDerivedFallback(true),
+  );
+
+  // Sync state if props change
+  useEffect(() => {
+    if (beforeUrl) setActiveBefore(beforeUrl);
+    else setActiveBefore(getDerivedFallback(false));
+  }, [beforeUrl, getDerivedFallback]);
+
+  useEffect(() => {
+    if (afterUrl) setActiveAfter(afterUrl);
+    else setActiveAfter(getDerivedFallback(true));
+  }, [afterUrl, getDerivedFallback]);
+
+  const handleBeforeError = () => {
+    const fb = getDerivedFallback(false);
+    if (activeBefore !== fb) {
+      setActiveBefore(fb);
+    }
   };
 
-  const activeBefore = beforeUrl || getDerivedFallback(false);
-  const activeAfter = afterUrl || getDerivedFallback(true);
+  const handleAfterError = () => {
+    const fb = getDerivedFallback(true);
+    if (activeAfter !== fb) {
+      setActiveAfter(fb);
+    }
+  };
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -198,6 +227,7 @@ export function VisualDiffViewer({
                       <img
                         src={activeBefore}
                         alt="Before full page"
+                        onError={handleBeforeError}
                         className="w-full h-auto rounded border border-neutral-800 block bg-neutral-900"
                       />
                     </div>
@@ -210,6 +240,7 @@ export function VisualDiffViewer({
                       <img
                         src={activeAfter}
                         alt="After full page"
+                        onError={handleAfterError}
                         className="w-full h-auto rounded border border-neutral-800 block bg-neutral-900"
                       />
                     </div>
@@ -255,6 +286,7 @@ export function VisualDiffViewer({
               <img
                 src={activeAfter}
                 alt="After state"
+                onError={handleAfterError}
                 className="w-full h-auto block select-none pointer-events-none bg-neutral-900"
               />
 
@@ -268,6 +300,7 @@ export function VisualDiffViewer({
                 <img
                   src={activeBefore}
                   alt="Before state"
+                  onError={handleBeforeError}
                   className="w-full h-auto block select-none pointer-events-none bg-neutral-900"
                 />
               </div>
@@ -301,6 +334,7 @@ export function VisualDiffViewer({
                 <img
                   src={activeBefore}
                   alt="Before full page"
+                  onError={handleBeforeError}
                   className="w-full h-auto block select-none bg-neutral-900"
                 />
               </div>
@@ -320,6 +354,7 @@ export function VisualDiffViewer({
                 <img
                   src={activeAfter}
                   alt="After full page"
+                  onError={handleAfterError}
                   className="w-full h-auto block select-none bg-neutral-900"
                 />
               </div>

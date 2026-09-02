@@ -9,6 +9,7 @@ import { eq, desc } from "drizzle-orm";
 import { Change, CompetitorPage } from "@/lib/mock-data/types";
 import { getCompetitorById } from "../competitors";
 import { addChange } from "../changes";
+import { recordGlobalChange } from "../vault";
 
 export interface CrawlExecutionParams {
   competitorId: string;
@@ -119,7 +120,7 @@ async function saveSnapshot(snapshot: StoredSnapshot): Promise<void> {
         cleanTextHash: snapshot.cleanTextHash,
         storageUrlHtml: snapshot.storageUrlHtml,
         storageUrlScreenshot: snapshot.storageUrlScreenshot,
-        textContentSnippet: snapshot.cleanText.slice(0, 2000),
+        textContentSnippet: snapshot.cleanText,
         createdAt: new Date(snapshot.capturedAt),
       });
     } catch (dbErr) {
@@ -546,6 +547,26 @@ export async function runCompetitorCrawl(
 
   // 9. Persist Change record to DB (previously missing!)
   await addChange(changeRecord);
+
+  // Sync to Global Vault Timeline
+  try {
+    await recordGlobalChange({
+      id: `gt-${changeRecord.id}`,
+      domain: cleanDomain,
+      pageType: pageType,
+      changeType: changeRecord.type,
+      title: changeRecord.title,
+      beforeSnippet: changeRecord.before,
+      afterSnippet: changeRecord.after,
+      beforeScreenshotUrl: changeRecord.beforeScreenshotUrl,
+      afterScreenshotUrl: changeRecord.afterScreenshotUrl,
+      aiExplanation: changeRecord.aiExplanation,
+      impact: changeRecord.impact,
+      detectedAt: changeRecord.detectedAt,
+    });
+  } catch (vaultErr) {
+    console.warn("[Crawl Engine] recordGlobalChange notice:", vaultErr);
+  }
 
   // 10. Write crawlRun telemetry
   await writeCrawlRun({

@@ -25,7 +25,11 @@ export default function ChangeDetail({
 }) {
   const { id } = use(params);
   const router = useRouter();
-  const { changes, competitors, markChangeReviewed } = useAppStore();
+  const { changes, competitors, markChangeReviewed, syncFromBackend } = useAppStore();
+
+  useEffect(() => {
+    syncFromBackend();
+  }, [syncFromBackend]);
 
   const change = changes.find((c) => c.id === id);
   const comp = competitors.find((c) => c?.id === change?.competitorId);
@@ -112,29 +116,90 @@ export default function ChangeDetail({
       <div className="grid gap-6 md:grid-cols-3">
         <div className="md:col-span-2 space-y-6">
           <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="h-5 w-5 text-muted-foreground" />
-                Text DOM Diff
-              </CardTitle>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FileText className="h-5 w-5 text-primary" />
+                  Text DOM Diff (Semantic Changes)
+                </CardTitle>
+                <div className="flex items-center gap-2 text-xs">
+                  <Badge variant="outline" className="text-red-500 border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/30">
+                    -{change.before.split("\n").filter(Boolean).length} removals
+                  </Badge>
+                  <Badge variant="outline" className="text-emerald-500 border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/30">
+                    +{change.after.split("\n").filter(Boolean).length} additions
+                  </Badge>
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="rounded-md bg-red-500/10 dark:bg-red-900/20 p-4 border border-red-200 dark:border-red-900">
-                  <div className="text-xs font-semibold text-red-600 dark:text-red-400 mb-2 uppercase tracking-wider">
-                    Before
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Before Box */}
+                <div className="rounded-lg bg-red-500/5 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/50 overflow-hidden">
+                  <div className="flex items-center justify-between px-3 py-1.5 bg-red-500/10 dark:bg-red-900/30 border-b border-red-200/80 dark:border-red-900/50">
+                    <span className="text-[11px] font-semibold text-red-600 dark:text-red-400 uppercase tracking-wider">
+                      Previous Baseline Snapshot
+                    </span>
+                    <Badge variant="outline" className="text-[10px] text-red-600 dark:text-red-400 border-red-300">
+                      Before
+                    </Badge>
                   </div>
-                  <p className="text-sm font-mono whitespace-pre-wrap">
-                    {change.before}
-                  </p>
+                  <div className="p-3 max-h-80 overflow-y-auto font-mono text-xs text-neutral-800 dark:text-neutral-200 space-y-1 scrollbar-thin">
+                    {change.before.split("\n").filter(Boolean).length > 0 ? (
+                      change.before
+                        .split("\n")
+                        .filter(Boolean)
+                        .map((line, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-start gap-2 bg-red-500/10 dark:bg-red-900/20 px-2 py-1 rounded text-red-700 dark:text-red-300"
+                          >
+                            <span className="text-[10px] text-red-400 select-none shrink-0 font-sans">
+                              -
+                            </span>
+                            <span className="break-words leading-relaxed">{line}</span>
+                          </div>
+                        ))
+                    ) : (
+                      <p className="text-muted-foreground italic text-xs p-2">
+                        No previous baseline content recorded.
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <div className="rounded-md bg-green-500/10 dark:bg-green-900/20 p-4 border border-green-200 dark:border-green-900">
-                  <div className="text-xs font-semibold text-green-600 dark:text-green-400 mb-2 uppercase tracking-wider">
-                    After
+
+                {/* After Box */}
+                <div className="rounded-lg bg-emerald-500/5 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/50 overflow-hidden">
+                  <div className="flex items-center justify-between px-3 py-1.5 bg-emerald-500/10 dark:bg-emerald-900/30 border-b border-emerald-200/80 dark:border-emerald-900/50">
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                      Current Live Detected Update
+                    </span>
+                    <Badge className="text-[10px] bg-emerald-600 text-white">
+                      After
+                    </Badge>
                   </div>
-                  <p className="text-sm font-mono whitespace-pre-wrap">
-                    {change.after}
-                  </p>
+                  <div className="p-3 max-h-80 overflow-y-auto font-mono text-xs text-neutral-800 dark:text-neutral-200 space-y-1 scrollbar-thin">
+                    {change.after.split("\n").filter(Boolean).length > 0 ? (
+                      change.after
+                        .split("\n")
+                        .filter(Boolean)
+                        .map((line, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-start gap-2 bg-emerald-500/10 dark:bg-emerald-900/20 px-2 py-1 rounded text-emerald-700 dark:text-emerald-300"
+                          >
+                            <span className="text-[10px] text-emerald-500 select-none shrink-0 font-sans">
+                              +
+                            </span>
+                            <span className="break-words leading-relaxed">{line}</span>
+                          </div>
+                        ))
+                    ) : (
+                      <p className="text-muted-foreground italic text-xs p-2">
+                        No modified lines detected.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             </CardContent>

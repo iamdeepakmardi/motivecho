@@ -61,12 +61,22 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
     if (text && text.length < 60) ctaButtons.push(text);
   });
 
-  // 4. Generate clean text representation
-  const cleanText = $("body")
-    .text()
+  // 4. Insert newlines around block elements so text doesn't collapse into a single giant string
+  $(
+    "h1, h2, h3, h4, h5, h6, p, li, button, a.btn, a.button, tr, th, td, blockquote, div, section, article",
+  ).each((_, el) => {
+    $(el).prepend("\n").append("\n");
+  });
+
+  const rawCleanText = $("body").text();
+  const cleanLines = rawCleanText
     .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line.length > 0);
+
+  // Deduplicate consecutive identical lines (e.g. repeated whitespace/nav markers)
+  const cleanText = cleanLines
+    .filter((line, idx) => idx === 0 || line !== cleanLines[idx - 1])
     .join("\n");
 
   const cleanHtml = $.html("body");

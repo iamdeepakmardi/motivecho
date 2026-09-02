@@ -37,7 +37,8 @@ export function computeTextDiff(
     const lines = part.value
       .split("\n")
       .map((l) => l.trim())
-      .filter(Boolean);
+      .filter((l) => l.length > 0);
+
     if (part.added) {
       addedLines.push(...lines);
     } else if (part.removed) {
@@ -45,15 +46,19 @@ export function computeTextDiff(
     }
   }
 
-  const hasChanges = addedLines.length > 0 || removedLines.length > 0;
+  // Filter out identical lines that might have shifted positions slightly
+  const uniqueAdded = addedLines.filter((l) => !removedLines.includes(l));
+  const uniqueRemoved = removedLines.filter((l) => !addedLines.includes(l));
+
+  const hasChanges = uniqueAdded.length > 0 || uniqueRemoved.length > 0;
   const diffSummary = hasChanges
-    ? `Detected +${addedLines.length} additions and -${removedLines.length} deletions.`
+    ? `Detected +${uniqueAdded.length} additions and -${uniqueRemoved.length} deletions.`
     : "No text changes detected.";
 
   return {
     hasChanges,
-    addedLines: addedLines.slice(0, 50),
-    removedLines: removedLines.slice(0, 50),
+    addedLines: (uniqueAdded.length > 0 ? uniqueAdded : addedLines).slice(0, 15),
+    removedLines: (uniqueRemoved.length > 0 ? uniqueRemoved : removedLines).slice(0, 15),
     unifiedDiff: patch,
     diffSummary,
   };
