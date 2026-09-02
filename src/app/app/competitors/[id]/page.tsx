@@ -523,7 +523,7 @@ export default function CompetitorDetail({
               We tracked {comp.name}&apos;s pricing updates, positioning shifts,
               and hidden feature tests before you started tracking it on{" "}
               {format(
-                new Date(comp.lastChangeAt || Date.now()),
+                new Date(comp.lastChangeAt || "2026-01-01T00:00:00.000Z"),
                 "MMMM d, yyyy",
               )}
               . Upgrade to Radar Vault Pro to unlock up to 1 year of competitive

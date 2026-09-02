@@ -86,36 +86,21 @@ export function VisualDiffViewer({
       : "/screenshots/linear-pricing-before.svg";
   }, [sourceUrl, competitorName, title, changeTitle]);
 
-  const [activeBefore, setActiveBefore] = useState<string>(
-    beforeUrl || getDerivedFallback(false),
-  );
-  const [activeAfter, setActiveAfter] = useState<string>(
-    afterUrl || getDerivedFallback(true),
-  );
+  const [beforeFailed, setBeforeFailed] = useState(false);
+  const [afterFailed, setAfterFailed] = useState(false);
 
-  // Sync state if props change
-  useEffect(() => {
-    if (beforeUrl) setActiveBefore(beforeUrl);
-    else setActiveBefore(getDerivedFallback(false));
-  }, [beforeUrl, getDerivedFallback]);
-
-  useEffect(() => {
-    if (afterUrl) setActiveAfter(afterUrl);
-    else setActiveAfter(getDerivedFallback(true));
-  }, [afterUrl, getDerivedFallback]);
+  // Derived active image URLs
+  const activeBefore =
+    !beforeFailed && beforeUrl ? beforeUrl : getDerivedFallback(false);
+  const activeAfter =
+    !afterFailed && afterUrl ? afterUrl : getDerivedFallback(true);
 
   const handleBeforeError = () => {
-    const fb = getDerivedFallback(false);
-    if (activeBefore !== fb) {
-      setActiveBefore(fb);
-    }
+    setBeforeFailed(true);
   };
 
   const handleAfterError = () => {
-    const fb = getDerivedFallback(true);
-    if (activeAfter !== fb) {
-      setActiveAfter(fb);
-    }
+    setAfterFailed(true);
   };
 
   const handlePointerMove = useCallback(

@@ -1,5 +1,5 @@
 import { db, schema } from "@/lib/db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { Report } from "@/lib/mock-data/types";
 import { generateExecutiveReport } from "./ai/gemini";
 import { getCompetitors } from "./competitors";
@@ -9,10 +9,11 @@ import { safeIsoString } from "@/lib/utils";
 
 let memoryReports: Report[] = [];
 
-export async function getReports(): Promise<Report[]> {
+export async function getReports(orgId?: string): Promise<Report[]> {
   if (db) {
     try {
       const records = await db.query.reports.findMany({
+        where: orgId ? eq(schema.reports.orgId, orgId) : undefined,
         orderBy: [desc(schema.reports.createdAt)],
       });
       if (records && records.length > 0) {
@@ -36,11 +37,18 @@ export async function getReports(): Promise<Report[]> {
   return memoryReports;
 }
 
-export async function getReportById(id: string): Promise<Report | null> {
+export async function getReportById(
+  id: string,
+  orgId?: string,
+): Promise<Report | null> {
   if (db) {
     try {
+      const condition = orgId
+        ? and(eq(schema.reports.id, id), eq(schema.reports.orgId, orgId))
+        : eq(schema.reports.id, id);
+
       const r = await db.query.reports.findFirst({
-        where: eq(schema.reports.id, id),
+        where: condition,
       });
       if (r) {
         return {
@@ -65,11 +73,12 @@ export async function getReportById(id: string): Promise<Report | null> {
 
 export async function createReport(
   period: "weekly" | "monthly" = "weekly",
+  orgId: string = "default-org",
 ): Promise<Report> {
   const dateRangeLabel = `${format(subDays(new Date(), period === "weekly" ? 7 : 30), "MMM d")} - ${format(new Date(), "MMM d, yyyy")}`;
 
-  const allCompetitors = await getCompetitors();
-  const allChanges = await getChanges();
+  const allCompetitors = await getCompetitors(orgId);
+  const allChanges = await getChanges(undefined, orgId);
 
   const competitorsList = allCompetitors.map((c) => ({
     name: c.name,
@@ -118,6 +127,7 @@ export async function createReport(
     try {
       await db.insert(schema.reports).values({
         id: newReport.id,
+        orgId,
         title: newReport.title,
         period: newReport.period,
         dateRangeLabel: newReport.dateRangeLabel,

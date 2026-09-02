@@ -1,14 +1,15 @@
 import { db, schema } from "@/lib/db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { Alert } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 
 let memoryAlerts: Alert[] = [];
 
-export async function getAlerts(): Promise<Alert[]> {
+export async function getAlerts(orgId?: string): Promise<Alert[]> {
   if (db) {
     try {
       const records = await db.query.alerts.findMany({
+        where: orgId ? eq(schema.alerts.orgId, orgId) : undefined,
         orderBy: [desc(schema.alerts.createdAt)],
       });
       if (records && records.length > 0) {
@@ -30,13 +31,20 @@ export async function getAlerts(): Promise<Alert[]> {
   return memoryAlerts;
 }
 
-export async function markAlertRead(id: string): Promise<boolean> {
+export async function markAlertRead(
+  id: string,
+  orgId?: string,
+): Promise<boolean> {
   if (db) {
     try {
+      const condition = orgId
+        ? and(eq(schema.alerts.id, id), eq(schema.alerts.orgId, orgId))
+        : eq(schema.alerts.id, id);
+
       await db
         .update(schema.alerts)
         .set({ read: true })
-        .where(eq(schema.alerts.id, id));
+        .where(condition);
     } catch (err) {
       console.warn("DB update failed:", err);
     }
@@ -47,13 +55,20 @@ export async function markAlertRead(id: string): Promise<boolean> {
   return true;
 }
 
-export async function dismissAlert(id: string): Promise<boolean> {
+export async function dismissAlert(
+  id: string,
+  orgId?: string,
+): Promise<boolean> {
   if (db) {
     try {
+      const condition = orgId
+        ? and(eq(schema.alerts.id, id), eq(schema.alerts.orgId, orgId))
+        : eq(schema.alerts.id, id);
+
       await db
         .update(schema.alerts)
         .set({ dismissed: true })
-        .where(eq(schema.alerts.id, id));
+        .where(condition);
     } catch (err) {
       console.warn("DB update failed:", err);
     }

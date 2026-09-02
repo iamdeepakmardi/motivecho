@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { triggerImmediateScan } from "@/lib/services/monitoring";
+import { enforceRateLimit } from "@/lib/security/rate-limiter";
+import { getServerSession } from "@/lib/auth/server";
 
 interface ScanRequestBody {
   competitorId?: string;
@@ -11,6 +13,21 @@ interface ScanRequestBody {
 
 export async function POST(request: Request) {
   try {
+    const session = await getServerSession(request);
+    const clientKey = session?.user?.id || undefined;
+
+    // Rate limit: 10 scans per 10 minutes
+    const rl = enforceRateLimit(request, {
+      limit: 10,
+      windowMs: 10 * 60 * 1000,
+      keyPrefix: "scan",
+      customKey: clientKey ? `scan:user:${clientKey}` : undefined,
+    });
+
+    if (rl.limited && rl.response) {
+      return rl.response;
+    }
+
     let body: ScanRequestBody = {};
     try {
       body = await request.json();

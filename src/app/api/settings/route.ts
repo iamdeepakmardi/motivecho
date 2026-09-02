@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
-
-// For now uses the default user ID. Once real auth is wired this will come from the JWT session.
-const DEFAULT_USER_ID = process.env.DEFAULT_USER_ID || "default-user";
+import { getServerSession } from "@/lib/auth/server";
 
 export interface NotificationSettings {
   highImpactEmail: boolean;
@@ -11,11 +9,14 @@ export interface NotificationSettings {
   competitorAddedEmail: boolean;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const session = await getServerSession(request);
+    const userId = session?.user?.id || process.env.DEFAULT_USER_ID || "default-user";
+
     if (db) {
       const record = await db.query.userNotificationSettings.findFirst({
-        where: eq(schema.userNotificationSettings.userId, DEFAULT_USER_ID),
+        where: eq(schema.userNotificationSettings.userId, userId),
       });
 
       if (record) {
@@ -50,6 +51,9 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
+    const session = await getServerSession(request);
+    const userId = session?.user?.id || process.env.DEFAULT_USER_ID || "default-user";
+
     const body = (await request.json()) as Partial<NotificationSettings>;
 
     const patch = {
@@ -67,19 +71,18 @@ export async function PATCH(request: Request) {
 
     if (db) {
       try {
-        // Upsert — create if not exists, update if exists
         const existing = await db.query.userNotificationSettings.findFirst({
-          where: eq(schema.userNotificationSettings.userId, DEFAULT_USER_ID),
+          where: eq(schema.userNotificationSettings.userId, userId),
         });
 
         if (existing) {
           await db
             .update(schema.userNotificationSettings)
             .set(patch)
-            .where(eq(schema.userNotificationSettings.userId, DEFAULT_USER_ID));
+            .where(eq(schema.userNotificationSettings.userId, userId));
         } else {
           await db.insert(schema.userNotificationSettings).values({
-            userId: DEFAULT_USER_ID,
+            userId,
             highImpactEmail: body.highImpactEmail ?? true,
             weeklyDigestEmail: body.weeklyDigestEmail ?? true,
             competitorAddedEmail: body.competitorAddedEmail ?? false,

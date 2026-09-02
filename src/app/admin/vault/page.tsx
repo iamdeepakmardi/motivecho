@@ -99,7 +99,27 @@ export default function AdminVaultDashboard() {
   }
 
   useEffect(() => {
-    fetchVaultData();
+    let ignore = false;
+    async function loadData() {
+      try {
+        const res = await fetch("/api/admin/vault/domains");
+        const json = await res.json();
+        if (!ignore && json.success && json.data) {
+          setDomains(json.data.domains || []);
+          if (json.data.stats) setStats(json.data.stats);
+        }
+      } catch (err) {
+        console.warn("Failed to fetch admin domains:", err);
+      } finally {
+        if (!ignore) {
+          setIsLoading(false);
+        }
+      }
+    }
+    loadData();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleAddDomain = async (e: React.FormEvent) => {

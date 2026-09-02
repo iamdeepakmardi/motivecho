@@ -11,6 +11,7 @@ import { getCompetitorById } from "../competitors";
 import { addChange } from "../changes";
 import { recordGlobalChange } from "../vault";
 import { safeIsoString } from "@/lib/utils";
+import { logger } from "@/lib/observability/logger";
 
 export interface CrawlExecutionParams {
   competitorId: string;
@@ -251,6 +252,13 @@ export async function runCompetitorCrawl(
   const pageId =
     params.pageId ||
     `page-${params.competitorId}-${path.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
+
+  logger.info(`[Crawl Engine] Starting crawl for ${competitorName} (${targetUrl})`, {
+    service: "crawler-engine",
+    competitorId: params.competitorId,
+    pageId,
+    url: targetUrl,
+  });
 
   // 2. Fetch live website HTML
   let rawHtml = "";

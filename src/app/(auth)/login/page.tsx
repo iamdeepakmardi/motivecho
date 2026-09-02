@@ -1,37 +1,85 @@
 "use client";
 
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAppStore } from "@/lib/mock-data/store";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Loader2, ShieldCheck, User } from "lucide-react";
 
-export default function Login() {
+function LoginForm() {
   const router = useRouter();
-  const { login } = useAppStore();
+  const searchParams = useSearchParams();
+  const redirectPath = searchParams.get("redirect") || "/app/overview";
+
+  const { login, syncFromBackend } = useAppStore();
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState("demo@example.com");
   const [password, setPassword] = useState("password123");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    login();
-    toast.success("Signed in successfully", {
-      description: `Welcome back to Competitor Radar.`,
-    });
-    router.push("/app/overview");
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        toast.error("Sign in failed", {
+          description: data.error || "Please check your credentials and try again.",
+        });
+        setLoading(false);
+        return;
+      }
+
+      login();
+      await syncFromBackend();
+      toast.success("Signed in successfully", {
+        description: `Welcome back to Competitor Radar.`,
+      });
+      router.push(redirectPath);
+      router.refresh();
+    } catch {
+      toast.error("Network error. Please try again.");
+      setLoading(false);
+    }
   };
 
-  const handleQuickLogin = (role: "admin" | "pro") => {
+  const handleQuickLogin = async (role: "admin" | "pro") => {
     setLoading(true);
-    login();
-    toast.success(`Logged in as ${role === "admin" ? "Admin" : "Pro User"}`);
-    router.push("/app/overview");
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isDemo: true, role }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        toast.error("Demo login failed", { description: data.error });
+        setLoading(false);
+        return;
+      }
+
+      login();
+      await syncFromBackend();
+      toast.success(`Logged in as ${role === "admin" ? "Admin" : "Pro User"}`);
+      router.push(redirectPath);
+      router.refresh();
+    } catch {
+      toast.error("Network error during demo login");
+      setLoading(false);
+    }
   };
 
   return (
@@ -51,7 +99,11 @@ export default function Login() {
           onClick={() => handleQuickLogin("pro")}
           disabled={loading}
         >
-          <User className="h-3.5 w-3.5 text-primary" />
+          {loading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <User className="h-3.5 w-3.5 text-primary" />
+          )}
           Demo Pro User
         </Button>
         <Button
@@ -61,7 +113,11 @@ export default function Login() {
           onClick={() => handleQuickLogin("admin")}
           disabled={loading}
         >
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+          {loading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+          )}
           Demo Admin
         </Button>
       </div>
@@ -84,6 +140,7 @@ export default function Login() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            disabled={loading}
           />
         </div>
         <div className="space-y-2">
@@ -102,13 +159,18 @@ export default function Login() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            disabled={loading}
           />
         </div>
+
         <Button type="submit" className="w-full" disabled={loading}>
           {loading ? (
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Signing in...
+            </>
           ) : (
-            "Sign In to Workspace"
+            "Sign In"
           )}
         </Button>
       </form>
@@ -119,9 +181,23 @@ export default function Login() {
           href="/signup"
           className="font-medium text-primary hover:underline"
         >
-          Create one free
+          Sign up
         </Link>
       </div>
     </div>
+  );
+}
+
+export default function Login() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center min-h-[300px]">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }

@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { getReports, createReport } from "@/lib/services/reports";
+import { getServerSession } from "@/lib/auth/server";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const reports = await getReports();
+    const session = await getServerSession(request);
+    const orgId = session?.user?.orgId;
+
+    const reports = await getReports(orgId);
     return NextResponse.json({ success: true, data: reports });
   } catch (error) {
     console.error("GET /api/reports error:", error);
@@ -16,9 +20,12 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const session = await getServerSession(request);
+    const orgId = session?.user?.orgId || "default-org";
+
     const body = await request.json().catch(() => ({}));
     const period = body.period === "monthly" ? "monthly" : "weekly";
-    const newReport = await createReport(period);
+    const newReport = await createReport(period, orgId);
     return NextResponse.json(
       { success: true, data: newReport },
       { status: 201 },

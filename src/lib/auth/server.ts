@@ -1,0 +1,113 @@
+import { cookies, headers } from "next/headers";
+import { NextResponse } from "next/server";
+import {
+  verifySessionToken,
+  SESSION_COOKIE_NAME,
+  SessionUser,
+  SessionPayload,
+} from "./session";
+
+export interface ServerSession {
+  user: SessionUser;
+  token: string;
+  exp: number;
+}
+
+/**
+ * Extracts and verifies the session from cookies or Authorization header.
+ * Can be called in Server Components, Server Actions, or API Route Handlers.
+ */
+export async function getServerSession(
+  req?: Request,
+): Promise<ServerSession | null> {
+  let token: string | undefined;
+
+  // 1. Check Request object if provided
+  if (req) {
+    const authHeader = req.headers.get("authorization");
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      token = authHeader.substring(7).trim();
+    } else {
+      const cookieHeader = req.headers.get("cookie");
+      if (cookieHeader) {
+        const match = cookieHeader.match(
+          new RegExp(`(?:^|;\\s*)${SESSION_COOKIE_NAME}=([^;]+)`),
+        );
+        if (match) {
+          token = decodeURIComponent(match[1]);
+        }
+      }
+    }
+  }
+
+  // 2. Fall back to Next.js cookies() helper if no token from request
+  if (!token) {
+    try {
+      const cookieStore = await cookies();
+      const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME);
+      if (sessionCookie?.value) {
+        token = sessionCookie.value;
+      }
+    } catch {
+      // In contexts where cookies() is unavailable
+    }
+  }
+
+  // 3. Check headers() fallback
+  if (!token) {
+    try {
+      const headerStore = await headers();
+      const authHeader = headerStore.get("authorization");
+      if (authHeader && authHeader.startsWith("Bearer ")) {
+        token = authHeader.substring(7).trim();
+      }
+    } catch {
+      // In contexts where headers() is unavailable
+    }
+  }
+
+  if (!token) return null;
+
+  const payload = await verifySessionToken(token);
+  if (!payload) return null;
+
+  return {
+    user: {
+      id: payload.id,
+      orgId: payload.orgId,
+      email: payload.email,
+      name: payload.name,
+      role: payload.role,
+    },
+    token,
+    exp: payload.exp,
+  };
+}
+
+/**
+ * Enforces authenticated session in API routes.
+ * Returns the session or throws a standard 401 response error.
+ */
+export async function requireAuth(
+  req?: Request,
+): Promise<ServerSession> {
+  const session = await getServerSession(req);
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  return session;
+}
+
+/**
+ * Enforces admin session in API routes.
+ * Returns the session or throws a 403 Forbidden error.
+ */
+export async function requireAdmin(
+  req?: Request,
+): Promise<ServerSession> {
+  const session = await requireAuth(req);
+  if (session.user.role !== "admin") {
+    throw new Error("FORBIDDEN");
+  }
+  return session;
+}

@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { getChanges } from "@/lib/services/changes";
-import { markChangeReviewed } from "@/lib/services/changes";
+import { getServerSession } from "@/lib/auth/server";
 
 export async function GET(request: Request) {
   try {
+    const session = await getServerSession(request);
+    const orgId = session?.user?.orgId;
+
     const { searchParams } = new URL(request.url);
     const competitorId = searchParams.get("competitorId") || undefined;
     const impact =
@@ -16,14 +19,17 @@ export async function GET(request: Request) {
     const limit = parseInt(searchParams.get("limit") || "100", 10);
     const offset = parseInt(searchParams.get("offset") || "0", 10);
 
-    const changes = await getChanges({
-      competitorId,
-      impact,
-      type,
-      reviewed,
-      limit,
-      offset,
-    });
+    const changes = await getChanges(
+      {
+        competitorId,
+        impact,
+        type,
+        reviewed,
+        limit,
+        offset,
+      },
+      orgId,
+    );
     return NextResponse.json({ success: true, data: changes });
   } catch (error) {
     console.error("GET /api/changes error:", error);

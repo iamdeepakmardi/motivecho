@@ -1,5 +1,5 @@
 import { db, schema } from "@/lib/db";
-import { eq, desc, and, sql, type SQL } from "drizzle-orm";
+import { eq, desc, and, sql, inArray, type SQL } from "drizzle-orm";
 import { Change } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 
@@ -16,14 +16,28 @@ export interface ChangeFilterParams {
 
 export async function getChanges(
   filters?: ChangeFilterParams,
+  orgId?: string,
 ): Promise<Change[]> {
   const limit = filters?.limit ?? 100;
   const offset = filters?.offset ?? 0;
 
   if (db) {
     try {
-      // Build WHERE conditions at DB level — no post-fetch JS filtering
       const conditions: SQL[] = [];
+
+      // If orgId is provided and no specific competitorId requested, filter by org's competitors
+      if (orgId && !filters?.competitorId) {
+        const orgCompetitors = await db.query.competitors.findMany({
+          where: eq(schema.competitors.orgId, orgId),
+          columns: { id: true },
+        });
+        const compIds = orgCompetitors.map((c) => c.id);
+        if (compIds.length === 0) {
+          return [];
+        }
+        conditions.push(inArray(schema.changes.competitorId, compIds));
+      }
+
       if (filters?.competitorId) {
         conditions.push(eq(schema.changes.competitorId, filters.competitorId));
       }
@@ -93,7 +107,10 @@ export async function getChanges(
     .slice(offset, offset + limit);
 }
 
-export async function getChangeById(id: string): Promise<Change | null> {
+export async function getChangeById(
+  id: string,
+  _orgId?: string,
+): Promise<Change | null> {
   if (db) {
     try {
       const r = await db.query.changes.findFirst({

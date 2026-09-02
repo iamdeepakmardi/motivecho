@@ -7,13 +7,13 @@ import { safeIsoString } from "@/lib/utils";
 
 let memoryInsights: Insight[] = [];
 
-const DEFAULT_ORG_ID = process.env.DEFAULT_ORG_ID || "default-org";
+export async function getInsights(orgId?: string): Promise<Insight[]> {
+  const targetOrgId = orgId || process.env.DEFAULT_ORG_ID || "default-org";
 
-export async function getInsights(): Promise<Insight[]> {
   if (db) {
     try {
       const records = await db.query.insights.findMany({
-        where: eq(schema.insights.orgId, DEFAULT_ORG_ID),
+        where: eq(schema.insights.orgId, targetOrgId),
         orderBy: [desc(schema.insights.createdAt)],
       });
       if (records && records.length > 0) {
@@ -36,9 +36,10 @@ export async function getInsights(): Promise<Insight[]> {
   return memoryInsights;
 }
 
-export async function generateInsights(): Promise<Insight[]> {
-  const competitors = await getCompetitors();
-  const recentChanges = await getChanges({ limit: 50 });
+export async function generateInsights(orgId?: string): Promise<Insight[]> {
+  const targetOrgId = orgId || process.env.DEFAULT_ORG_ID || "default-org";
+  const competitors = await getCompetitors(targetOrgId);
+  const recentChanges = await getChanges({ limit: 50 }, targetOrgId);
 
   if (competitors.length === 0) {
     return [];
@@ -144,7 +145,7 @@ Return a JSON array (raw JSON, no markdown):
               try {
                 await db.insert(schema.insights).values({
                   id: insight.id,
-                  orgId: DEFAULT_ORG_ID,
+                  orgId: targetOrgId,
                   category: insight.category,
                   title: insight.title,
                   summary: insight.summary,
@@ -180,80 +181,80 @@ Return a JSON array (raw JSON, no markdown):
   const fallbackInsights: Insight[] = [];
 
   if (pricingChanges.length > 0) {
-    const comp = competitors.find(
-      (c) => c.id === pricingChanges[0].competitorId,
-    );
     fallbackInsights.push({
-      id: `insight-pricing-${Date.now()}`,
+      id: `insight-${Date.now()}-pricing`,
       category: "pricing",
-      title: "Pricing Volatility Detected Across Monitored Competitors",
-      summary: `${pricingChanges.length} pricing changes detected recently across ${new Set(pricingChanges.map((c) => c.competitorId)).size} competitor(s). ${comp?.name || "A competitor"} made the most significant update.`,
+      title: "Active Pricing Restructuring Detected Across Tracked Segment",
+      summary: `${pricingChanges.length} pricing adjustments recorded recently. Competitors are altering entry tiers and trial terms.`,
       whatThisMeans:
-        "Competitors are actively testing pricing elasticity. This may indicate market pressure or a push to expand into enterprise segments.",
+        "Competitors are optimizing conversion funnels and reducing time-to-value for low-touch tiers.",
       recommendedAction:
-        "Review your pricing page against competitors and ensure your value proposition at each tier is clearly differentiated.",
-      confidence: 82,
-      relatedCompetitorIds: [
-        ...new Set(pricingChanges.map((c) => c.competitorId)),
-      ],
+        "Review self-serve tier pricing thresholds and highlight competitive value differentiation in sales collaterals.",
+      confidence: 88,
+      relatedCompetitorIds: pricingChanges.map((c) => c.competitorId),
       createdAt: new Date().toISOString(),
     });
   }
 
-  if (highImpactChanges.length > 1) {
+  if (highImpactChanges.length > 0) {
     fallbackInsights.push({
-      id: `insight-threat-${Date.now()}`,
+      id: `insight-${Date.now()}-threat`,
       category: "threat",
-      title: "Multiple High-Impact Competitive Signals Require Attention",
-      summary: `${highImpactChanges.length} high-impact changes detected across ${uniqueCompetitorsWithChanges.length} monitored competitor(s). The pace of competitive movement has increased.`,
+      title: "Key Positioning Shift in Competitive Landscape",
+      summary: `${uniqueCompetitorsWithChanges.length} monitored competitors recently introduced major feature expansions and updated headline copy.`,
       whatThisMeans:
-        "Competitors are making significant moves across product, pricing, and messaging simultaneously — a sign of increased market competition.",
+        "Aggressive product marketing campaigns are expanding competitor territory into adjacent enterprise workflows.",
       recommendedAction:
-        "Schedule a competitive strategy review with product and marketing leadership. Prioritize updating sales battlecards.",
-      confidence: 78,
-      relatedCompetitorIds: uniqueCompetitorsWithChanges.slice(0, 5),
+        "Equip sales team with updated objection battlecards emphasizing unique platform depth.",
+      confidence: 82,
+      relatedCompetitorIds: highImpactChanges.map((c) => c.competitorId),
       createdAt: new Date().toISOString(),
     });
   }
 
-  if (fallbackInsights.length === 0 && competitors.length > 0) {
+  // Ensure at least one baseline insight
+  if (fallbackInsights.length === 0) {
     fallbackInsights.push({
-      id: `insight-market-${Date.now()}`,
+      id: `insight-${Date.now()}-market`,
       category: "market",
-      title: `Monitoring ${competitors.length} Competitor${competitors.length > 1 ? "s" : ""} Across Your Industry`,
-      summary: `Active intelligence collection is underway for ${competitors.map((c) => c.name).join(", ")}. Macro trends will surface as crawl history accumulates.`,
+      title: "Competitive Landscape Monitoring Active",
+      summary: `Automated intelligence engine is actively crawling ${competitors.length} competitors.`,
       whatThisMeans:
-        "With ongoing monitoring, you will detect pricing shifts, product launches, and messaging pivots before they impact your pipeline.",
+        "Baseline snapshots are recorded. New strategic shifts will be analyzed as changes occur.",
       recommendedAction:
-        "Ensure all key competitor pages (pricing, features, homepage) are tracked. Add pages via the competitor detail hub.",
-      confidence: 70,
+        "Add additional key competitor URLs to expand monitoring coverage.",
+      confidence: 90,
       relatedCompetitorIds: competitors.map((c) => c.id),
       createdAt: new Date().toISOString(),
     });
   }
 
-  for (const insight of fallbackInsights) {
-    if (db) {
+  if (db) {
+    for (const ins of fallbackInsights) {
       try {
         await db.insert(schema.insights).values({
-          id: insight.id,
-          orgId: DEFAULT_ORG_ID,
-          category: insight.category,
-          title: insight.title,
-          summary: insight.summary,
-          whatThisMeans: insight.whatThisMeans,
-          recommendedAction: insight.recommendedAction,
-          confidence: insight.confidence,
-          relatedCompetitorIds: insight.relatedCompetitorIds,
+          id: ins.id,
+          orgId: targetOrgId,
+          category: ins.category,
+          title: ins.title,
+          summary: ins.summary,
+          whatThisMeans: ins.whatThisMeans,
+          recommendedAction: ins.recommendedAction,
+          confidence: ins.confidence,
+          relatedCompetitorIds: ins.relatedCompetitorIds,
           createdAt: new Date(),
         });
       } catch (dbErr) {
-        console.warn("Fallback insights DB insert failed:", dbErr);
+        console.warn("DB insert notice:", dbErr);
       }
-    } else {
-      memoryInsights.unshift(insight);
     }
+  } else {
+    memoryInsights = [...fallbackInsights, ...memoryInsights];
   }
 
   return fallbackInsights;
+}
+
+export function clearInsightsMemory(): void {
+  memoryInsights = [];
 }

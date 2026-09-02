@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { getInsights, generateInsights } from "@/lib/services/insights";
+import { getServerSession } from "@/lib/auth/server";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const insights = await getInsights();
+    const session = await getServerSession(request);
+    const orgId = session?.user?.orgId;
+
+    const insights = await getInsights(orgId);
     return NextResponse.json({ success: true, data: insights });
   } catch (error) {
     console.error("GET /api/insights error:", error);
@@ -14,9 +18,12 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
-    const insights = await generateInsights();
+    const session = await getServerSession(request);
+    const orgId = session?.user?.orgId;
+
+    const insights = await generateInsights(orgId);
     return NextResponse.json(
       { success: true, data: insights },
       { status: 201 },

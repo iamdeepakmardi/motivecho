@@ -1,15 +1,16 @@
 import { db, schema } from "@/lib/db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { Competitor } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 
 // Runtime cache for live queries
 let memoryCompetitors: Competitor[] = [];
 
-export async function getCompetitors(): Promise<Competitor[]> {
+export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
   if (db) {
     try {
       const records = await db.query.competitors.findMany({
+        where: orgId ? eq(schema.competitors.orgId, orgId) : undefined,
         orderBy: [desc(schema.competitors.lastChangeAt)],
       });
       if (records && records.length > 0) {
@@ -43,11 +44,16 @@ export async function getCompetitors(): Promise<Competitor[]> {
 
 export async function getCompetitorById(
   id: string,
+  orgId?: string,
 ): Promise<Competitor | null> {
   if (db) {
     try {
+      const condition = orgId
+        ? and(eq(schema.competitors.id, id), eq(schema.competitors.orgId, orgId))
+        : eq(schema.competitors.id, id);
+
       const r = await db.query.competitors.findFirst({
-        where: eq(schema.competitors.id, id),
+        where: condition,
       });
       if (r) {
         return {
@@ -78,12 +84,15 @@ export async function getCompetitorById(
   return memoryCompetitors.find((c) => c.id === id) || null;
 }
 
-export async function createCompetitor(input: {
-  name: string;
-  domain: string;
-  industry: string;
-  monitoringFrequency?: "hourly" | "daily" | "weekly";
-}): Promise<Competitor> {
+export async function createCompetitor(
+  input: {
+    name: string;
+    domain: string;
+    industry: string;
+    monitoringFrequency?: "hourly" | "daily" | "weekly";
+  },
+  orgId: string = "default-org",
+): Promise<Competitor> {
   const newComp: Competitor = {
     id: `comp-${Date.now()}`,
     name: input.name,
@@ -105,6 +114,7 @@ export async function createCompetitor(input: {
     try {
       await db.insert(schema.competitors).values({
         id: newComp.id,
+        orgId,
         name: newComp.name,
         domain: newComp.domain,
         industry: newComp.industry,
@@ -128,10 +138,17 @@ export async function createCompetitor(input: {
   return newComp;
 }
 
-export async function deleteCompetitor(id: string): Promise<boolean> {
+export async function deleteCompetitor(
+  id: string,
+  orgId?: string,
+): Promise<boolean> {
   if (db) {
     try {
-      await db.delete(schema.competitors).where(eq(schema.competitors.id, id));
+      const condition = orgId
+        ? and(eq(schema.competitors.id, id), eq(schema.competitors.orgId, orgId))
+        : eq(schema.competitors.id, id);
+
+      await db.delete(schema.competitors).where(condition);
     } catch (err) {
       console.warn("DB delete failed:", err);
     }
@@ -142,8 +159,9 @@ export async function deleteCompetitor(id: string): Promise<boolean> {
 
 export async function toggleCompetitorMonitoring(
   id: string,
+  orgId?: string,
 ): Promise<Competitor | null> {
-  const comp = await getCompetitorById(id);
+  const comp = await getCompetitorById(id, orgId);
   if (!comp) return null;
 
   const nextStatus = comp.status === "active" ? "paused" : "active";
@@ -151,10 +169,14 @@ export async function toggleCompetitorMonitoring(
 
   if (db) {
     try {
+      const condition = orgId
+        ? and(eq(schema.competitors.id, id), eq(schema.competitors.orgId, orgId))
+        : eq(schema.competitors.id, id);
+
       await db
         .update(schema.competitors)
         .set({ status: nextStatus, updatedAt: new Date() })
-        .where(eq(schema.competitors.id, id));
+        .where(condition);
     } catch (err) {
       console.warn("DB update failed:", err);
     }

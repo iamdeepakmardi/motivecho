@@ -1,0 +1,111 @@
+import { NextResponse } from "next/server";
+import { db, schema } from "@/lib/db";
+import { lte, eq, and } from "drizzle-orm";
+import { triggerImmediateScan } from "@/lib/services/monitoring";
+
+const CRON_SECRET =
+  process.env.CRON_SECRET ||
+  process.env.INTERNAL_API_SECRET ||
+  "";
+
+function isAuthorized(request: Request): boolean {
+  if (!CRON_SECRET) return true; // allow in local dev if unset
+  const authHeader = request.headers.get("Authorization");
+  return authHeader === `Bearer ${CRON_SECRET}`;
+}
+
+export async function GET(request: Request) {
+  return POST(request);
+}
+
+export async function POST(request: Request) {
+  if (!isAuthorized(request)) {
+    return NextResponse.json(
+      { success: false, error: "Unauthorized cron execution" },
+      { status: 401 },
+    );
+  }
+
+  const startTime = Date.now();
+
+  try {
+    if (!db) {
+      return NextResponse.json({
+        success: true,
+        message: "No database connected. Memory-only mode.",
+        scanned: 0,
+      });
+    }
+
+    const now = new Date();
+
+    // Query active monitoring jobs due for scan
+    const dueJobs = await db.query.monitoringJobs.findMany({
+      where: and(
+        eq(schema.monitoringJobs.status, "active"),
+        lte(schema.monitoringJobs.nextScanAt, now),
+      ),
+      limit: 25,
+    });
+
+    if (dueJobs.length === 0) {
+      return NextResponse.json({
+        success: true,
+        message: "All monitored competitors are up to date.",
+        scanned: 0,
+        durationMs: Date.now() - startTime,
+      });
+    }
+
+    const results: Array<{
+      competitorId: string;
+      competitorName: string;
+      status: string;
+      changesDetected: number;
+    }> = [];
+
+    for (const job of dueJobs) {
+      const competitor = await db.query.competitors.findFirst({
+        where: eq(schema.competitors.id, job.competitorId),
+      });
+
+      if (!competitor || competitor.status !== "active") continue;
+
+      try {
+        const scanResult = await triggerImmediateScan(competitor.id, {
+          competitorName: competitor.name,
+          domain: competitor.domain,
+          monitoringFrequency: competitor.monitoringFrequency,
+        });
+
+        results.push({
+          competitorId: competitor.id,
+          competitorName: competitor.name,
+          status: "completed",
+          changesDetected: scanResult.hasChange ? 1 : 0,
+        });
+      } catch (scanErr) {
+        console.error(`Cron scan error for competitor ${competitor.name}:`, scanErr);
+        results.push({
+          competitorId: competitor.id,
+          competitorName: competitor.name,
+          status: "error",
+          changesDetected: 0,
+        });
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: `Completed automated cron scan of ${results.length} competitor(s).`,
+      scanned: results.length,
+      results,
+      durationMs: Date.now() - startTime,
+    });
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : "Cron execution error";
+    console.error("Cron sync endpoint error:", error);
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}

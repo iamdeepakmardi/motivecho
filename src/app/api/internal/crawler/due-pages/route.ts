@@ -14,6 +14,19 @@ function isAuthorized(request: Request): boolean {
   return authHeader === `Bearer ${INTERNAL_API_SECRET}`;
 }
 
+function getNextScanDate(frequency: string): Date {
+  const now = Date.now();
+  switch (frequency) {
+    case "hourly":
+      return new Date(now + 60 * 60 * 1000);
+    case "weekly":
+      return new Date(now + 7 * 24 * 60 * 60 * 1000);
+    case "daily":
+    default:
+      return new Date(now + 24 * 60 * 60 * 1000);
+  }
+}
+
 /**
  * GET /api/internal/crawler/due-pages
  *
@@ -77,6 +90,7 @@ export async function GET(request: Request) {
         eq(schema.monitoringJobs.status, "active"),
         lte(schema.monitoringJobs.nextScanAt, now),
       ),
+      limit: 50,
     });
 
     if (dueJobs.length === 0) {
@@ -143,9 +157,6 @@ export async function GET(request: Request) {
  * Handles two types of payloads from the diff-ai-queue Worker consumer:
  *   type: "change" — persists a detected Change + Alert record
  *   type: "email"  — sends a high-impact email alert
- *
- * PATCH /api/internal/crawler/due-pages
- * Updates page last crawl state (no change path — just timestamp update).
  */
 export async function POST(request: Request) {
   if (!isAuthorized(request)) {
@@ -173,12 +184,17 @@ export async function POST(request: Request) {
     if (body.type === "change" && body.change) {
       await addChange(body.change);
 
-      // Also create an alert record
+      // Also create an alert record scoped to the competitor's org
       if (db) {
         try {
+          const comp = await db.query.competitors.findFirst({
+            where: eq(schema.competitors.id, body.change.competitorId),
+          });
+          const orgId = comp?.orgId || process.env.DEFAULT_ORG_ID || "default-org";
+
           await db.insert(schema.alerts).values({
             id: `alert-${body.change.id}`,
-            orgId: process.env.DEFAULT_ORG_ID || "default-org",
+            orgId,
             changeId: body.change.id,
             competitorId: body.change.competitorId,
             title: body.change.title,
@@ -188,8 +204,19 @@ export async function POST(request: Request) {
             sentEmail: false,
             createdAt: new Date(),
           });
+
+          // Update monitoring job schedule
+          if (comp) {
+            await db
+              .update(schema.monitoringJobs)
+              .set({
+                lastScanAt: new Date(),
+                nextScanAt: getNextScanDate(comp.monitoringFrequency),
+              })
+              .where(eq(schema.monitoringJobs.competitorId, comp.id));
+          }
         } catch (dbErr) {
-          console.warn("Alert insert failed:", dbErr);
+          console.warn("Alert insert/schedule update failed:", dbErr);
         }
       }
 
@@ -276,6 +303,10 @@ export async function PATCH(request: Request) {
 
     if (db && body.pageId) {
       try {
+        const page = await db.query.competitorPages.findFirst({
+          where: eq(schema.competitorPages.id, body.pageId),
+        });
+
         await db
           .update(schema.competitorPages)
           .set({
@@ -283,6 +314,22 @@ export async function PATCH(request: Request) {
             lastSnapshotHash: body.currentHash,
           })
           .where(eq(schema.competitorPages.id, body.pageId));
+
+        if (page) {
+          const comp = await db.query.competitors.findFirst({
+            where: eq(schema.competitors.id, page.competitorId),
+          });
+
+          if (comp) {
+            await db
+              .update(schema.monitoringJobs)
+              .set({
+                lastScanAt: new Date(),
+                nextScanAt: getNextScanDate(comp.monitoringFrequency),
+              })
+              .where(eq(schema.monitoringJobs.competitorId, comp.id));
+          }
+        }
       } catch (err) {
         console.warn("Page timestamp update failed:", err);
       }

@@ -13,7 +13,7 @@ export default function AppShellLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { isLoggedIn, hasCompletedOnboarding } = useAppStore();
+  const { isLoggedIn, hasCompletedOnboarding, syncFromBackend } = useAppStore();
   const router = useRouter();
   const pathname = usePathname();
   const isMounted = useSyncExternalStore(
@@ -28,9 +28,11 @@ export default function AppShellLayout({
         router.push("/login");
       } else if (!hasCompletedOnboarding && pathname !== "/onboarding") {
         router.push("/onboarding");
+      } else {
+        syncFromBackend();
       }
     }
-  }, [isMounted, isLoggedIn, hasCompletedOnboarding, router, pathname]);
+  }, [isMounted, isLoggedIn, hasCompletedOnboarding, router, pathname, syncFromBackend]);
 
   if (!isMounted || !isLoggedIn) {
     return null;

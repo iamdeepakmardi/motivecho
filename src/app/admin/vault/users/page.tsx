@@ -65,7 +65,26 @@ export default function AdminVaultUsersPage() {
   }
 
   useEffect(() => {
-    fetchUsers();
+    let ignore = false;
+    async function loadUsers() {
+      try {
+        const res = await fetch("/api/admin/vault/users");
+        const json = await res.json();
+        if (!ignore && json.success && Array.isArray(json.data)) {
+          setUsers(json.data);
+        }
+      } catch (err) {
+        console.warn("Failed to fetch users:", err);
+      } finally {
+        if (!ignore) {
+          setIsLoading(false);
+        }
+      }
+    }
+    loadUsers();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleGrantAccess = async () => {
