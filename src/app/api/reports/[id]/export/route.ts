@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getReportById } from "@/lib/services/reports";
+import { getServerSession } from "@/lib/auth/server";
 import { format } from "date-fns";
 
 export async function GET(
@@ -7,8 +8,13 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const session = await getServerSession(request);
+    if (!session) {
+      return new NextResponse("Unauthorized", { status: 401 });
+    }
+
     const { id } = await params;
-    const report = await getReportById(id);
+    const report = await getReportById(id, session.user.orgId);
 
     if (!report) {
       return new NextResponse("Report not found", { status: 404 });

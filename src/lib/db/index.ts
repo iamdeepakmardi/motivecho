@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { isProduction } from "@/lib/production";
 import * as schema from "./schema";
 import * as relations from "./relations";
 
@@ -34,6 +35,10 @@ function createDbClient() {
     });
     return drizzle(client, { schema: fullSchema });
   } catch (error) {
+    if (isProduction()) {
+      console.error("Fatal: Could not connect to PostgreSQL in production.", error);
+      throw error;
+    }
     console.warn(
       "Could not connect to live PostgreSQL database. Falling back to in-memory store.",
       error,

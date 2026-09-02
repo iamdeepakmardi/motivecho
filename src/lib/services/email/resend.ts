@@ -1,29 +1,5 @@
 import { Resend } from "resend";
 
-export interface HighImpactAlertEmailParams {
-  to: string;
-  competitorName: string;
-  competitorDomain: string;
-  changeTitle: string;
-  changeType: string;
-  impact: string;
-  aiExplanation: string;
-  whyItMatters: string;
-  recommendedAction: string;
-  changeUrl: string;
-}
-
-export interface WeeklyDigestEmailParams {
-  to: string;
-  periodLabel: string;
-  competitorsCount: number;
-  changesCount: number;
-  highImpactCount: number;
-  executiveSummary: string;
-  topChanges: Array<{ title: string; competitorName: string; impact: string }>;
-  reportUrl: string;
-}
-
 function getResendClient(): Resend | null {
   const apiKey = process.env.RESEND_API_KEY;
   if (
@@ -36,18 +12,113 @@ function getResendClient(): Resend | null {
   }
   try {
     return new Resend(apiKey);
-  } catch (err) {
-    console.warn("Could not instantiate Resend client:", err);
+  } catch {
     return null;
   }
+}
+
+function getFromEmail(): string {
+  return (
+    process.env.RESEND_FROM_EMAIL || "Competitor Radar <onboarding@resend.dev>"
+  );
+}
+
+function getAppUrl(): string {
+  return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+}
+
+function emailFooter(unsubscribeUrl?: string): string {
+  const settingsUrl = `${getAppUrl()}/app/settings?tab=notifications`;
+  return `
+    <div style="font-size: 12px; color: #71717a; text-align: center; margin-top: 32px; line-height: 1.6;">
+      Sent by Competitor Radar Intelligence Engine<br/>
+      <a href="${settingsUrl}" style="color: #60a5fa;">Manage notification preferences</a>
+      ${unsubscribeUrl ? ` · <a href="${unsubscribeUrl}" style="color: #60a5fa;">Unsubscribe</a>` : ""}
+    </div>
+  `;
+}
+
+export async function sendVerificationEmail(params: {
+  to: string;
+  name: string;
+  token: string;
+}) {
+  const verifyUrl = `${getAppUrl()}/verify-email?token=${encodeURIComponent(params.token)}`;
+  const resend = getResendClient();
+  const fromEmail = getFromEmail();
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head><meta charset="utf-8"></head>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #09090b; color: #f4f4f5; padding: 40px 20px;">
+        <div style="max-width: 600px; margin: 0 auto; background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 32px;">
+          <h1 style="font-size: 22px; color: #fafafa; margin: 0 0 8px;">Verify your email</h1>
+          <p style="color: #a1a1aa; font-size: 14px; line-height: 1.6;">
+            Hi ${params.name}, welcome to Competitor Radar! Please verify your email address to activate your account.
+          </p>
+          <a href="${verifyUrl}" style="display: inline-block; background: #3b82f6; color: #fff; font-weight: 600; text-decoration: none; padding: 12px 24px; border-radius: 8px; margin-top: 20px;">
+            Verify Email Address
+          </a>
+          <p style="color: #71717a; font-size: 12px; margin-top: 24px;">
+            This link expires in 24 hours. If you didn't create an account, you can ignore this email.
+          </p>
+        </div>
+      </body>
+    </html>
+  `;
+
+  if (!resend) {
+    console.log(`[Email Simulation] Verification to: ${params.to} | URL: ${verifyUrl}`);
+    return { success: true, simulated: true };
+  }
+
+  try {
+    const result = await resend.emails.send({
+      from: fromEmail,
+      to: params.to,
+      subject: "Verify your Competitor Radar account",
+      html,
+    });
+    return { success: true, data: result };
+  } catch (error) {
+    console.error("Verification email error:", error);
+    return { success: false, error };
+  }
+}
+
+export interface HighImpactAlertEmailParams {
+  to: string;
+  competitorName: string;
+  competitorDomain: string;
+  changeTitle: string;
+  changeType: string;
+  impact: string;
+  aiExplanation: string;
+  whyItMatters: string;
+  recommendedAction: string;
+  changeUrl: string;
+  unsubscribeUrl?: string;
+}
+
+export interface WeeklyDigestEmailParams {
+  to: string;
+  periodLabel: string;
+  competitorsCount: number;
+  changesCount: number;
+  highImpactCount: number;
+  executiveSummary: string;
+  topChanges: Array<{ title: string; competitorName: string; impact: string }>;
+  reportUrl: string;
+  unsubscribeUrl?: string;
 }
 
 export async function sendHighImpactAlertEmail(
   params: HighImpactAlertEmailParams,
 ) {
   const resend = getResendClient();
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL || "Competitor Radar <onboarding@resend.dev>";
+  const fromEmail = getFromEmail();
+  const settingsUrl = `${getAppUrl()}/app/settings?tab=notifications`;
 
   const html = `
     <!DOCTYPE html>
@@ -64,7 +135,6 @@ export async function sendHighImpactAlertEmail(
           .section-title { font-size: 13px; font-weight: 700; color: #60a5fa; text-transform: uppercase; margin-bottom: 6px; }
           .section-text { font-size: 14px; line-height: 1.6; color: #e4e4e7; margin: 0; }
           .btn { display: inline-block; background-color: #3b82f6; color: #ffffff; font-weight: 600; text-decoration: none; padding: 12px 24px; border-radius: 8px; margin-top: 24px; text-align: center; }
-          .footer { font-size: 12px; color: #71717a; text-align: center; margin-top: 32px; }
         </style>
       </head>
       <body>
@@ -90,15 +160,17 @@ export async function sendHighImpactAlertEmail(
 
           <a href="${params.changeUrl}" class="btn">Inspect Full Diff & Battlecard</a>
 
-          <div class="footer">
-            Sent by Competitor Radar Intelligence Engine • Manage notifications in your Settings.
-          </div>
+          ${emailFooter(params.unsubscribeUrl || settingsUrl)}
         </div>
       </body>
     </html>
   `;
 
   if (!resend) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("[Email] RESEND_API_KEY not configured in production");
+      return { success: false, error: "Email service unavailable" };
+    }
     console.log(
       `[Email Simulation] To: ${params.to} | Subject: [High Impact] ${params.competitorName}: ${params.changeTitle}`,
     );
@@ -121,8 +193,8 @@ export async function sendHighImpactAlertEmail(
 
 export async function sendWeeklyDigestEmail(params: WeeklyDigestEmailParams) {
   const resend = getResendClient();
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL || "Competitor Radar <reports@resend.dev>";
+  const fromEmail = getFromEmail();
+  const settingsUrl = `${getAppUrl()}/app/settings?tab=notifications`;
 
   const changesListHtml = params.topChanges
     .map(
@@ -143,10 +215,6 @@ export async function sendWeeklyDigestEmail(params: WeeklyDigestEmailParams) {
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #09090b; color: #f4f4f5; margin: 0; padding: 40px 20px; }
           .container { max-width: 600px; margin: 0 auto; background-color: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 32px; }
-          .stats { display: flex; justify-content: space-between; margin: 24px 0; padding: 16px; background-color: #27272a; border-radius: 8px; text-align: center; }
-          .stat-item { flex: 1; }
-          .stat-num { font-size: 24px; font-weight: bold; color: #fafafa; }
-          .stat-label { font-size: 11px; color: #a1a1aa; text-transform: uppercase; }
           .btn { display: block; background-color: #3b82f6; color: #ffffff; font-weight: 600; text-decoration: none; padding: 12px 24px; border-radius: 8px; margin-top: 24px; text-align: center; }
         </style>
       </head>
@@ -167,12 +235,18 @@ export async function sendWeeklyDigestEmail(params: WeeklyDigestEmailParams) {
           </ul>
 
           <a href="${params.reportUrl}" class="btn">Read Full Executive Report</a>
+
+          ${emailFooter(params.unsubscribeUrl || settingsUrl)}
         </div>
       </body>
     </html>
   `;
 
   if (!resend) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("[Email] RESEND_API_KEY not configured in production");
+      return { success: false, error: "Email service unavailable" };
+    }
     console.log(
       `[Email Simulation] To: ${params.to} | Subject: Weekly Competitive Digest — ${params.periodLabel}`,
     );

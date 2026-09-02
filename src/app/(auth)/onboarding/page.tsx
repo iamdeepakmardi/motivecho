@@ -7,16 +7,72 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "sonner";
+
+const SUGGESTED_COMPETITORS = [
+  { name: "Linear", domain: "linear.app" },
+  { name: "Notion", domain: "notion.so" },
+  { name: "HubSpot", domain: "hubspot.com" },
+  { name: "Figma", domain: "figma.com" },
+];
 
 export default function Onboarding() {
   const router = useRouter();
   const { completeOnboarding } = useAppStore();
   const [step, setStep] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [companyName, setCompanyName] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(
+    new Set(SUGGESTED_COMPETITORS.map((c) => c.domain)),
+  );
 
-  const handleNext = () => setStep(2);
-  const handleFinish = () => {
-    completeOnboarding();
-    router.push("/app/overview");
+  const toggleCompetitor = (domain: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(domain)) next.delete(domain);
+      else next.add(domain);
+      return next;
+    });
+  };
+
+  const handleFinish = async () => {
+    if (!companyName.trim() || !industry.trim()) {
+      toast.error("Please fill in company name and industry");
+      return;
+    }
+
+    const competitors = SUGGESTED_COMPETITORS.filter((c) =>
+      selected.has(c.domain),
+    );
+
+    if (competitors.length === 0) {
+      toast.error("Select at least one competitor to track");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/onboarding", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyName, industry, competitors }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to complete onboarding");
+        return;
+      }
+
+      completeOnboarding();
+      toast.success("Workspace set up! Starting first scans...");
+      router.push("/app/overview");
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -34,13 +90,32 @@ export default function Onboarding() {
         <div className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="companyName">Company Name</Label>
-            <Input id="companyName" placeholder="Acme Inc." />
+            <Input
+              id="companyName"
+              placeholder="Acme Inc."
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor="industry">Industry</Label>
-            <Input id="industry" placeholder="B2B SaaS" />
+            <Input
+              id="industry"
+              placeholder="B2B SaaS"
+              value={industry}
+              onChange={(e) => setIndustry(e.target.value)}
+            />
           </div>
-          <Button onClick={handleNext} className="w-full mt-4">
+          <Button
+            onClick={() => {
+              if (!companyName.trim() || !industry.trim()) {
+                toast.error("Please fill in both fields");
+                return;
+              }
+              setStep(2);
+            }}
+            className="w-full mt-4"
+          >
             Continue
           </Button>
         </div>
@@ -50,16 +125,23 @@ export default function Onboarding() {
         <div className="space-y-6">
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Select some known competitors to start tracking</Label>
+              <Label>Select competitors to start tracking</Label>
               <div className="space-y-3 mt-4 border rounded-md p-4 bg-card">
-                {["Linear", "Notion", "HubSpot", "Figma"].map((comp) => (
-                  <div key={comp} className="flex items-center space-x-2">
-                    <Checkbox id={`comp-${comp}`} defaultChecked />
+                {SUGGESTED_COMPETITORS.map((comp) => (
+                  <div key={comp.domain} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={`comp-${comp.domain}`}
+                      checked={selected.has(comp.domain)}
+                      onCheckedChange={() => toggleCompetitor(comp.domain)}
+                    />
                     <label
-                      htmlFor={`comp-${comp}`}
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                      htmlFor={`comp-${comp.domain}`}
+                      className="text-sm font-medium leading-none"
                     >
-                      {comp}
+                      {comp.name}{" "}
+                      <span className="text-muted-foreground">
+                        ({comp.domain})
+                      </span>
                     </label>
                   </div>
                 ))}
@@ -71,11 +153,16 @@ export default function Onboarding() {
               variant="outline"
               onClick={() => setStep(1)}
               className="w-full"
+              disabled={loading}
             >
               Back
             </Button>
-            <Button onClick={handleFinish} className="w-full">
-              Complete Setup
+            <Button
+              onClick={handleFinish}
+              className="w-full"
+              disabled={loading}
+            >
+              {loading ? "Setting up..." : "Complete Setup"}
             </Button>
           </div>
         </div>

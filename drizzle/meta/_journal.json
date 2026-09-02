@@ -8,6 +8,13 @@
       "when": 1788340597779,
       "tag": "0000_violet_roulette",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1788340597780,
+      "tag": "0001_production_hardening",
+      "breakpoints": true
     }
   ]
 }

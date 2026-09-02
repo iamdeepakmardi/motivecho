@@ -1,8 +1,9 @@
 import { db, schema } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { MonitoringJob } from "@/lib/mock-data/types";
 import { runCompetitorCrawl, CrawlExecutionResult } from "./crawler/engine";
 import { safeIsoString } from "@/lib/utils";
+import { allowMemoryFallback } from "@/lib/production";
 
 let memoryMonitoringJobs: MonitoringJob[] = [];
 
@@ -19,24 +20,45 @@ function frequencyToMs(frequency: string): number {
   }
 }
 
-export async function getMonitoringJobs(): Promise<MonitoringJob[]> {
+export async function getMonitoringJobs(
+  orgId?: string,
+): Promise<MonitoringJob[]> {
   if (db) {
     try {
-      const records = await db.query.monitoringJobs.findMany();
-      if (records && records.length > 0) {
-        return records.map((r) => ({
-          id: r.id,
-          competitorId: r.competitorId,
-          pagesMonitored: r.pagesMonitored ?? 1,
-          lastScanAt: safeIsoString(r.lastScanAt),
-          nextScanAt: safeIsoString(r.nextScanAt),
-          status: (r.status as "active" | "paused" | "error") || "active",
-        }));
+      let competitorIds: string[] | undefined;
+      if (orgId) {
+        const orgCompetitors = await db.query.competitors.findMany({
+          where: eq(schema.competitors.orgId, orgId),
+          columns: { id: true },
+        });
+        competitorIds = orgCompetitors.map((c) => c.id);
+        if (competitorIds.length === 0) return [];
       }
+
+      const records = await db.query.monitoringJobs.findMany({
+        where: competitorIds
+          ? inArray(schema.monitoringJobs.competitorId, competitorIds)
+          : undefined,
+      });
+
+      return records.map((r) => ({
+        id: r.id,
+        competitorId: r.competitorId,
+        pagesMonitored: r.pagesMonitored ?? 1,
+        lastScanAt: safeIsoString(r.lastScanAt),
+        nextScanAt: safeIsoString(r.nextScanAt),
+        status: (r.status as "active" | "paused" | "error") || "active",
+      }));
     } catch (err) {
-      console.warn("DB query failed, using memory:", err);
+      console.warn("DB query failed:", err);
+      if (!allowMemoryFallback()) throw err;
     }
   }
+
+  if (!allowMemoryFallback()) {
+    throw new Error("DATABASE_UNAVAILABLE");
+  }
+
   return memoryMonitoringJobs;
 }
 
@@ -57,20 +79,21 @@ export async function triggerImmediateScan(
   });
 
   const now = new Date();
-  // Use the competitor's actual monitoring frequency for correct next scan scheduling
   const frequencyMs = frequencyToMs(extra?.monitoringFrequency || "daily");
   const nextScan = new Date(now.getTime() + frequencyMs);
 
-  memoryMonitoringJobs = memoryMonitoringJobs.map((job) => {
-    if (job.competitorId === competitorId) {
-      return {
-        ...job,
-        lastScanAt: now.toISOString(),
-        nextScanAt: nextScan.toISOString(),
-      };
-    }
-    return job;
-  });
+  if (allowMemoryFallback()) {
+    memoryMonitoringJobs = memoryMonitoringJobs.map((job) => {
+      if (job.competitorId === competitorId) {
+        return {
+          ...job,
+          lastScanAt: now.toISOString(),
+          nextScanAt: nextScan.toISOString(),
+        };
+      }
+      return job;
+    });
+  }
 
   if (db) {
     try {
@@ -80,6 +103,7 @@ export async function triggerImmediateScan(
         .where(eq(schema.monitoringJobs.competitorId, competitorId));
     } catch (err) {
       console.warn("DB update failed:", err);
+      if (!allowMemoryFallback()) throw err;
     }
   }
 
@@ -88,23 +112,49 @@ export async function triggerImmediateScan(
 
 export async function toggleJobStatus(
   competitorId: string,
+  orgId?: string,
 ): Promise<MonitoringJob | null> {
+  if (db) {
+    try {
+      if (orgId) {
+        const competitor = await db.query.competitors.findFirst({
+          where: eq(schema.competitors.id, competitorId),
+          columns: { orgId: true },
+        });
+        if (!competitor || competitor.orgId !== orgId) return null;
+      }
+
+      const job = await db.query.monitoringJobs.findFirst({
+        where: eq(schema.monitoringJobs.competitorId, competitorId),
+      });
+      if (!job) return null;
+
+      const nextStatus = job.status === "active" ? "paused" : "active";
+      await db
+        .update(schema.monitoringJobs)
+        .set({ status: nextStatus })
+        .where(eq(schema.monitoringJobs.competitorId, competitorId));
+
+      return {
+        id: job.id,
+        competitorId: job.competitorId,
+        pagesMonitored: job.pagesMonitored ?? 1,
+        lastScanAt: safeIsoString(job.lastScanAt),
+        nextScanAt: safeIsoString(job.nextScanAt),
+        status: nextStatus as "active" | "paused" | "error",
+      };
+    } catch (err) {
+      console.warn("DB update failed:", err);
+      if (!allowMemoryFallback()) throw err;
+    }
+  }
+
+  if (!allowMemoryFallback()) return null;
+
   const job = memoryMonitoringJobs.find((j) => j.competitorId === competitorId);
   if (!job) return null;
 
   const nextStatus = job.status === "active" ? "paused" : "active";
   job.status = nextStatus;
-
-  if (db) {
-    try {
-      await db
-        .update(schema.monitoringJobs)
-        .set({ status: nextStatus })
-        .where(eq(schema.monitoringJobs.competitorId, competitorId));
-    } catch (err) {
-      console.warn("DB update failed:", err);
-    }
-  }
-
   return job;
 }

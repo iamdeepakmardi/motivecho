@@ -16,18 +16,20 @@ export interface SessionPayload extends SessionUser {
   iat: number;
 }
 
+import { getSessionSecret } from "./secret";
+
 export const SESSION_COOKIE_NAME = "competitor_radar_session";
-const SESSION_SECRET =
-  process.env.SESSION_SECRET ||
-  process.env.INTERNAL_API_SECRET ||
-  "competitor-radar-super-secret-auth-key-2026";
+
+function getSecret(): string {
+  return getSessionSecret();
+}
 
 /** Get CryptoKey for HMAC-SHA256 signing */
 async function getSigningKey(): Promise<CryptoKey> {
   const enc = new TextEncoder();
   return crypto.subtle.importKey(
     "raw",
-    enc.encode(SESSION_SECRET),
+    enc.encode(getSecret()),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"],

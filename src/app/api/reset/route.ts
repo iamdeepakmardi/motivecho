@@ -3,14 +3,13 @@ import { resetAndSeedDatabase } from "@/lib/db/seed";
 import { clearChangesMemory } from "@/lib/services/changes";
 import { clearCompetitorsMemory } from "@/lib/services/competitors";
 import { clearInsightsMemory } from "@/lib/services/insights";
+import { isProduction } from "@/lib/production";
 
-const ADMIN_RESET_KEY =
-  process.env.ADMIN_RESET_KEY || process.env.INTERNAL_API_SECRET || "";
+const ADMIN_RESET_KEY = process.env.ADMIN_RESET_KEY || "";
 
 function isResetAuthorized(request: Request): boolean {
-  // In production, require strict, non-empty ADMIN_RESET_KEY
-  if (!ADMIN_RESET_KEY || ADMIN_RESET_KEY.length < 16) {
-    return process.env.NODE_ENV !== "production";
+  if (!ADMIN_RESET_KEY || ADMIN_RESET_KEY.length < 32) {
+    return false;
   }
 
   const authHeader = request.headers.get("Authorization");
@@ -19,20 +18,14 @@ function isResetAuthorized(request: Request): boolean {
   }
 
   const resetHeader = request.headers.get("x-admin-reset-key");
-  if (resetHeader && resetHeader === ADMIN_RESET_KEY) {
-    return true;
-  }
-
-  return false;
+  return resetHeader === ADMIN_RESET_KEY;
 }
 
 export async function POST(request: Request) {
-  if (process.env.NODE_ENV === "production" && !ADMIN_RESET_KEY) {
+  // Completely disabled in production
+  if (isProduction()) {
     return NextResponse.json(
-      {
-        success: false,
-        error: "Reset endpoint is disabled in production.",
-      },
+      { success: false, error: "Reset endpoint is disabled in production." },
       { status: 403 },
     );
   }
@@ -41,7 +34,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Reset operation is restricted. Provide a valid ADMIN_RESET_KEY.",
+        error: "Reset operation is restricted. Provide a valid ADMIN_RESET_KEY (min 32 chars).",
       },
       { status: 403 },
     );
@@ -61,10 +54,7 @@ export async function POST(request: Request) {
       error instanceof Error ? error.message : "Failed to reset database";
     console.error("POST /api/reset error:", error);
     return NextResponse.json(
-      {
-        success: false,
-        error: message,
-      },
+      { success: false, error: message },
       { status: 500 },
     );
   }

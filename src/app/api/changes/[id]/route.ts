@@ -37,8 +37,15 @@ export async function PATCH(
     );
   }
 
+  if (session.user.role === "viewer") {
+    return NextResponse.json(
+      { success: false, error: "Read-only access" },
+      { status: 403 },
+    );
+  }
+
   const { id } = await params;
-  await markChangeReviewed(id);
+  await markChangeReviewed(id, session.user.orgId);
   return NextResponse.json({
     success: true,
     message: "Change marked as reviewed",

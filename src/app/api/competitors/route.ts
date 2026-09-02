@@ -38,6 +38,13 @@ export async function POST(request: Request) {
 
     const orgId = session.user.orgId;
 
+    if (session.user.role === "viewer") {
+      return NextResponse.json(
+        { success: false, error: "Read-only access" },
+        { status: 403 },
+      );
+    }
+
     // Rate limit: 20 competitor additions per hour per org
     const rl = enforceRateLimit(request, {
       limit: 20,

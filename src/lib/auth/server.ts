@@ -111,3 +111,14 @@ export async function requireAdmin(
   }
   return session;
 }
+
+/** Blocks viewer-role users from write operations. */
+export async function requireWriteAccess(
+  req?: Request,
+): Promise<ServerSession> {
+  const session = await requireAuth(req);
+  if (session.user.role === "viewer") {
+    throw new Error("READ_ONLY");
+  }
+  return session;
+}

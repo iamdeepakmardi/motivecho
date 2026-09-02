@@ -16,6 +16,8 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   tier: varchar("tier", { length: 32 }).notNull().default("pro"),
   vaultUnlockedUntil: timestamp("vault_unlocked_until", { withTimezone: true }),
+  industry: text("industry"),
+  onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -36,6 +38,10 @@ export const users = pgTable(
     name: text("name").notNull(),
     passwordHash: text("password_hash"),
     emailVerified: boolean("email_verified").notNull().default(false),
+    emailVerificationToken: text("email_verification_token"),
+    emailVerificationExpires: timestamp("email_verification_expires", {
+      withTimezone: true,
+    }),
     resetPasswordToken: text("reset_password_token"),
     resetPasswordExpires: timestamp("reset_password_expires", {
       withTimezone: true,

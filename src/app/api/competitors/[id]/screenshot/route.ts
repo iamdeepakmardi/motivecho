@@ -1,14 +1,49 @@
 import { NextRequest, NextResponse } from "next/server";
 import { captureAndStoreScreenshot } from "@/lib/services/crawler/screenshot";
+import { getCompetitorById } from "@/lib/services/competitors";
+import { getServerSession } from "@/lib/auth/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
+import { enforceRateLimit } from "@/lib/security/rate-limiter";
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const session = await getServerSession(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    if (session.user.role === "viewer") {
+      return NextResponse.json(
+        { success: false, error: "Read-only access" },
+        { status: 403 },
+      );
+    }
+
+    const rl = enforceRateLimit(request, {
+      limit: 10,
+      windowMs: 60 * 1000,
+      keyPrefix: "screenshot",
+      customKey: `screenshot:${session.user.orgId}`,
+    });
+    if (rl.limited && rl.response) return rl.response;
+
     const { id: competitorId } = await params;
+
+    const competitor = await getCompetitorById(competitorId, session.user.orgId);
+    if (!competitor) {
+      return NextResponse.json(
+        { success: false, error: "Competitor not found" },
+        { status: 404 },
+      );
+    }
+
     const body = await request.json();
     const { url, pageId } = body;
 
@@ -21,14 +56,12 @@ export async function POST(
 
     const resolvedPageId = pageId || `page-${competitorId}-root`;
 
-    // Capture real live screenshot and upload to Supabase Storage
     const uploadResult = await captureAndStoreScreenshot({
       url,
       competitorId,
       pageId: resolvedPageId,
     });
 
-    // Update database if available
     if (db && resolvedPageId) {
       try {
         await db
@@ -51,13 +84,12 @@ export async function POST(
         capturedAt: new Date().toISOString(),
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : "Failed to capture screenshot";
     console.error("POST /api/competitors/[id]/screenshot error:", error);
     return NextResponse.json(
-      {
-        success: false,
-        error: error?.message || "Failed to capture screenshot",
-      },
+      { success: false, error: message },
       { status: 500 },
     );
   }

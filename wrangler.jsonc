@@ -13,6 +13,18 @@
   "observability": {
     "enabled": true
   },
+  "triggers": {
+    "crons": [
+      {
+        "cron": "0 8 * * 1",
+        "description": "Weekly digest email — every Monday at 8:00 UTC"
+      },
+      {
+        "cron": "0 * * * *",
+        "description": "Sync monitoring jobs — every hour"
+      }
+    ]
+  },
   "vars": {
     "GEMINI_MODEL": "gemini-2.0-flash"
   }

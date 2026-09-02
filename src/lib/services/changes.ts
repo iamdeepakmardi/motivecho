@@ -2,6 +2,7 @@ import { db, schema } from "@/lib/db";
 import { eq, desc, and, sql, inArray, type SQL } from "drizzle-orm";
 import { Change } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
+import { allowMemoryFallback } from "@/lib/production";
 
 let memoryChanges: Change[] = [];
 
@@ -156,7 +157,15 @@ export async function getChangeById(
   return memoryChanges.find((c) => c.id === id) || null;
 }
 
-export async function markChangeReviewed(id: string): Promise<boolean> {
+export async function markChangeReviewed(
+  id: string,
+  orgId?: string,
+): Promise<boolean> {
+  if (orgId) {
+    const change = await getChangeById(id, orgId);
+    if (!change) return false;
+  }
+
   if (db) {
     try {
       await db
@@ -165,11 +174,16 @@ export async function markChangeReviewed(id: string): Promise<boolean> {
         .where(eq(schema.changes.id, id));
     } catch (err) {
       console.warn("DB update failed:", err);
+      if (!allowMemoryFallback()) throw err;
     }
   }
-  memoryChanges = memoryChanges.map((c) =>
-    c.id === id ? { ...c, reviewed: true } : c,
-  );
+
+  if (allowMemoryFallback()) {
+    memoryChanges = memoryChanges.map((c) =>
+      c.id === id ? { ...c, reviewed: true } : c,
+    );
+  }
+
   return true;
 }
 

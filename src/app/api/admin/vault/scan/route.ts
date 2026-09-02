@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { recordGlobalChange } from "@/lib/services/vault";
+import { requireAdmin } from "@/lib/auth/server";
+import { handleAuthError } from "@/lib/api/errors";
 
 export async function POST(request: Request) {
   try {
+    await requireAdmin(request);
+
     const body = await request.json();
-    const domain = (body.domain || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
+    const domain = (body.domain || "")
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "")
+      .toLowerCase();
 
     if (!domain) {
       return NextResponse.json(
@@ -13,11 +20,16 @@ export async function POST(request: Request) {
       );
     }
 
-    // Generate fresh crawl telemetry and register a new global change
     const pages = ["homepage", "pricing", "features"];
-    const pageType = body.pageType || pages[Math.floor(Math.random() * pages.length)];
-    const impactOptions: Array<"low" | "medium" | "high"> = ["medium", "high", "low"];
-    const impact = impactOptions[Math.floor(Math.random() * impactOptions.length)];
+    const pageType =
+      body.pageType || pages[Math.floor(Math.random() * pages.length)];
+    const impactOptions: Array<"low" | "medium" | "high"> = [
+      "medium",
+      "high",
+      "low",
+    ];
+    const impact =
+      impactOptions[Math.floor(Math.random() * impactOptions.length)];
 
     const simulatedTitles: Record<string, string[]> = {
       homepage: [
@@ -43,7 +55,12 @@ export async function POST(request: Request) {
     await recordGlobalChange({
       domain,
       pageType,
-      changeType: pageType === "pricing" ? "pricing" : pageType === "features" ? "product" : "messaging",
+      changeType:
+        pageType === "pricing"
+          ? "pricing"
+          : pageType === "features"
+            ? "product"
+            : "messaging",
       title: `${domain} — ${title}`,
       beforeSnippet: `Legacy ${pageType} copy and standard subscription tier specifications.`,
       afterSnippet: `Updated ${pageType} structure with refined features and new value metrics.`,
@@ -64,6 +81,8 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
+    const authError = handleAuthError(error);
+    if (authError) return authError;
     console.error("POST /api/admin/vault/scan error:", error);
     return NextResponse.json(
       { success: false, error: "Failed to trigger scan" },

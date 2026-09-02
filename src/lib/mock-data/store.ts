@@ -6,9 +6,17 @@ interface AppState {
   // Session
   isLoggedIn: boolean;
   hasCompletedOnboarding: boolean;
+  userName?: string;
+  userEmail?: string;
   login: () => void;
   logout: () => void;
   completeOnboarding: () => void;
+  setAuthState: (state: {
+    isLoggedIn: boolean;
+    hasCompletedOnboarding: boolean;
+    userName?: string;
+    userEmail?: string;
+  }) => void;
 
   // Data
   competitors: Competitor[];
@@ -54,11 +62,12 @@ interface AppState {
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
-      isLoggedIn: true,
-      hasCompletedOnboarding: true,
+      isLoggedIn: false,
+      hasCompletedOnboarding: false,
       login: () => set({ isLoggedIn: true }),
       logout: () => set({ isLoggedIn: false, hasCompletedOnboarding: false }),
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
+      setAuthState: (state) => set(state),
 
       competitors: [],
       competitorPages: {},

@@ -12,7 +12,7 @@ export async function GET(
   }
 
   const { id } = await params;
-  const report = await getReportById(id);
+  const report = await getReportById(id, session.user.orgId);
   if (!report) {
     return NextResponse.json(
       { success: false, error: "Report not found" },

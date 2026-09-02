@@ -25,6 +25,8 @@ export async function GET(request: Request) {
             id: org.id,
             name: org.name,
             tier: org.tier,
+            onboardingCompleted: org.onboardingCompleted ?? false,
+            industry: org.industry ?? undefined,
           };
         }
       } catch (err) {
@@ -32,10 +34,23 @@ export async function GET(request: Request) {
       }
     }
 
+    let emailVerified = true;
+    if (db) {
+      try {
+        const user = await db.query.users.findFirst({
+          where: eq(schema.users.id, session.user.id),
+          columns: { emailVerified: true },
+        });
+        emailVerified = user?.emailVerified ?? true;
+      } catch {
+        // non-critical
+      }
+    }
+
     return NextResponse.json({
       success: true,
       data: {
-        user: session.user,
+        user: { ...session.user, emailVerified },
         organization: orgDetails || {
           id: session.user.orgId,
           name: "Workspace",

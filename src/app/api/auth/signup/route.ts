@@ -10,11 +10,17 @@ import {
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 
 import { hashPassword } from "@/lib/auth/password";
+import { sendVerificationEmail } from "@/lib/services/email/resend";
+import { randomBytes } from "crypto";
 
 const signupSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
   email: z.string().email("Please enter a valid email address"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+    .regex(/[0-9]/, "Password must contain at least one number"),
   companyName: z.string().optional(),
 });
 
@@ -71,6 +77,8 @@ export async function POST(request: Request) {
     const orgId = `org-${Date.now()}`;
     const organizationName = companyName?.trim() || `${name}'s Organization`;
     const hashedPassword = await hashPassword(password);
+    const verificationToken = randomBytes(32).toString("hex");
+    const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     if (db) {
       try {
@@ -89,6 +97,8 @@ export async function POST(request: Request) {
           name,
           passwordHash: hashedPassword,
           emailVerified: false,
+          emailVerificationToken: verificationToken,
+          emailVerificationExpires: verificationExpires,
           role: "user",
           status: "active",
           lastLoginAt: new Date(),
@@ -105,6 +115,13 @@ export async function POST(request: Request) {
         console.warn("DB provisioning error:", dbErr);
       }
     }
+
+    // Send verification email (non-blocking)
+    sendVerificationEmail({
+      to: normalizedEmail,
+      name,
+      token: verificationToken,
+    }).catch((err) => console.warn("Verification email failed:", err));
 
     const user: SessionUser = {
       id: userId,

@@ -112,6 +112,17 @@ export async function POST(request: Request) {
           );
         }
 
+        if (!foundUser.emailVerified && process.env.NODE_ENV === "production") {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Please verify your email before logging in",
+              code: "EMAIL_NOT_VERIFIED",
+            },
+            { status: 403 },
+          );
+        }
+
         userToAuth = {
           id: foundUser.id,
           orgId: foundUser.orgId || `org-${foundUser.id}`,

@@ -235,18 +235,38 @@ export async function POST(request: Request) {
     }
 
     if (body.type === "email") {
-      // Fetch real recipients from DB
+      // Fetch recipients scoped to the org that owns this competitor
       const recipients: string[] = [];
       if (db) {
         try {
-          const settings = await db.query.userNotificationSettings.findMany({
-            where: eq(schema.userNotificationSettings.highImpactEmail, true),
-          });
-          for (const s of settings) {
-            const user = await db.query.users.findFirst({
-              where: eq(schema.users.id, s.userId),
+          let orgId = (body as { orgId?: string }).orgId;
+
+          // Fallback: resolve orgId from competitorId
+          if (!orgId && body.competitorId) {
+            const comp = await db.query.competitors.findFirst({
+              where: eq(schema.competitors.id, body.competitorId),
+              columns: { orgId: true },
             });
-            if (user?.email) recipients.push(user.email);
+            orgId = comp?.orgId ?? undefined;
+          }
+
+          if (orgId) {
+            const orgUsers = await db.query.users.findMany({
+              where: eq(schema.users.orgId, orgId),
+              columns: { id: true, email: true },
+            });
+            const userIds = orgUsers.map((u) => u.id);
+            if (userIds.length > 0) {
+              const settings =
+                await db.query.userNotificationSettings.findMany();
+              const eligibleSettings = settings.filter(
+                (s) => s.highImpactEmail && userIds.includes(s.userId),
+              );
+              for (const s of eligibleSettings) {
+                const user = orgUsers.find((u) => u.id === s.userId);
+                if (user?.email) recipients.push(user.email);
+              }
+            }
           }
         } catch (err) {
           console.warn("Could not fetch email recipients:", err);
@@ -273,6 +293,7 @@ export async function POST(request: Request) {
           whyItMatters: body.whyItMatters || "",
           recommendedAction: body.recommendedAction || "",
           changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes`,
+          unsubscribeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/settings?tab=notifications`,
         });
       }
 
