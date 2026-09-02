@@ -15,6 +15,13 @@
       "when": 1788340597780,
       "tag": "0001_production_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1788378174501,
+      "tag": "0002_keen_puma",
+      "breakpoints": true
     }
   ]
 }

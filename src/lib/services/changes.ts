@@ -59,7 +59,7 @@ export async function getChanges(
         offset,
       });
 
-      if (records.length > 0 || conditions.length > 0) {
+      if (records) {
         return records.map((r) => ({
           id: r.id,
           competitorId: r.competitorId,

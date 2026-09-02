@@ -44,7 +44,7 @@ export function AppSidebar() {
     fetch("/api/auth/profile")
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && data.data?.role === "admin") {
+        if (data.success && data.data?.isSuperAdmin) {
           setIsAdmin(true);
         }
       })

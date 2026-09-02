@@ -16,7 +16,7 @@ export async function getInsights(orgId?: string): Promise<Insight[]> {
         where: eq(schema.insights.orgId, targetOrgId),
         orderBy: [desc(schema.insights.createdAt)],
       });
-      if (records && records.length > 0) {
+      if (records) {
         return records.map((r) => ({
           id: r.id,
           category: r.category as Insight["category"],

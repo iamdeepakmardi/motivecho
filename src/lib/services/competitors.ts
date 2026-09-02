@@ -13,7 +13,7 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
         where: orgId ? eq(schema.competitors.orgId, orgId) : undefined,
         orderBy: [desc(schema.competitors.lastChangeAt)],
       });
-      if (records && records.length > 0) {
+      if (records) {
         return records.map((r) => ({
           id: r.id,
           name: r.name,

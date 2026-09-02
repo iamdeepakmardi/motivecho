@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth/server";
+import { getServerSession, isSuperAdminUser } from "@/lib/auth/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
@@ -11,6 +10,7 @@ import {
 import { randomBytes } from "crypto";
 import { sendVerificationEmail } from "@/lib/services/email/resend";
 import { z } from "zod";
+import { NextResponse } from "next/server";
 
 const updateProfileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").optional(),
@@ -45,6 +45,10 @@ export async function GET(request: Request) {
             name: user.name,
             email: user.email,
             role: user.role,
+            isSuperAdmin: isSuperAdminUser({
+              email: user.email,
+              role: user.role,
+            }),
             status: user.status,
             createdAt: user.createdAt,
             avatarUrl: user.avatarUrl,
@@ -55,7 +59,10 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
-      data: session.user,
+      data: {
+        ...session.user,
+        isSuperAdmin: isSuperAdminUser(session.user),
+      },
     });
   } catch (error: unknown) {
     const message =
@@ -163,7 +170,9 @@ export async function PATCH(request: Request) {
           );
         }
 
+        const nextTokenVersion = (currentUser.tokenVersion ?? 1) + 1;
         updateData.passwordHash = await hashPassword(newPassword);
+        updateData.tokenVersion = nextTokenVersion;
       }
 
       if (Object.keys(updateData).length > 0) {
@@ -185,11 +194,14 @@ export async function PATCH(request: Request) {
       if (email) updatedEmail = email.trim();
     }
 
-    // Refresh session token so client cookie has latest name and email
+    // Refresh session token so client cookie has latest name, email, and tokenVersion
     const updatedUser: SessionUser = {
       ...session.user,
       name: updatedName,
       email: updatedEmail,
+      tokenVersion: db
+        ? (session.user.tokenVersion ?? 1) + (newPassword ? 1 : 0)
+        : 1,
     };
     const newToken = await createSessionToken(updatedUser);
     const cookieOptions = getSessionCookieOptions();

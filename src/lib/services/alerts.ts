@@ -12,7 +12,7 @@ export async function getAlerts(orgId?: string): Promise<Alert[]> {
         where: orgId ? eq(schema.alerts.orgId, orgId) : undefined,
         orderBy: [desc(schema.alerts.createdAt)],
       });
-      if (records && records.length > 0) {
+      if (records) {
         return records.map((r) => ({
           id: r.id,
           changeId: r.changeId || "",

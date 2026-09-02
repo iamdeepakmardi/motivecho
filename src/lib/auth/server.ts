@@ -98,12 +98,56 @@ export async function requireAuth(req?: Request): Promise<ServerSession> {
 }
 
 /**
- * Enforces admin session in API routes.
+ * Checks if a user is a Platform Superadmin (operator of Competitor Radar).
+ * Allows access to the cross-tenant /admin console and /api/admin/* endpoints.
+ */
+export function isSuperAdminUser(user: { email: string; role?: string }): boolean {
+  const superAdminEmails = (
+    process.env.SUPERADMIN_EMAILS ||
+    process.env.ADMIN_EMAILS ||
+    "deepak@iamdeepakmardi.xyz"
+  )
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (superAdminEmails.includes(user.email.toLowerCase())) {
+    return true;
+  }
+
+  // In local development mode, allow role === "admin" if SUPERADMIN_EMAILS is unset
+  if (
+    process.env.NODE_ENV !== "production" &&
+    !process.env.SUPERADMIN_EMAILS &&
+    user.role === "admin"
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Enforces Platform Superadmin session in admin console API routes (/api/admin/*).
  * Returns the session or throws a 403 Forbidden error.
  */
 export async function requireAdmin(req?: Request): Promise<ServerSession> {
   const session = await requireAuth(req);
-  if (session.user.role !== "admin") {
+  if (!isSuperAdminUser(session.user)) {
+    throw new Error("FORBIDDEN");
+  }
+  return session;
+}
+
+/**
+ * Enforces Workspace Admin session in tenant-level API routes (e.g. team management).
+ * Verifies the user has the 'admin' role within their own workspace or is a superadmin.
+ */
+export async function requireWorkspaceAdmin(
+  req?: Request,
+): Promise<ServerSession> {
+  const session = await requireAuth(req);
+  if (session.user.role !== "admin" && !isSuperAdminUser(session.user)) {
     throw new Error("FORBIDDEN");
   }
   return session;

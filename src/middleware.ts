@@ -38,8 +38,23 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    // 2. If authenticated but NOT an admin, redirect to main user app
-    if (session.role !== "admin") {
+    // 2. If authenticated but NOT a platform superadmin, redirect to main user app
+    const superAdminEmails = (
+      process.env.SUPERADMIN_EMAILS ||
+      process.env.ADMIN_EMAILS ||
+      "deepak@iamdeepakmardi.xyz"
+    )
+      .split(",")
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+
+    const isPlatformAdmin =
+      superAdminEmails.includes((session.email || "").toLowerCase()) ||
+      (process.env.NODE_ENV !== "production" &&
+        !process.env.SUPERADMIN_EMAILS &&
+        session.role === "admin");
+
+    if (!isPlatformAdmin) {
       const mainHost = host.replace(/^admin\./, "");
       const protocol = request.nextUrl.protocol || "http:";
       return NextResponse.redirect(

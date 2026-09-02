@@ -16,7 +16,7 @@ export async function getReports(orgId?: string): Promise<Report[]> {
         where: orgId ? eq(schema.reports.orgId, orgId) : undefined,
         orderBy: [desc(schema.reports.createdAt)],
       });
-      if (records && records.length > 0) {
+      if (records) {
         return records.map((r) => ({
           id: r.id,
           title: r.title,

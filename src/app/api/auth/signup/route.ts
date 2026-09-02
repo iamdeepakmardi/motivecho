@@ -99,7 +99,7 @@ export async function POST(request: Request) {
           emailVerified: false,
           emailVerificationToken: verificationToken,
           emailVerificationExpires: verificationExpires,
-          role: "user",
+          role: "admin",
           status: "active",
           lastLoginAt: new Date(),
         });
@@ -136,7 +136,7 @@ export async function POST(request: Request) {
       orgId,
       email: normalizedEmail,
       name,
-      role: "user",
+      role: "admin",
     };
 
     const sessionToken = await createSessionToken(user);
