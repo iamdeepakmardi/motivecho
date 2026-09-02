@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
@@ -8,16 +8,22 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, Filter, ExternalLink, Check } from "lucide-react";
+import { Search, Filter, ExternalLink, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
 export default function ChangesList() {
-  const { changes, competitors, markChangeReviewed } = useAppStore();
+  const { changes, competitors, markChangeReviewed, syncFromBackend } = useAppStore();
   const [search, setSearch] = useState("");
   const [impactFilter, setImpactFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    void syncFromBackend();
+  }, [syncFromBackend]);
 
   const filtered = changes
     .filter(
@@ -28,6 +34,12 @@ export default function ChangesList() {
     .filter((c) => impactFilter === "all" || c.impact === impactFilter)
     .filter((c) => typeFilter === "all" || c.type === typeFilter)
     .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
+
+  const totalItems = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const effectivePage = Math.min(currentPage, totalPages);
+  const startIndex = (effectivePage - 1) * pageSize;
+  const paginatedChanges = filtered.slice(startIndex, startIndex + pageSize);
 
   const handleMarkReviewed = async (changeId: string) => {
     setReviewingId(changeId);
@@ -99,7 +111,7 @@ export default function ChangesList() {
             <p className="text-muted-foreground">No changes found matching your filters.</p>
           </div>
         ) : (
-          filtered.map((change) => {
+          paginatedChanges.map((change) => {
             const comp = competitors.find((c) => c.id === change.competitorId);
             return (
               <div
@@ -173,6 +185,58 @@ export default function ChangesList() {
           })
         )}
       </div>
+
+      {totalItems > 0 && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t text-sm text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span>
+              Showing <strong className="text-foreground">{startIndex + 1}</strong> to{" "}
+              <strong className="text-foreground">{Math.min(startIndex + pageSize, totalItems)}</strong> of{" "}
+              <strong className="text-foreground">{totalItems}</strong> changes
+            </span>
+            <div className="flex items-center gap-1.5 ml-4">
+              <span>Per page:</span>
+              <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setCurrentPage(1); }}>
+                <SelectTrigger className="h-8 w-[70px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5"
+              disabled={effectivePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            >
+              <ChevronLeft className="h-4 w-4 mr-1" />
+              Previous
+            </Button>
+            <span className="text-xs font-medium px-2">
+              Page {effectivePage} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5"
+              disabled={effectivePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+              <ChevronRight className="h-4 w-4 ml-1" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -90,7 +90,7 @@ const crawlerWorker = {
       console.warn("[Cron] CRAWL_QUEUE binding not available — executing crawls directly.");
     }
 
-    let enqueued = 0;
+    let processed = 0;
     for (const page of duePages) {
       const jobMessage: CrawlJobMessage = {
         jobId: `job-${Date.now()}-${page.pageId}`,
@@ -107,14 +107,52 @@ const crawlerWorker = {
       try {
         if (env.CRAWL_QUEUE) {
           await env.CRAWL_QUEUE.send(jobMessage);
+          processed++;
+        } else {
+          // Direct synchronous execution fallback
+          console.log(`[Cron Direct] Crawling ${jobMessage.competitorName} — ${jobMessage.url}`);
+          const crawlResult = await executeCrawl(jobMessage, env);
+          if (jobMessage.previousHash && jobMessage.previousHash === crawlResult.sha256Hash) {
+            console.log(`[Cron Direct] No content change for ${jobMessage.url}.`);
+            if (env.API_BASE_URL) {
+              await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
+                method: "PATCH",
+                headers: {
+                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  pageId: jobMessage.pageId,
+                  currentHash: crawlResult.sha256Hash,
+                  hasChange: false,
+                }),
+              }).catch(() => {});
+            }
+          } else {
+            console.log(`[Cron Direct] Content updated for ${jobMessage.url}, registering snapshot.`);
+            if (env.API_BASE_URL) {
+              await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
+                method: "PATCH",
+                headers: {
+                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  pageId: jobMessage.pageId,
+                  currentHash: crawlResult.sha256Hash,
+                  hasChange: true,
+                }),
+              }).catch(() => {});
+            }
+          }
+          processed++;
         }
-        enqueued++;
       } catch (err) {
-        console.error(`[Cron] Failed to enqueue job for page ${page.pageId}:`, err);
+        console.error(`[Cron] Failed to process job for page ${page.pageId}:`, err);
       }
     }
 
-    console.log(`[Cron] Enqueued ${enqueued}/${duePages.length} crawl jobs.`);
+    console.log(`[Cron] Completed processing ${processed}/${duePages.length} crawl jobs.`);
   },
 
   /**

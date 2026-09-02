@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { persist, createJSONStorage } from "zustand/middleware";
 import { Competitor, CompetitorPage, Change, Insight, Alert, Report, MonitoringJob } from "./types";
 
 interface AppState {
@@ -38,6 +38,15 @@ interface AppState {
   markChangeReviewed: (id: string) => void;
   addChange: (change: Change) => void;
   addReport: (report: Report) => void;
+  
+  // Backend Syncing
+  setCompetitors: (competitors: Competitor[]) => void;
+  setChanges: (changes: Change[]) => void;
+  setAlerts: (alerts: Alert[]) => void;
+  setReports: (reports: Report[]) => void;
+  setInsights: (insights: Insight[]) => void;
+  setMonitoringJobs: (jobs: MonitoringJob[]) => void;
+  syncFromBackend: () => Promise<void>;
   clearAllData: () => void;
 }
 
@@ -257,6 +266,49 @@ export const useAppStore = create<AppState>()(
           reports: [report, ...state.reports],
         })),
 
+      setCompetitors: (competitors) => set({ competitors }),
+      setChanges: (changes) => set({ changes }),
+      setAlerts: (alerts) => set({ alerts }),
+      setReports: (reports) => set({ reports }),
+      setInsights: (insights) => set({ insights }),
+      setMonitoringJobs: (monitoringJobs) => set({ monitoringJobs }),
+
+      syncFromBackend: async () => {
+        try {
+          const [compsRes, changesRes, alertsRes, reportsRes, insightsRes, jobsRes] = await Promise.allSettled([
+            fetch("/api/competitors").then(r => r.json()),
+            fetch("/api/changes").then(r => r.json()),
+            fetch("/api/alerts").then(r => r.json()),
+            fetch("/api/reports").then(r => r.json()),
+            fetch("/api/insights").then(r => r.json()),
+            fetch("/api/monitoring").then(r => r.json()),
+          ]);
+
+          set((state) => ({
+            competitors: compsRes.status === "fulfilled" && compsRes.value.success && Array.isArray(compsRes.value.data) && compsRes.value.data.length > 0
+              ? compsRes.value.data
+              : state.competitors,
+            changes: changesRes.status === "fulfilled" && changesRes.value.success && Array.isArray(changesRes.value.data) && changesRes.value.data.length > 0
+              ? changesRes.value.data
+              : state.changes,
+            alerts: alertsRes.status === "fulfilled" && alertsRes.value.success && Array.isArray(alertsRes.value.data) && alertsRes.value.data.length > 0
+              ? alertsRes.value.data
+              : state.alerts,
+            reports: reportsRes.status === "fulfilled" && reportsRes.value.success && Array.isArray(reportsRes.value.data) && reportsRes.value.data.length > 0
+              ? reportsRes.value.data
+              : state.reports,
+            insights: insightsRes.status === "fulfilled" && insightsRes.value.success && Array.isArray(insightsRes.value.data) && insightsRes.value.data.length > 0
+              ? insightsRes.value.data
+              : state.insights,
+            monitoringJobs: jobsRes.status === "fulfilled" && jobsRes.value.success && Array.isArray(jobsRes.value.data) && jobsRes.value.data.length > 0
+              ? jobsRes.value.data
+              : state.monitoringJobs,
+          }));
+        } catch (err) {
+          console.warn("[Store] Sync error:", err);
+        }
+      },
+
       clearAllData: () =>
         set({
           competitors: [],
@@ -270,6 +322,14 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "competitor-radar-live-storage",
+      storage: createJSONStorage(() => (typeof window !== "undefined" ? localStorage : {
+        getItem: () => null,
+        setItem: () => {},
+        removeItem: () => {},
+        length: 0,
+        key: () => null,
+        clear: () => {},
+      })),
     }
   )
 );

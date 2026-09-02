@@ -54,8 +54,23 @@ export default function InsightsList() {
   }, []);
 
   useEffect(() => {
-    void fetchInsights();
-  }, [fetchInsights]);
+    let active = true;
+    fetch("/api/insights")
+      .then((res) => res.json())
+      .then((data) => {
+        if (active && data.success && Array.isArray(data.data)) {
+          setInsights(data.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleGenerate = async () => {
     if (competitors.length === 0) {

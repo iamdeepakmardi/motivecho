@@ -28,9 +28,10 @@ export default function ReportDetail({ params }: { params: Promise<{ id: string 
   }
 
   const handleExport = () => {
-    toast("PDF export coming soon", {
-      description: "We are currently implementing the PDF generation service.",
+    toast.success("Preparing executive report export", {
+      description: "Opening print-ready executive PDF view...",
     });
+    window.open(`/api/reports/${report.id}/export?autoPrint=1`, "_blank");
   };
 
   return (

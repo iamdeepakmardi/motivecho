@@ -18,9 +18,14 @@ import {
   CartesianGrid,
 } from "recharts";
 import { format, subDays } from "date-fns";
+import { useEffect } from "react";
 
 export default function Overview() {
-  const { competitors, changes, alerts } = useAppStore();
+  const { competitors, changes, alerts, syncFromBackend } = useAppStore();
+
+  useEffect(() => {
+    void syncFromBackend();
+  }, [syncFromBackend]);
   
   const activeCompetitors = competitors.filter(c => c.status === "active").length;
   const recentChanges = changes.filter(c => new Date(c.detectedAt) > subDays(new Date(), 7)).length;

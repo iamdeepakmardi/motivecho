@@ -13,14 +13,18 @@ declare global {
 const fullSchema = { ...schema, ...relations };
 
 function createDbClient() {
-  if (!connectionString || connectionString.includes("localhost:5432/competitor_radar") && !process.env.ENABLE_LOCAL_PG) {
+  if (!connectionString || (connectionString.includes("localhost:5432/competitor_radar") && !process.env.ENABLE_LOCAL_PG)) {
     return null;
   }
 
   try {
+    const isPooler = connectionString.includes("pooler.supabase.com") || connectionString.includes(":6543") || connectionString.includes("pgbouncer=true");
     const client = postgres(connectionString, {
-      prepare: false, // Recommended for serverless / transaction poolers like Hyperdrive/Supavisor
-      max: 10,
+      prepare: !isPooler, // Disable prepared statements when connecting through Supabase Transaction Pooler / Hyperdrive
+      max: isPooler ? 5 : 10,
+      idle_timeout: 20,
+      connect_timeout: 10,
+      ssl: connectionString.includes("localhost") ? false : { rejectUnauthorized: false },
     });
     return drizzle(client, { schema: fullSchema });
   } catch (error) {

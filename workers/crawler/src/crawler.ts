@@ -46,10 +46,7 @@ export async function executeCrawl(
         await new Promise<void>((resolve) => {
           const scrollStep = 250; // px per tick
           const tickDelay = 120; // ms between ticks
-          // Cast to any: this runs in browser context, but the worker tsconfig
-          // has no dom lib so `document`/`Document` are unknown to TypeScript.
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const doc = (globalThis as any).document;
+          const doc = (globalThis as unknown as { document: { scrollingElement?: { scrollTop: number; scrollHeight: number; clientHeight: number; scrollBy: (x: number, y: number) => void }; documentElement: { scrollTop: number; scrollHeight: number; clientHeight: number; scrollBy: (x: number, y: number) => void } } }).document;
           const timer = setInterval(() => {
             const el = doc.scrollingElement ?? doc.documentElement;
             const { scrollTop, scrollHeight, clientHeight } = el;
@@ -63,8 +60,12 @@ export async function executeCrawl(
       });
 
       // Scroll back to top and wait briefly for any re-render
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await page.evaluate(() => (globalThis as any).window.scrollTo(0, 0));
+      await page.evaluate(() => {
+        const win = globalThis as unknown as { scrollTo: (x: number, y: number) => void };
+        if (typeof win.scrollTo === "function") {
+          win.scrollTo(0, 0);
+        }
+      });
       await new Promise((r) => setTimeout(r, 500));
 
       // Capture full-page screenshot (entire site from top to footer)

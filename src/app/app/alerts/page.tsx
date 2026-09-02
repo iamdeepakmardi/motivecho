@@ -1,20 +1,42 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
-import { Check, X, Bell, ExternalLink } from "lucide-react";
+import { Check, X, Bell, ChevronLeft, ChevronRight, CheckCheck } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function AlertsList() {
-  const { alerts, competitors, markAlertRead, dismissAlert } = useAppStore();
+  const { alerts, competitors, markAlertRead, dismissAlert, syncFromBackend } = useAppStore();
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    void syncFromBackend();
+  }, [syncFromBackend]);
   
   const activeAlerts = alerts
     .filter(a => !a.dismissed)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const totalItems = activeAlerts.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const effectivePage = Math.min(currentPage, totalPages);
+  const startIndex = (effectivePage - 1) * pageSize;
+  const paginatedAlerts = activeAlerts.slice(startIndex, startIndex + pageSize);
+
+  const handleMarkAllRead = () => {
+    activeAlerts.forEach((a) => {
+      if (!a.read) markAlertRead(a.id);
+    });
+    toast.success("All alerts marked as read");
+  };
 
   if (activeAlerts.length === 0) {
     return (
@@ -31,10 +53,19 @@ export default function AlertsList() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Alerts" description="Actionable notifications requiring your attention." />
+      <PageHeader 
+        title="Alerts" 
+        description="Actionable notifications requiring your attention."
+        action={
+          <Button variant="outline" size="sm" onClick={handleMarkAllRead}>
+            <CheckCheck className="mr-1.5 h-4 w-4" />
+            Mark All Read
+          </Button>
+        }
+      />
 
       <div className="space-y-4">
-        {activeAlerts.map(alert => {
+        {paginatedAlerts.map(alert => {
           const comp = competitors.find(c => c.id === alert.competitorId);
           return (
             <Card key={alert.id} className={`transition-colors ${alert.read ? 'opacity-70' : 'border-l-4 border-l-primary'}`}>
@@ -69,6 +100,58 @@ export default function AlertsList() {
           );
         })}
       </div>
+
+      {totalItems > 0 && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t text-sm text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span>
+              Showing <strong className="text-foreground">{startIndex + 1}</strong> to{" "}
+              <strong className="text-foreground">{Math.min(startIndex + pageSize, totalItems)}</strong> of{" "}
+              <strong className="text-foreground">{totalItems}</strong> alerts
+            </span>
+            <div className="flex items-center gap-1.5 ml-4">
+              <span>Per page:</span>
+              <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setCurrentPage(1); }}>
+                <SelectTrigger className="h-8 w-[70px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5"
+              disabled={effectivePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            >
+              <ChevronLeft className="h-4 w-4 mr-1" />
+              Previous
+            </Button>
+            <span className="text-xs font-medium px-2">
+              Page {effectivePage} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5"
+              disabled={effectivePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+              <ChevronRight className="h-4 w-4 ml-1" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

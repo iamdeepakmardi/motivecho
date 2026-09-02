@@ -27,6 +27,8 @@ export const userNotificationSettings = pgTable("user_notification_settings", {
   highImpactEmail: boolean("high_impact_email").notNull().default(true),
   weeklyDigestEmail: boolean("weekly_digest_email").notNull().default(true),
   competitorAddedEmail: boolean("competitor_added_email").notNull().default(false),
+  slackWebhookUrl: text("slack_webhook_url"),
+  discordWebhookUrl: text("discord_webhook_url"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
