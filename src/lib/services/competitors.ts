@@ -1,6 +1,7 @@
 import { db, schema } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { Competitor } from "@/lib/mock-data/types";
+import { safeIsoString } from "@/lib/utils";
 
 // Runtime cache for live queries
 let memoryCompetitors: Competitor[] = [];
@@ -11,22 +12,22 @@ export async function getCompetitors(): Promise<Competitor[]> {
       const records = await db.query.competitors.findMany({
         orderBy: [desc(schema.competitors.lastChangeAt)],
       });
-      if (records.length > 0) {
+      if (records && records.length > 0) {
         return records.map((r) => ({
           id: r.id,
           name: r.name,
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
-          monitoringFrequency: r.monitoringFrequency as
+          monitoringFrequency: (r.monitoringFrequency as
             | "hourly"
             | "daily"
-            | "weekly",
-          status: r.status as "active" | "paused" | "error",
-          riskScore: r.riskScore,
-          changesCount: r.changesCount,
-          highImpactChangesCount: r.highImpactChangesCount,
-          lastChangeAt: r.lastChangeAt.toISOString(),
+            | "weekly") || "daily",
+          status: (r.status as "active" | "paused" | "error") || "active",
+          riskScore: r.riskScore ?? 0,
+          changesCount: r.changesCount ?? 0,
+          highImpactChangesCount: r.highImpactChangesCount ?? 0,
+          lastChangeAt: safeIsoString(r.lastChangeAt),
           currentHeadline: r.currentHeadline || "",
           currentPositioning: r.currentPositioning || "",
           currentPricingSummary: r.currentPricingSummary || "",
@@ -55,15 +56,15 @@ export async function getCompetitorById(
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
-          monitoringFrequency: r.monitoringFrequency as
+          monitoringFrequency: (r.monitoringFrequency as
             | "hourly"
             | "daily"
-            | "weekly",
-          status: r.status as "active" | "paused" | "error",
-          riskScore: r.riskScore,
-          changesCount: r.changesCount,
-          highImpactChangesCount: r.highImpactChangesCount,
-          lastChangeAt: r.lastChangeAt.toISOString(),
+            | "weekly") || "daily",
+          status: (r.status as "active" | "paused" | "error") || "active",
+          riskScore: r.riskScore ?? 0,
+          changesCount: r.changesCount ?? 0,
+          highImpactChangesCount: r.highImpactChangesCount ?? 0,
+          lastChangeAt: safeIsoString(r.lastChangeAt),
           currentHeadline: r.currentHeadline || "",
           currentPositioning: r.currentPositioning || "",
           currentPricingSummary: r.currentPricingSummary || "",

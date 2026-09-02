@@ -1,6 +1,7 @@
 import { db, schema } from "@/lib/db";
 import { eq, desc, sql } from "drizzle-orm";
 import { subDays } from "date-fns";
+import { safeIsoString } from "@/lib/utils";
 
 export interface GlobalDomainItem {
   id: string;
@@ -104,8 +105,8 @@ export async function getGlobalDomains(): Promise<GlobalDomainItem[]> {
           industry: r.industry,
           logoUrl: r.logoUrl,
           isAdminTracked: r.isAdminTracked,
-          trackingSince: r.trackingSince.toISOString(),
-          lastScannedAt: r.lastScannedAt.toISOString(),
+          trackingSince: safeIsoString(r.trackingSince),
+          lastScannedAt: safeIsoString(r.lastScannedAt),
           totalChangesCount: r.totalChangesCount,
           status: r.status as "active" | "paused",
         }));
@@ -301,7 +302,7 @@ export async function getDomainTimeline(
           afterScreenshotUrl: r.afterScreenshotUrl,
           aiExplanation: r.aiExplanation,
           impact: r.impact as "low" | "medium" | "high",
-          detectedAt: r.detectedAt.toISOString(),
+          detectedAt: safeIsoString(r.detectedAt),
         }));
       }
     } catch (err) {

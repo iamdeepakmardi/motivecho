@@ -3,6 +3,7 @@ import { eq, desc } from "drizzle-orm";
 import { Insight } from "@/lib/mock-data/types";
 import { getCompetitors } from "./competitors";
 import { getChanges } from "./changes";
+import { safeIsoString } from "@/lib/utils";
 
 let memoryInsights: Insight[] = [];
 
@@ -15,7 +16,7 @@ export async function getInsights(): Promise<Insight[]> {
         where: eq(schema.insights.orgId, DEFAULT_ORG_ID),
         orderBy: [desc(schema.insights.createdAt)],
       });
-      if (records.length > 0) {
+      if (records && records.length > 0) {
         return records.map((r) => ({
           id: r.id,
           category: r.category as Insight["category"],
@@ -23,9 +24,9 @@ export async function getInsights(): Promise<Insight[]> {
           summary: r.summary,
           whatThisMeans: r.whatThisMeans,
           recommendedAction: r.recommendedAction,
-          confidence: r.confidence,
+          confidence: r.confidence ?? 0,
           relatedCompetitorIds: (r.relatedCompetitorIds as string[]) || [],
-          createdAt: r.createdAt.toISOString(),
+          createdAt: safeIsoString(r.createdAt),
         }));
       }
     } catch (err) {

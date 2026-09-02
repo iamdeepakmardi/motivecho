@@ -1,6 +1,7 @@
 import { db, schema } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { Alert } from "@/lib/mock-data/types";
+import { safeIsoString } from "@/lib/utils";
 
 let memoryAlerts: Alert[] = [];
 
@@ -10,16 +11,16 @@ export async function getAlerts(): Promise<Alert[]> {
       const records = await db.query.alerts.findMany({
         orderBy: [desc(schema.alerts.createdAt)],
       });
-      if (records.length > 0) {
+      if (records && records.length > 0) {
         return records.map((r) => ({
           id: r.id,
           changeId: r.changeId || "",
           competitorId: r.competitorId,
           title: r.title,
-          impact: r.impact as Alert["impact"],
-          read: r.read,
-          dismissed: r.dismissed,
-          createdAt: r.createdAt.toISOString(),
+          impact: (r.impact as Alert["impact"]) || "medium",
+          read: Boolean(r.read),
+          dismissed: Boolean(r.dismissed),
+          createdAt: safeIsoString(r.createdAt),
         }));
       }
     } catch (err) {

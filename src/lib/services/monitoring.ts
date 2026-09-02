@@ -2,6 +2,7 @@ import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { MonitoringJob } from "@/lib/mock-data/types";
 import { runCompetitorCrawl, CrawlExecutionResult } from "./crawler/engine";
+import { safeIsoString } from "@/lib/utils";
 
 let memoryMonitoringJobs: MonitoringJob[] = [];
 
@@ -22,14 +23,14 @@ export async function getMonitoringJobs(): Promise<MonitoringJob[]> {
   if (db) {
     try {
       const records = await db.query.monitoringJobs.findMany();
-      if (records.length > 0) {
+      if (records && records.length > 0) {
         return records.map((r) => ({
           id: r.id,
           competitorId: r.competitorId,
-          pagesMonitored: r.pagesMonitored,
-          lastScanAt: r.lastScanAt.toISOString(),
-          nextScanAt: r.nextScanAt.toISOString(),
-          status: r.status as "active" | "paused" | "error",
+          pagesMonitored: r.pagesMonitored ?? 1,
+          lastScanAt: safeIsoString(r.lastScanAt),
+          nextScanAt: safeIsoString(r.nextScanAt),
+          status: (r.status as "active" | "paused" | "error") || "active",
         }));
       }
     } catch (err) {

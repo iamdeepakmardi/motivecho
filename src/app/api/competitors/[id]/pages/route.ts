@@ -5,6 +5,7 @@ import { getCompetitorById } from "@/lib/services/competitors";
 import { db, schema } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { CompetitorPage } from "@/lib/mock-data/types";
+import { safeIsoStringOrNull } from "@/lib/utils";
 
 export async function GET(
   request: NextRequest,
@@ -18,7 +19,7 @@ export async function GET(
         const records = await db.query.competitorPages.findMany({
           where: eq(schema.competitorPages.competitorId, competitorId),
         });
-        if (records.length > 0) {
+        if (records && records.length > 0) {
           const pages: CompetitorPage[] = records.map((r) => ({
             id: r.id,
             competitorId: r.competitorId,
@@ -28,7 +29,7 @@ export async function GET(
             status: r.status as CompetitorPage["status"],
             lastHash: r.lastSnapshotHash || undefined,
             lastScreenshotUrl: r.lastScreenshotUrl || undefined,
-            lastCrawledAt: r.lastCrawledAt?.toISOString(),
+            lastCrawledAt: safeIsoStringOrNull(r.lastCrawledAt) || undefined,
             discoveredVia: r.discoveredVia as CompetitorPage["discoveredVia"],
           }));
           return NextResponse.json({ success: true, data: pages });

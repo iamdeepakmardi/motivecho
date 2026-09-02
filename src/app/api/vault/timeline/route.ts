@@ -47,8 +47,11 @@ export async function GET(request: Request) {
           const comp = await db.query.competitors.findFirst({
             where: eq(schema.competitors.id, competitorId),
           });
-          if (comp) {
-            competitorCreatedAt = new Date(comp.createdAt);
+          if (comp?.createdAt) {
+            const parsed = new Date(comp.createdAt);
+            if (!isNaN(parsed.getTime())) {
+              competitorCreatedAt = parsed;
+            }
           }
         }
       } catch (err) {

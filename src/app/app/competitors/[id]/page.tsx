@@ -2,7 +2,6 @@
 "use client";
 
 import { useState, useEffect, use } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/lib/mock-data/store";
 import { PageHeader } from "@/components/dashboard/PageHeader";
@@ -78,6 +77,8 @@ export default function CompetitorDetail({
     removeCompetitorPage,
     togglePageMonitoring,
     updatePageScreenshot,
+    setCompetitorPages,
+    syncFromBackend,
   } = useAppStore();
 
   const [isScanning, setIsScanning] = useState(false);
@@ -97,11 +98,31 @@ export default function CompetitorDetail({
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"scroll" | "expanded">("scroll");
   const [isPaywallOpen, setIsPaywallOpen] = useState(false);
-  const [vaultChangesCount, setVaultChangesCount] = useState<number | null>(null);
+  const [vaultChangesCount, setVaultChangesCount] = useState<number | null>(
+    null,
+  );
 
   const comp = competitors.find((c) => c.id === id);
   const currentPages: CompetitorPage[] =
     (comp ? competitorPages[comp.id] : []) || [];
+
+  useEffect(() => {
+    syncFromBackend();
+    if (id) {
+      fetch(`/api/competitors/${id}/pages`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (
+            data.success &&
+            Array.isArray(data.data) &&
+            data.data.length > 0
+          ) {
+            setCompetitorPages(id, data.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [id, syncFromBackend, setCompetitorPages]);
 
   useEffect(() => {
     if (comp?.domain) {
@@ -124,14 +145,14 @@ export default function CompetitorDetail({
   useEffect(() => {
     if (comp && currentPages.length === 0) {
       const initialRootPage: CompetitorPage = {
-        id: `page-${comp.id}-root`,
+        id: `page-${comp.id}-_`,
         competitorId: comp.id,
         url: `https://${comp.domain}`,
         path: "/",
         pageType: "homepage",
         status: "active",
         discoveredVia: "manual",
-        lastScreenshotUrl: `https://image.thum.io/get/width/1440/noanim/https://${comp.domain}`,
+        lastScreenshotUrl: "",
         lastCrawledAt: new Date().toISOString(),
       };
       addCompetitorPage(comp.id, initialRootPage);
@@ -389,7 +410,9 @@ export default function CompetitorDetail({
 
   const activeScreenshot =
     activePreviewPage?.lastScreenshotUrl ||
-    `https://image.thum.io/get/width/1440/noanim/https://${comp.domain}`;
+    (comp
+      ? `https://ybjlgmncxnnolwlmgpua.supabase.co/storage/v1/object/public/competitor-snapshots/screenshots/${comp.id}/${activePreviewPage?.id || `page-${comp.id}-_`}/direct.png`
+      : "");
 
   return (
     <div className="space-y-6">
@@ -477,7 +500,13 @@ export default function CompetitorDetail({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-semibold text-sm md:text-base text-foreground">
-                🔒 {vaultChangesCount !== null ? vaultChangesCount : (comp.changesCount > 0 ? comp.changesCount : 5)} historical changes were recorded for {comp.name}
+                🔒{" "}
+                {vaultChangesCount !== null
+                  ? vaultChangesCount
+                  : comp.changesCount > 0
+                    ? comp.changesCount
+                    : 5}{" "}
+                historical changes were recorded for {comp.name}
               </span>
               <Badge
                 variant="outline"
@@ -487,7 +516,14 @@ export default function CompetitorDetail({
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
-              We tracked {comp.name}&apos;s pricing updates, positioning shifts, and hidden feature tests before you started tracking it on {format(new Date(comp.lastChangeAt || Date.now()), "MMMM d, yyyy")}. Upgrade to Radar Vault Pro to unlock up to 1 year of competitive history.
+              We tracked {comp.name}&apos;s pricing updates, positioning shifts,
+              and hidden feature tests before you started tracking it on{" "}
+              {format(
+                new Date(comp.lastChangeAt || Date.now()),
+                "MMMM d, yyyy",
+              )}
+              . Upgrade to Radar Vault Pro to unlock up to 1 year of competitive
+              history.
             </p>
           </div>
         </div>
@@ -1127,7 +1163,13 @@ export default function CompetitorDetail({
         open={isPaywallOpen}
         onOpenChange={setIsPaywallOpen}
         domainName={comp.name}
-        lockedCount={vaultChangesCount !== null ? vaultChangesCount : (comp.changesCount > 0 ? comp.changesCount : 5)}
+        lockedCount={
+          vaultChangesCount !== null
+            ? vaultChangesCount
+            : comp.changesCount > 0
+              ? comp.changesCount
+              : 5
+        }
       />
     </div>
   );

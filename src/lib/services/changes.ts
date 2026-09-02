@@ -1,6 +1,7 @@
 import { db, schema } from "@/lib/db";
 import { eq, desc, and, sql, type SQL } from "drizzle-orm";
 import { Change } from "@/lib/mock-data/types";
+import { safeIsoString } from "@/lib/utils";
 
 let memoryChanges: Change[] = [];
 
@@ -59,7 +60,7 @@ export async function getChanges(
           competitiveImplication: r.competitiveImplication,
           recommendedAction: r.recommendedAction,
           impact: r.impact as Change["impact"],
-          detectedAt: r.detectedAt.toISOString(),
+          detectedAt: safeIsoString(r.detectedAt),
           sourceUrl: r.sourceUrl,
           reviewed: r.reviewed,
         }));
@@ -114,7 +115,7 @@ export async function getChangeById(id: string): Promise<Change | null> {
           competitiveImplication: r.competitiveImplication,
           recommendedAction: r.recommendedAction,
           impact: r.impact as Change["impact"],
-          detectedAt: r.detectedAt.toISOString(),
+          detectedAt: safeIsoString(r.detectedAt),
           sourceUrl: r.sourceUrl,
           reviewed: r.reviewed,
         };

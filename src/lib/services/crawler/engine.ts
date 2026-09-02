@@ -10,6 +10,7 @@ import { Change, CompetitorPage } from "@/lib/mock-data/types";
 import { getCompetitorById } from "../competitors";
 import { addChange } from "../changes";
 import { recordGlobalChange } from "../vault";
+import { safeIsoString } from "@/lib/utils";
 
 export interface CrawlExecutionParams {
   competitorId: string;
@@ -91,7 +92,7 @@ async function getPreviousSnapshot(
           rawHtmlHash: record.rawHtmlHash,
           storageUrlHtml: record.storageUrlHtml || undefined,
           storageUrlScreenshot: record.storageUrlScreenshot || undefined,
-          capturedAt: record.createdAt.toISOString(),
+          capturedAt: safeIsoString(record.createdAt),
         };
         memorySnapshots.set(cacheKey, snap);
         return snap;
@@ -376,6 +377,21 @@ export async function runCompetitorCrawl(
     };
     await saveSnapshot(baselineSnapshot);
 
+    if (db) {
+      try {
+        await db
+          .update(schema.competitorPages)
+          .set({
+            lastScreenshotUrl: baselineScreenshotUrl,
+            lastSnapshotHash: normalized.sha256Hash,
+            lastCrawledAt: new Date(),
+          })
+          .where(eq(schema.competitorPages.id, pageId));
+      } catch (pageUpdateErr) {
+        console.warn("[Crawl Engine] Update competitorPage baseline notice:", pageUpdateErr);
+      }
+    }
+
     // Write crawlRun telemetry
     await writeCrawlRun({
       id: crawlRunId,
@@ -474,6 +490,21 @@ export async function runCompetitorCrawl(
     capturedAt: new Date().toISOString(),
   };
   await saveSnapshot(currentSnapshot);
+
+  if (db) {
+    try {
+      await db
+        .update(schema.competitorPages)
+        .set({
+          lastScreenshotUrl: newScreenshotUrl,
+          lastSnapshotHash: normalized.sha256Hash,
+          lastCrawledAt: new Date(),
+        })
+        .where(eq(schema.competitorPages.id, pageId));
+    } catch (pageUpdateErr) {
+      console.warn("[Crawl Engine] Update competitorPage change notice:", pageUpdateErr);
+    }
+  }
 
   // 6. Compute REAL Diff
   const diffResult = computeTextDiff(

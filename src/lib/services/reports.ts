@@ -5,6 +5,7 @@ import { generateExecutiveReport } from "./ai/gemini";
 import { getCompetitors } from "./competitors";
 import { getChanges } from "./changes";
 import { format, subDays } from "date-fns";
+import { safeIsoString } from "@/lib/utils";
 
 let memoryReports: Report[] = [];
 
@@ -14,18 +15,18 @@ export async function getReports(): Promise<Report[]> {
       const records = await db.query.reports.findMany({
         orderBy: [desc(schema.reports.createdAt)],
       });
-      if (records.length > 0) {
+      if (records && records.length > 0) {
         return records.map((r) => ({
           id: r.id,
           title: r.title,
-          period: r.period as "weekly" | "monthly" | "custom",
+          period: (r.period as "weekly" | "monthly" | "custom") || "weekly",
           dateRangeLabel: r.dateRangeLabel,
-          competitorsCount: r.competitorsCount,
-          changesCount: r.changesCount,
-          highImpactCount: r.highImpactCount,
-          executiveSummary: r.executiveSummary,
-          sections: r.sections,
-          createdAt: r.createdAt.toISOString(),
+          competitorsCount: r.competitorsCount ?? 0,
+          changesCount: r.changesCount ?? 0,
+          highImpactCount: r.highImpactCount ?? 0,
+          executiveSummary: r.executiveSummary || "",
+          sections: r.sections || [],
+          createdAt: safeIsoString(r.createdAt),
         }));
       }
     } catch (err) {
@@ -45,14 +46,14 @@ export async function getReportById(id: string): Promise<Report | null> {
         return {
           id: r.id,
           title: r.title,
-          period: r.period as "weekly" | "monthly" | "custom",
+          period: (r.period as "weekly" | "monthly" | "custom") || "weekly",
           dateRangeLabel: r.dateRangeLabel,
-          competitorsCount: r.competitorsCount,
-          changesCount: r.changesCount,
-          highImpactCount: r.highImpactCount,
-          executiveSummary: r.executiveSummary,
-          sections: r.sections,
-          createdAt: r.createdAt.toISOString(),
+          competitorsCount: r.competitorsCount ?? 0,
+          changesCount: r.changesCount ?? 0,
+          highImpactCount: r.highImpactCount ?? 0,
+          executiveSummary: r.executiveSummary || "",
+          sections: r.sections || [],
+          createdAt: safeIsoString(r.createdAt),
         };
       }
     } catch (err) {

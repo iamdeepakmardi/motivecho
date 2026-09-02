@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { addDays } from "date-fns";
+import { safeIsoStringOrNull } from "@/lib/utils";
 
 export interface AdminUserVaultItem {
   id: string;
@@ -74,7 +75,7 @@ export async function GET() {
                   orgName: org.name,
                   tier: org.tier,
                   isVaultUnlocked: isUnlocked,
-                  vaultUnlockedUntil: org.vaultUnlockedUntil ? org.vaultUnlockedUntil.toISOString() : null,
+                  vaultUnlockedUntil: safeIsoStringOrNull(org.vaultUnlockedUntil),
                 });
               }
             } else {
@@ -86,7 +87,7 @@ export async function GET() {
                 orgName: org.name,
                 tier: org.tier,
                 isVaultUnlocked: isUnlocked,
-                vaultUnlockedUntil: org.vaultUnlockedUntil ? org.vaultUnlockedUntil.toISOString() : null,
+                vaultUnlockedUntil: safeIsoStringOrNull(org.vaultUnlockedUntil),
               });
             }
           }
