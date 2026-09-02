@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { createHmac } from "crypto";
 
 function getResendClient(): Resend | null {
   const apiKey = process.env.RESEND_API_KEY;
@@ -17,14 +18,52 @@ function getResendClient(): Resend | null {
   }
 }
 
-function getFromEmail(): string {
+export function getFromEmail(): string {
   return (
-    process.env.RESEND_FROM_EMAIL || "Competitor Radar <alerts@iamdeepakmardi.xyz>"
+    process.env.RESEND_FROM_EMAIL ||
+    "Competitor Radar <alerts@iamdeepakmardi.xyz>"
   );
 }
 
 function getAppUrl(): string {
   return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+}
+
+/**
+ * Generates a tamper-proof HMAC-SHA256 unsubscribe token for one-click compliance (RFC 8058 / CAN-SPAM).
+ */
+export function generateUnsubscribeToken(email: string): string {
+  const secret =
+    process.env.SESSION_SECRET || "competitor-radar-dev-secret-key-32chars";
+  const normalized = email.toLowerCase().trim();
+  const signature = createHmac("sha256", secret)
+    .update(normalized)
+    .digest("hex");
+  const encodedEmail = Buffer.from(normalized).toString("base64url");
+  return `${encodedEmail}.${signature}`;
+}
+
+/**
+ * Verifies an HMAC-SHA256 unsubscribe token and returns the normalized recipient email address if valid.
+ */
+export function verifyUnsubscribeToken(token: string): string | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const [encodedEmail, signature] = parts;
+    const email = Buffer.from(encodedEmail, "base64url").toString("utf8");
+    const secret =
+      process.env.SESSION_SECRET || "competitor-radar-dev-secret-key-32chars";
+    const expected = createHmac("sha256", secret)
+      .update(email.toLowerCase().trim())
+      .digest("hex");
+    if (signature === expected) {
+      return email.toLowerCase().trim();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function emailFooter(unsubscribeUrl?: string): string {
@@ -70,7 +109,9 @@ export async function sendVerificationEmail(params: {
   `;
 
   if (!resend) {
-    console.log(`[Email Simulation] Verification to: ${params.to} | URL: ${verifyUrl}`);
+    console.log(
+      `[Email Simulation] Verification to: ${params.to} | URL: ${verifyUrl}`,
+    );
     return { success: true, simulated: true };
   }
 
@@ -121,6 +162,10 @@ export async function sendHighImpactAlertEmail(
   const fromEmail = getFromEmail();
   const settingsUrl = `${getAppUrl()}/app/settings?tab=notifications`;
 
+  const unsubToken = generateUnsubscribeToken(params.to);
+  const unsubUrl = `${getAppUrl()}/unsubscribe?token=${unsubToken}`;
+  const oneClickApiUrl = `${getAppUrl()}/api/notifications/unsubscribe?token=${unsubToken}`;
+
   const html = `
     <!DOCTYPE html>
     <html>
@@ -161,7 +206,7 @@ export async function sendHighImpactAlertEmail(
 
           <a href="${params.changeUrl}" class="btn">Inspect Full Diff & Battlecard</a>
 
-          ${emailFooter(params.unsubscribeUrl || settingsUrl)}
+          ${emailFooter(unsubUrl)}
         </div>
       </body>
     </html>
@@ -184,6 +229,10 @@ export async function sendHighImpactAlertEmail(
       to: params.to,
       subject: `🚨 [High Impact] ${params.competitorName}: ${params.changeTitle}`,
       html,
+      headers: {
+        "List-Unsubscribe": `<${oneClickApiUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
     });
     return { success: true, data: result };
   } catch (error) {
@@ -195,7 +244,9 @@ export async function sendHighImpactAlertEmail(
 export async function sendWeeklyDigestEmail(params: WeeklyDigestEmailParams) {
   const resend = getResendClient();
   const fromEmail = getFromEmail();
-  const settingsUrl = `${getAppUrl()}/app/settings?tab=notifications`;
+  const unsubToken = generateUnsubscribeToken(params.to);
+  const unsubUrl = `${getAppUrl()}/unsubscribe?token=${unsubToken}`;
+  const oneClickApiUrl = `${getAppUrl()}/api/notifications/unsubscribe?token=${unsubToken}`;
 
   const changesListHtml = params.topChanges
     .map(
@@ -237,7 +288,7 @@ export async function sendWeeklyDigestEmail(params: WeeklyDigestEmailParams) {
 
           <a href="${params.reportUrl}" class="btn">Read Full Executive Report</a>
 
-          ${emailFooter(params.unsubscribeUrl || settingsUrl)}
+          ${emailFooter(unsubUrl)}
         </div>
       </body>
     </html>
@@ -260,6 +311,10 @@ export async function sendWeeklyDigestEmail(params: WeeklyDigestEmailParams) {
       to: params.to,
       subject: `📊 Weekly Competitive Digest — ${params.periodLabel}`,
       html,
+      headers: {
+        "List-Unsubscribe": `<${oneClickApiUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
     });
     return { success: true, data: result };
   } catch (error) {

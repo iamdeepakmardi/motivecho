@@ -23,12 +23,22 @@ export async function GET(
     const { searchParams } = new URL(request.url);
     const formatType = searchParams.get("format") || "html";
 
+    function escapeHtml(str: unknown): string {
+      if (typeof str !== "string") return "";
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
     const htmlContent = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${report.title} — Competitor Radar Intelligence Report</title>
+  <title>${escapeHtml(report.title)} — Competitor Radar Intelligence Report</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     
@@ -138,7 +148,7 @@ export async function GET(
       border-bottom: 1px solid #e2e8f0;
       padding-bottom: 8px;
       margin-bottom: 12px;
-      color: #1e293b;
+      color: #0f172a;
     }
 
     .summary-text {
@@ -149,9 +159,8 @@ export async function GET(
 
     .trends-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, 1fr);
       gap: 14px;
-      margin-top: 12px;
     }
 
     .trend-card {
@@ -162,40 +171,49 @@ export async function GET(
     }
 
     .trend-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: #6366f1;
+      font-size: 12px;
+      font-weight: 700;
+      color: #475569;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
       margin-bottom: 6px;
     }
 
     .trend-desc {
       font-size: 13px;
-      color: #475569;
+      color: #1e293b;
       margin: 0;
+      line-height: 1.5;
     }
 
-    .list-item {
-      font-size: 13.5px;
+    ul {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    li.list-item {
+      font-size: 13px;
       color: #334155;
-      margin-bottom: 6px;
+      margin-bottom: 8px;
+      line-height: 1.5;
     }
 
     .action-box {
-      background: #eef2ff;
-      border: 1px solid #c7d2fe;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
       border-radius: 8px;
-      padding: 14px 18px;
-      margin-top: 10px;
-      font-size: 13.5px;
-      font-weight: 500;
-      color: #3730a3;
+      padding: 12px 16px;
+      margin-bottom: 10px;
       display: flex;
       gap: 12px;
-      align-items: center;
+      align-items: flex-start;
+      font-size: 13px;
+      color: #166534;
+      line-height: 1.5;
     }
 
     .action-num {
-      background: #6366f1;
+      background: #22c55e;
       color: white;
       width: 22px;
       height: 22px;
@@ -205,7 +223,8 @@ export async function GET(
       justify-content: center;
       font-size: 11px;
       font-weight: 700;
-      shrink: 0;
+      flex-shrink: 0;
+      margin-top: 2px;
     }
 
     .footer {
@@ -241,11 +260,11 @@ export async function GET(
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
         COMPETITOR RADAR
       </div>
-      <div class="badge-period">${report.period} Brief</div>
+      <div class="badge-period">${escapeHtml(report.period)} Brief</div>
     </div>
 
-    <h1>${report.title}</h1>
-    <div class="date-sub">Reporting Window: ${report.dateRangeLabel} • Generated: ${format(new Date(report.createdAt), "MMMM d, yyyy")}</div>
+    <h1>${escapeHtml(report.title)}</h1>
+    <div class="date-sub">Reporting Window: ${escapeHtml(report.dateRangeLabel)} • Generated: ${format(new Date(report.createdAt), "MMMM d, yyyy")}</div>
 
     <div class="metrics-grid">
       <div class="metric-card">
@@ -264,7 +283,7 @@ export async function GET(
 
     <div class="section">
       <h2>Executive Summary</h2>
-      <p class="summary-text">${report.executiveSummary}</p>
+      <p class="summary-text">${escapeHtml(report.executiveSummary)}</p>
     </div>
 
     <div class="section">
@@ -272,23 +291,23 @@ export async function GET(
       <div class="trends-grid">
         <div class="trend-card">
           <div class="trend-title">Pricing Dynamics</div>
-          <p class="trend-desc">${report.sections.pricingMovement}</p>
+          <p class="trend-desc">${escapeHtml(report.sections.pricingMovement)}</p>
         </div>
         <div class="trend-card">
           <div class="trend-title">Product Releases</div>
-          <p class="trend-desc">${report.sections.productMovement}</p>
+          <p class="trend-desc">${escapeHtml(report.sections.productMovement)}</p>
         </div>
       </div>
       <div class="trend-card" style="margin-top: 14px;">
         <div class="trend-title">Positioning & Narrative Shifts</div>
-        <p class="trend-desc">${report.sections.positioningTrends}</p>
+        <p class="trend-desc">${escapeHtml(report.sections.positioningTrends)}</p>
       </div>
     </div>
 
     <div class="section">
       <h2>Key Developments</h2>
       <ul>
-        ${report.sections.biggestChanges.map((c) => `<li class="list-item">${c}</li>`).join("")}
+        ${report.sections.biggestChanges.map((c) => `<li class="list-item">${escapeHtml(c)}</li>`).join("")}
       </ul>
     </div>
 
@@ -299,7 +318,7 @@ export async function GET(
           (action, i) => `
         <div class="action-box">
           <div class="action-num">${i + 1}</div>
-          <div>${action}</div>
+          <div>${escapeHtml(action)}</div>
         </div>
       `,
         )

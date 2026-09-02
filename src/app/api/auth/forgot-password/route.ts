@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { Resend } from "resend";
+import { getFromEmail } from "@/lib/services/email/resend";
 
 const forgotSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -44,7 +45,10 @@ export async function POST(request: Request) {
 
     if (!parseResult.success) {
       return NextResponse.json(
-        { success: false, error: parseResult.error.issues[0]?.message || "Invalid email" },
+        {
+          success: false,
+          error: parseResult.error.issues[0]?.message || "Invalid email",
+        },
         { status: 400 },
       );
     }
@@ -72,11 +76,12 @@ export async function POST(request: Request) {
           })
           .where(eq(schema.users.id, user.id));
 
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+        const appUrl =
+          process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
         const resetUrl = `${appUrl}/reset-password?token=${resetToken}&email=${encodeURIComponent(email)}`;
 
         const resend = getResendClient();
-        const fromEmail = process.env.RESEND_FROM_EMAIL || "Competitor Radar <auth@resend.dev>";
+        const fromEmail = getFromEmail();
 
         if (resend) {
           try {
@@ -99,7 +104,10 @@ export async function POST(request: Request) {
               `,
             });
           } catch (emailErr) {
-            console.warn("Failed to dispatch password reset email via Resend:", emailErr);
+            console.warn(
+              "Failed to dispatch password reset email via Resend:",
+              emailErr,
+            );
           }
         } else {
           console.log(`[Password Reset Token] For ${email}: ${resetUrl}`);
@@ -110,11 +118,16 @@ export async function POST(request: Request) {
     // Always return success to prevent user email enumeration attacks
     return NextResponse.json({
       success: true,
-      message: "If an account with that email exists, password reset instructions have been sent.",
+      message:
+        "If an account with that email exists, password reset instructions have been sent.",
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Password reset failed";
+    const message =
+      error instanceof Error ? error.message : "Password reset failed";
     console.error("POST /api/auth/forgot-password error:", error);
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500 },
+    );
   }
 }

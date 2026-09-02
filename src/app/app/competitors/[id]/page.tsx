@@ -72,6 +72,7 @@ export default function CompetitorDetail({
     competitorPages,
     changes,
     toggleMonitoringStatus,
+    deleteCompetitor,
     addChange,
     addCompetitorPage,
     removeCompetitorPage,
@@ -101,6 +102,11 @@ export default function CompetitorDetail({
   const [vaultChangesCount, setVaultChangesCount] = useState<number | null>(
     null,
   );
+
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeletingCompetitor, setIsDeletingCompetitor] = useState(false);
+  const [isTogglingMonitoring, setIsTogglingMonitoring] = useState(false);
+  const [removingPageId, setRemovingPageId] = useState<string | null>(null);
 
   const comp = competitors.find((c) => c.id === id);
   const currentPages: CompetitorPage[] =
@@ -240,6 +246,81 @@ export default function CompetitorDetail({
       });
     } finally {
       setIsScanning(false);
+    }
+  };
+
+  const handleToggleMonitoring = async () => {
+    if (!comp) return;
+    setIsTogglingMonitoring(true);
+    try {
+      const res = await fetch(`/api/competitors/${comp.id}`, {
+        method: "PATCH",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.error || "Failed to update monitoring status");
+        return;
+      }
+      toggleMonitoringStatus(comp.id);
+      const nextStatus = comp.status === "active" ? "paused" : "active";
+      toast.success(
+        nextStatus === "active"
+          ? `Monitoring resumed for ${comp.name}`
+          : `Monitoring paused for ${comp.name}`,
+      );
+    } catch {
+      toast.error("Network error while updating monitoring status.");
+    } finally {
+      setIsTogglingMonitoring(false);
+    }
+  };
+
+  const handleRemovePage = async (pageId: string, pagePath: string) => {
+    if (!comp) return;
+    setRemovingPageId(pageId);
+    try {
+      const res = await fetch(
+        `/api/competitors/${comp.id}/pages?pageId=${encodeURIComponent(pageId)}`,
+        { method: "DELETE" },
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.error || "Failed to remove route");
+        return;
+      }
+      removeCompetitorPage(comp.id, pageId);
+      toast.success("Route removed", {
+        description: `${pagePath} has been removed from monitoring.`,
+      });
+    } catch {
+      toast.error("Network error while removing route.");
+    } finally {
+      setRemovingPageId(null);
+    }
+  };
+
+  const handleDeleteCompetitor = async () => {
+    if (!comp) return;
+    setIsDeletingCompetitor(true);
+    try {
+      const res = await fetch(`/api/competitors/${comp.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.error || "Failed to delete competitor");
+        return;
+      }
+      deleteCompetitor(comp.id);
+      toast.success("Competitor deleted", {
+        description: `${comp.name} has been removed from monitoring.`,
+      });
+      router.push("/app/competitors");
+    } catch {
+      toast.error("Network error while deleting competitor.");
+    } finally {
+      setIsDeletingCompetitor(false);
+      setIsDeleteModalOpen(false);
     }
   };
 
@@ -450,17 +531,19 @@ export default function CompetitorDetail({
               </Button>
               <Button
                 variant="outline"
-                onClick={() => toggleMonitoringStatus(comp.id)}
+                onClick={handleToggleMonitoring}
+                disabled={isTogglingMonitoring}
               >
-                {comp.status === "active" ? (
-                  <>
-                    <Pause className="mr-2 h-4 w-4" /> Pause Monitoring
-                  </>
+                {isTogglingMonitoring ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : comp.status === "active" ? (
+                  <Pause className="mr-2 h-4 w-4" />
                 ) : (
-                  <>
-                    <Play className="mr-2 h-4 w-4" /> Resume Monitoring
-                  </>
+                  <Play className="mr-2 h-4 w-4" />
                 )}
+                {comp.status === "active"
+                  ? "Pause Monitoring"
+                  : "Resume Monitoring"}
               </Button>
               <Button variant="outline" asChild>
                 <a
@@ -470,6 +553,13 @@ export default function CompetitorDetail({
                 >
                   Visit Site <ExternalLink className="ml-2 h-4 w-4" />
                 </a>
+              </Button>
+              <Button
+                variant="outline"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
+                onClick={() => setIsDeleteModalOpen(true)}
+              >
+                <Trash2 className="mr-2 h-4 w-4" /> Delete Competitor
               </Button>
             </div>
           }
@@ -682,7 +772,10 @@ export default function CompetitorDetail({
                 className="w-full h-auto block select-none"
                 onError={(e) => {
                   const target = e.currentTarget;
-                  if (fallbackLiveScreenshot && target.src !== fallbackLiveScreenshot) {
+                  if (
+                    fallbackLiveScreenshot &&
+                    target.src !== fallbackLiveScreenshot
+                  ) {
                     target.src = fallbackLiveScreenshot;
                   }
                 }}
@@ -894,9 +987,15 @@ export default function CompetitorDetail({
                       variant="ghost"
                       size="sm"
                       className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                      onClick={() => removeCompetitorPage(comp.id, page.id)}
+                      onClick={() => handleRemovePage(page.id, page.path)}
+                      disabled={removingPageId === page.id}
+                      title="Remove route from monitoring"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {removingPageId === page.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
                     </Button>
                   )}
                 </div>
@@ -946,7 +1045,10 @@ export default function CompetitorDetail({
                 className="w-full h-auto rounded border border-neutral-800 block shadow-2xl"
                 onError={(e) => {
                   const target = e.currentTarget;
-                  if (fallbackLiveScreenshot && target.src !== fallbackLiveScreenshot) {
+                  if (
+                    fallbackLiveScreenshot &&
+                    target.src !== fallbackLiveScreenshot
+                  ) {
                     target.src = fallbackLiveScreenshot;
                   }
                 }}
@@ -1187,6 +1289,46 @@ export default function CompetitorDetail({
               : 5
         }
       />
+      {/* Delete Competitor Confirmation Dialog */}
+      <Dialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <div className="h-10 w-10 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mb-2">
+              <AlertCircle className="h-5 w-5" />
+            </div>
+            <DialogTitle>Delete {comp?.name}?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently delete{" "}
+              <strong>{comp?.name}</strong> ({comp?.domain})? All tracked
+              routes, historical visual snapshots, and detected change timelines
+              will be permanently removed. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button
+              variant="outline"
+              onClick={() => setIsDeleteModalOpen(false)}
+              disabled={isDeletingCompetitor}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteCompetitor}
+              disabled={isDeletingCompetitor}
+            >
+              {isDeletingCompetitor ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete Competitor"
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

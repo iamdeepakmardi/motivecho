@@ -12,6 +12,7 @@ import {
   reports,
   monitoringJobs,
   userNotificationSettings,
+  auditLogs,
 } from "./schema";
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
@@ -20,9 +21,10 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   insights: many(insights),
   alerts: many(alerts),
   reports: many(reports),
+  auditLogs: many(auditLogs),
 }));
 
-export const usersRelations = relations(users, ({ one }) => ({
+export const usersRelations = relations(users, ({ one, many }) => ({
   organization: one(organizations, {
     fields: [users.orgId],
     references: [organizations.id],
@@ -31,6 +33,7 @@ export const usersRelations = relations(users, ({ one }) => ({
     fields: [users.id],
     references: [userNotificationSettings.userId],
   }),
+  auditLogs: many(auditLogs),
 }));
 
 export const competitorsRelations = relations(competitors, ({ one, many }) => ({
@@ -96,6 +99,10 @@ export const changesRelations = relations(changes, ({ one, many }) => ({
 }));
 
 export const alertsRelations = relations(alerts, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [alerts.orgId],
+    references: [organizations.id],
+  }),
   competitor: one(competitors, {
     fields: [alerts.competitorId],
     references: [competitors.id],
@@ -103,5 +110,30 @@ export const alertsRelations = relations(alerts, ({ one }) => ({
   change: one(changes, {
     fields: [alerts.changeId],
     references: [changes.id],
+  }),
+}));
+
+export const insightsRelations = relations(insights, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [insights.orgId],
+    references: [organizations.id],
+  }),
+}));
+
+export const reportsRelations = relations(reports, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [reports.orgId],
+    references: [organizations.id],
+  }),
+}));
+
+export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [auditLogs.orgId],
+    references: [organizations.id],
+  }),
+  user: one(users, {
+    fields: [auditLogs.userId],
+    references: [users.id],
   }),
 }));

@@ -10,14 +10,17 @@ const rateLimitStore = new Map<string, RateLimitRecord>();
 
 /** Clean up stale entries every 5 minutes */
 if (typeof setInterval !== "undefined") {
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, record] of rateLimitStore.entries()) {
-      if (now - record.lastReset > 60 * 60 * 1000) {
-        rateLimitStore.delete(key);
+  setInterval(
+    () => {
+      const now = Date.now();
+      for (const [key, record] of rateLimitStore.entries()) {
+        if (now - record.lastReset > 60 * 60 * 1000) {
+          rateLimitStore.delete(key);
+        }
       }
-    }
-  }, 5 * 60 * 1000);
+    },
+    5 * 60 * 1000,
+  );
 }
 
 export interface RateLimitResult {
@@ -112,8 +115,7 @@ export function enforceRateLimit(
   },
 ): { limited: boolean; response?: NextResponse } {
   const clientKey =
-    options.customKey ||
-    `${options.keyPrefix || "rl"}:${getClientIp(request)}`;
+    options.customKey || `${options.keyPrefix || "rl"}:${getClientIp(request)}`;
 
   const result = checkRateLimit(clientKey, options.limit, options.windowMs);
 
@@ -130,11 +132,75 @@ export function enforceRateLimit(
 
     response.headers.set("X-RateLimit-Limit", String(result.limit));
     response.headers.set("X-RateLimit-Remaining", "0");
-    response.headers.set("X-RateLimit-Reset", String(Math.ceil(result.reset / 1000)));
+    response.headers.set(
+      "X-RateLimit-Reset",
+      String(Math.ceil(result.reset / 1000)),
+    );
     response.headers.set("Retry-After", String(Math.max(1, retryAfter)));
 
     return { limited: true, response };
   }
 
   return { limited: false };
+}
+
+/**
+ * Distributed rate limit check supporting Upstash Redis REST API at edge with fallback to memory
+ */
+export async function checkDistributedRateLimit(
+  key: string,
+  limit: number = 60,
+  windowMs: number = 60 * 1000,
+): Promise<RateLimitResult> {
+  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  if (redisUrl && redisToken) {
+    try {
+      const redisKey = `radar:rl:${key}`;
+      const res = await fetch(`${redisUrl}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${redisToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([
+          ["INCR", redisKey],
+          ["PEXPIRE", redisKey, windowMs, "NX"],
+          ["PTTL", redisKey],
+        ]),
+        signal: AbortSignal.timeout(2000),
+      });
+
+      if (res.ok) {
+        const results = (await res.json()) as Array<{ result: number }>;
+        const currentCount = results[0]?.result || 1;
+        const ttlMs = results[2]?.result > 0 ? results[2].result : windowMs;
+        const now = Date.now();
+
+        if (currentCount > limit) {
+          return {
+            success: false,
+            limit,
+            remaining: 0,
+            reset: now + ttlMs,
+          };
+        }
+
+        return {
+          success: true,
+          limit,
+          remaining: Math.max(0, limit - currentCount),
+          reset: now + ttlMs,
+        };
+      }
+    } catch (err) {
+      console.warn(
+        "[RateLimiter] Upstash distributed call failed, using memory:",
+        err,
+      );
+    }
+  }
+
+  return checkRateLimit(key, limit, windowMs);
 }

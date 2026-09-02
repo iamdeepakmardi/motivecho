@@ -15,8 +15,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Search, ExternalLink, Globe, Compass } from "lucide-react";
+import {
+  Plus,
+  Search,
+  ExternalLink,
+  Globe,
+  Compass,
+  Trash2,
+  Loader2,
+  AlertTriangle,
+} from "lucide-react";
 import { format } from "date-fns";
+import { toast } from "sonner";
+import { Competitor } from "@/lib/mock-data/types";
 import {
   Dialog,
   DialogContent,
@@ -29,9 +40,14 @@ import {
 import { Label } from "@/components/ui/label";
 
 export default function CompetitorsList() {
-  const { competitors, competitorPages, addCompetitor } = useAppStore();
+  const { competitors, competitorPages, addCompetitor, deleteCompetitor } =
+    useAppStore();
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [competitorToDelete, setCompetitorToDelete] =
+    useState<Competitor | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const filteredCompetitors = competitors.filter(
     (c) =>
@@ -53,6 +69,7 @@ export default function CompetitorsList() {
       .replace(/^www\./, "")
       .replace(/\/.*$/, "");
 
+    setIsSubmitting(true);
     try {
       const res = await fetch("/api/competitors", {
         method: "POST",
@@ -60,30 +77,53 @@ export default function CompetitorsList() {
         body: JSON.stringify({ name, domain: cleanDomain, industry }),
       });
       const data = await res.json();
-      if (data.success && data.data) {
-        addCompetitor(data.data);
+      if (!res.ok || !data.success) {
+        toast.error("Failed to add competitor", {
+          description:
+            data.error ||
+            "Unable to add competitor. Please check the domain or tier limits.",
+        });
+        return;
       }
-    } catch (err) {
-      console.warn("API add failed, updating store directly:", err);
-      addCompetitor({
-        id: `comp-new-${Date.now()}`,
-        name,
-        domain: cleanDomain,
-        industry,
-        monitoringFrequency: "daily",
-        status: "active",
-        riskScore: 50,
-        changesCount: 0,
-        highImpactChangesCount: 0,
-        lastChangeAt: new Date().toISOString(),
-        currentHeadline: "Monitoring initialized...",
-        currentPositioning: "Waiting for first scan",
-        currentPricingSummary: "Waiting for first scan",
-        featureCategories: [],
-      });
+      if (data.data) {
+        addCompetitor(data.data);
+        toast.success("Competitor added", {
+          description: `${data.data.name} is now being monitored.`,
+        });
+        setOpen(false);
+      }
+    } catch {
+      toast.error("Network error while adding competitor. Please try again.");
+    } finally {
+      setIsSubmitting(false);
     }
+  };
 
-    setOpen(false);
+  const handleDeleteCompetitor = async () => {
+    if (!competitorToDelete) return;
+    const compId = competitorToDelete.id;
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`/api/competitors/${compId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error("Failed to delete competitor", {
+          description: data.error || "Could not delete competitor.",
+        });
+        return;
+      }
+      deleteCompetitor(compId);
+      toast.success("Competitor deleted", {
+        description: `${competitorToDelete.name} has been removed from monitoring.`,
+      });
+      setCompetitorToDelete(null);
+    } catch {
+      toast.error("Network error while deleting competitor.");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -273,11 +313,22 @@ export default function CompetitorsList() {
                       {format(new Date(comp.lastChangeAt), "MMM d, yyyy")}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="sm" asChild>
-                        <Link href={`/app/competitors/${comp.id}`}>
-                          <Compass className="h-3.5 w-3.5 mr-1" /> View Hub
-                        </Link>
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" asChild>
+                          <Link href={`/app/competitors/${comp.id}`}>
+                            <Compass className="h-3.5 w-3.5 mr-1" /> View Hub
+                          </Link>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-muted-foreground hover:text-destructive h-8 w-8 p-0"
+                          onClick={() => setCompetitorToDelete(comp)}
+                          title="Delete Competitor"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -286,6 +337,51 @@ export default function CompetitorsList() {
           </TableBody>
         </Table>
       </div>
+
+      {/* Confirmation Modal for Deleting Competitor */}
+      <Dialog
+        open={!!competitorToDelete}
+        onOpenChange={(isOpen) => !isOpen && setCompetitorToDelete(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <div className="h-10 w-10 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mb-2">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <DialogTitle>Delete {competitorToDelete?.name}?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete{" "}
+              <strong>{competitorToDelete?.name}</strong> (
+              {competitorToDelete?.domain})? This will permanently delete all
+              monitored pages, crawl history, visual snapshots, and detected
+              changes. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setCompetitorToDelete(null)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteCompetitor}
+              disabled={isDeleting}
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete Competitor"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

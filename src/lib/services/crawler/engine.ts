@@ -284,36 +284,70 @@ export async function runCompetitorCrawl(
   // 2. Fetch live website HTML
   let rawHtml = "";
   let httpStatus = 200;
+  let fetchFailed = false;
+  let fetchErrorMessage = "";
+
+  const browserUserAgent =
+    process.env.CRAWLER_USER_AGENT ||
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+  const fetchUrl = process.env.CRAWLER_PROXY_URL
+    ? `${process.env.CRAWLER_PROXY_URL}${encodeURIComponent(targetUrl)}`
+    : targetUrl;
+
   try {
-    const response = await fetch(targetUrl, {
+    const response = await fetch(fetchUrl, {
       headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
+        "User-Agent": browserUserAgent,
         Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
         "Cache-Control": "no-cache, no-store, must-revalidate",
         Pragma: "no-cache",
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(15000),
     });
     httpStatus = response.status;
-    rawHtml = await response.text();
+    if (!response.ok && response.status >= 500) {
+      fetchFailed = true;
+      fetchErrorMessage = `Target server returned HTTP ${response.status} ${response.statusText}`;
+    } else {
+      rawHtml = await response.text();
+    }
   } catch (error) {
-    console.warn(
-      `[Crawl Engine] Direct fetch failed for ${targetUrl}, using simulated DOM:`,
-      error,
+    fetchFailed = true;
+    fetchErrorMessage =
+      error instanceof Error
+        ? error.message
+        : "Network connection or DNS failure";
+  }
+
+  // If network or server error occurred, record failure and preserve baseline snapshot. NEVER diff against fake placeholder DOM!
+  if (fetchFailed || !rawHtml) {
+    logger.warn(
+      `[Crawl Engine] Direct fetch failed for ${targetUrl}: ${fetchErrorMessage}. Recording run failure and preserving baseline snapshot.`,
+      { competitorId: params.competitorId, url: targetUrl },
     );
-    rawHtml = `
-      <!DOCTYPE html>
-      <html>
-        <head><title>${competitorName} - ${path}</title></head>
-        <body>
-          <h1>Welcome to ${competitorName}</h1>
-          <p>Product intelligence, features and pricing solutions on ${cleanDomain}${path}</p>
-        </body>
-      </html>
-    `;
+    await writeCrawlRun({
+      id: crawlRunId,
+      competitorPageId: pageId,
+      status: "failed",
+      httpStatus: httpStatus !== 200 ? httpStatus : 504,
+      durationMs: Date.now() - startTime,
+      usedBrowser: false,
+      errorMessage: `Website fetch failed: ${fetchErrorMessage}`,
+    });
+    return {
+      competitorId: params.competitorId,
+      pageId,
+      competitorName,
+      url: targetUrl,
+      path,
+      hasChange: false,
+      sha256Hash: "fetch_failed",
+      durationMs: Date.now() - startTime,
+    };
   }
 
   // 2b. Bot Protection & Anti-Scraping Challenge Detection
@@ -619,6 +653,36 @@ export async function runCompetitorCrawl(
       competitiveImplication: "Review updated messaging & positioning on site.",
       recommendedAction: "Review updated changes on competitor page.",
       riskScoreDelta: 2,
+    };
+  }
+
+  // If AI determined the change is cosmetic or meaningless, exit early without persisting Change or alerts
+  if (!aiOutput.isMeaningfulChange) {
+    logger.info(
+      `[Crawl Engine] Content difference classified as non-meaningful/cosmetic by AI for ${targetUrl}. Skipping Change record and alerts.`,
+      {
+        competitorId: params.competitorId,
+        url: targetUrl,
+        title: aiOutput.title,
+      },
+    );
+    await writeCrawlRun({
+      id: crawlRunId,
+      competitorPageId: pageId,
+      status: "no_change",
+      httpStatus,
+      durationMs: Date.now() - startTime,
+      usedBrowser: false,
+    });
+    return {
+      competitorId: params.competitorId,
+      pageId,
+      competitorName,
+      url: targetUrl,
+      path,
+      hasChange: false,
+      sha256Hash: normalized.sha256Hash,
+      durationMs: Date.now() - startTime,
     };
   }
 

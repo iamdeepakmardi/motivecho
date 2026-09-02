@@ -64,6 +64,39 @@ export default function AlertsList() {
     }
   };
 
+  const handleMarkRead = async (alertId: string) => {
+    markAlertRead(alertId);
+    try {
+      const res = await fetch("/api/alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: alertId, action: "read" }),
+      });
+      if (!res.ok) {
+        toast.error("Failed to update alert on server");
+      }
+    } catch {
+      toast.error("Network error while updating alert");
+    }
+  };
+
+  const handleDismiss = async (alertId: string) => {
+    dismissAlert(alertId);
+    toast.success("Alert dismissed");
+    try {
+      const res = await fetch("/api/alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: alertId, action: "dismiss" }),
+      });
+      if (!res.ok) {
+        toast.error("Failed to dismiss alert on server");
+      }
+    } catch {
+      toast.error("Network error while dismissing alert");
+    }
+  };
+
   if (activeAlerts.length === 0) {
     return (
       <div className="space-y-6">
@@ -97,20 +130,19 @@ export default function AlertsList() {
         }
       />
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         {paginatedAlerts.map((alert) => {
           const comp = competitors.find((c) => c.id === alert.competitorId);
           return (
             <Card
               key={alert.id}
-              className={`transition-colors ${alert.read ? "opacity-70" : "border-l-4 border-l-primary"}`}
+              className={`transition-all ${
+                !alert.read ? "border-l-4 border-l-primary" : "opacity-75"
+              }`}
             >
-              <CardContent className="p-4 sm:p-6 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center gap-2 mb-2">
-                    {!alert.read && (
-                      <span className="flex h-2 w-2 rounded-full bg-primary"></span>
-                    )}
+              <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
                     <Badge
                       variant={
                         alert.impact === "high" ? "destructive" : "secondary"
@@ -119,9 +151,12 @@ export default function AlertsList() {
                     >
                       {alert.impact} Impact
                     </Badge>
+                    <span className="font-medium text-sm text-foreground">
+                      {comp?.name || "Competitor"}
+                    </span>
                     <span className="text-xs text-muted-foreground">
-                      {comp?.name} •{" "}
-                      {format(new Date(alert.createdAt), "MMM d, h:mm a")}
+                      •{" "}
+                      {format(new Date(alert.createdAt), "MMM d, yyyy h:mm a")}
                     </span>
                   </div>
                   <h3 className="font-semibold text-lg">{alert.title}</h3>
@@ -136,7 +171,7 @@ export default function AlertsList() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => markAlertRead(alert.id)}
+                      onClick={() => handleMarkRead(alert.id)}
                       title="Mark as read"
                     >
                       <Check className="h-4 w-4" />
@@ -145,7 +180,7 @@ export default function AlertsList() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    onClick={() => dismissAlert(alert.id)}
+                    onClick={() => handleDismiss(alert.id)}
                     title="Dismiss"
                   >
                     <X className="h-4 w-4" />

@@ -10,6 +10,12 @@ function extractCompetitorIdFromKey(key: string): string | null {
   return match?.[1] ?? null;
 }
 
+/** Extract reportId from storage key: reports/{reportId}.pdf or reports/{reportId}... */
+function extractReportIdFromKey(key: string): string | null {
+  const match = key.match(/^reports\/([^/.]+)/);
+  return match?.[1] ?? null;
+}
+
 export async function GET(request: NextRequest) {
   const session = await getServerSession(request);
   if (!session) {
@@ -23,18 +29,46 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Key parameter missing", { status: 400 });
   }
 
-  // Verify org ownership via competitorId embedded in storage key
+  // 1. Verify org ownership for snapshots and screenshots
   const competitorId = extractCompetitorIdFromKey(key);
-  if (competitorId && db) {
-    const competitor = await db.query.competitors.findFirst({
-      where: eq(schema.competitors.id, competitorId),
-      columns: { orgId: true },
-    });
-    if (!competitor || competitor.orgId !== session.user.orgId) {
+  if (competitorId) {
+    if (db) {
+      const competitor = await db.query.competitors.findFirst({
+        where: eq(schema.competitors.id, competitorId),
+        columns: { orgId: true },
+      });
+      if (!competitor || competitor.orgId !== session.user.orgId) {
+        return new NextResponse("Forbidden", { status: 403 });
+      }
+    } else {
       return new NextResponse("Forbidden", { status: 403 });
     }
-  } else if (competitorId) {
-    return new NextResponse("Forbidden", { status: 403 });
+  }
+
+  // 2. Verify org ownership for generated reports (IDOR Protection)
+  const reportId = extractReportIdFromKey(key);
+  if (reportId) {
+    if (db) {
+      const report = await db.query.reports.findFirst({
+        where: eq(schema.reports.id, reportId),
+        columns: { orgId: true },
+      });
+      if (!report || report.orgId !== session.user.orgId) {
+        return new NextResponse("Forbidden", { status: 403 });
+      }
+    } else {
+      return new NextResponse("Forbidden", { status: 403 });
+    }
+  }
+
+  // 3. Reject any storage key that does not belong to a recognized tenant-bound namespace
+  if (!competitorId && !reportId) {
+    return new NextResponse(
+      "Forbidden: Access to storage namespace is denied",
+      {
+        status: 403,
+      },
+    );
   }
 
   const asset = await storageService.getAsset(key);

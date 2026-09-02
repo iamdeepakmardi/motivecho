@@ -78,6 +78,7 @@ export async function getServerSession(
       email: payload.email,
       name: payload.name,
       role: payload.role,
+      tokenVersion: payload.tokenVersion,
     },
     token,
     exp: payload.exp,
@@ -88,9 +89,7 @@ export async function getServerSession(
  * Enforces authenticated session in API routes.
  * Returns the session or throws a standard 401 response error.
  */
-export async function requireAuth(
-  req?: Request,
-): Promise<ServerSession> {
+export async function requireAuth(req?: Request): Promise<ServerSession> {
   const session = await getServerSession(req);
   if (!session) {
     throw new Error("UNAUTHORIZED");
@@ -102,9 +101,7 @@ export async function requireAuth(
  * Enforces admin session in API routes.
  * Returns the session or throws a 403 Forbidden error.
  */
-export async function requireAdmin(
-  req?: Request,
-): Promise<ServerSession> {
+export async function requireAdmin(req?: Request): Promise<ServerSession> {
   const session = await requireAuth(req);
   if (session.user.role !== "admin") {
     throw new Error("FORBIDDEN");

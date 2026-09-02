@@ -9,6 +9,7 @@ export interface SessionUser {
   email: string;
   name: string;
   role: "admin" | "user" | "viewer";
+  tokenVersion?: number;
 }
 
 export interface SessionPayload extends SessionUser {
@@ -135,7 +136,9 @@ export async function verifySessionToken(
 
     if (!isValid) return null;
 
-    const payload = JSON.parse(base64UrlDecode(encodedPayload)) as SessionPayload;
+    const payload = JSON.parse(
+      base64UrlDecode(encodedPayload),
+    ) as SessionPayload;
 
     if (payload.exp && Date.now() > payload.exp) {
       return null; // Expired

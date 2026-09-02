@@ -23,13 +23,51 @@ export async function captureAndStoreScreenshot(
   parsed.searchParams.set("_radar_ts", Date.now().toString());
   const freshTargetUrl = parsed.toString();
 
-  // 1. Primary: High-resolution FULL-PAGE capture via Thum.io
+  // 0. Primary: Internal Cloudflare Browser Rendering Worker if configured
+  const internalWorkerUrl =
+    process.env.INTERNAL_CRAWLER_URL ||
+    process.env.INTERNAL_SCREENSHOT_WORKER_URL;
+
+  if (internalWorkerUrl) {
+    try {
+      const response = await fetch(`${internalWorkerUrl}/api/screenshot`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.INTERNAL_API_SECRET || ""}`,
+        },
+        body: JSON.stringify({ url: freshTargetUrl, width, fullPage }),
+        signal: AbortSignal.timeout(25000),
+      });
+
+      if (response.ok) {
+        const arrayBuffer = await response.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        if (buffer.length > 5000) {
+          const result = await storageService.uploadScreenshot(
+            competitorId,
+            pageId,
+            buffer,
+          );
+          return result;
+        }
+      }
+    } catch (err) {
+      console.warn(
+        `[Screenshot Service] Internal worker capture failed, falling back:`,
+        err,
+      );
+    }
+  }
+
+  // 1. High-resolution FULL-PAGE capture via Thum.io
   if (fullPage) {
     try {
       const thumUrl = `https://image.thum.io/get/fullpage/width/${width}/noanim/${freshTargetUrl}`;
       const response = await fetch(thumUrl, {
         headers: {
-          "User-Agent": "CompetitorRadarScreenshotEngine/1.0",
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
           Accept: "image/png,image/webp,image/*",
         },
         signal: AbortSignal.timeout(30000),

@@ -49,12 +49,14 @@ export const users = pgTable(
     avatarUrl: text("avatar_url"),
     role: varchar("role", { length: 32 }).notNull().default("user"), // "admin" | "user" | "viewer"
     status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "suspended"
+    tokenVersion: integer("token_version").notNull().default(1),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
+    index("users_org_idx").on(table.orgId),
     index("users_email_idx").on(table.email),
     index("users_reset_token_idx").on(table.resetPasswordToken),
   ],
@@ -192,7 +194,10 @@ export const snapshots = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [index("snapshots_page_idx").on(table.competitorPageId)],
+  (table) => [
+    index("snapshots_page_idx").on(table.competitorPageId),
+    index("snapshots_created_at_idx").on(table.createdAt),
+  ],
 );
 
 // Granular Detected Changes
@@ -282,6 +287,7 @@ export const alerts = pgTable(
       .notNull(),
   },
   (table) => [
+    index("alerts_org_idx").on(table.orgId),
     index("alerts_comp_idx").on(table.competitorId),
     index("alerts_read_idx").on(table.read),
   ],
@@ -338,7 +344,13 @@ export const monitoringJobs = pgTable(
       .notNull(),
     status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "paused" | "error"
   },
-  (table) => [index("monitoring_jobs_comp_idx").on(table.competitorId)],
+  (table) => [
+    index("monitoring_jobs_comp_idx").on(table.competitorId),
+    index("monitoring_jobs_status_next_scan_idx").on(
+      table.status,
+      table.nextScanAt,
+    ),
+  ],
 );
 
 // ---------------------------------------------------------------------------
@@ -406,5 +418,36 @@ export const globalChangeTimeline = pgTable(
   (t) => [
     index("global_timeline_domain_idx").on(t.domain),
     index("global_timeline_detected_idx").on(t.detectedAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Audit Logs (Enterprise Compliance & Event Tracking)
+// ---------------------------------------------------------------------------
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").references(() => organizations.id, {
+      onDelete: "cascade",
+    }),
+    userId: text("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    action: varchar("action", { length: 64 }).notNull(),
+    actorEmail: text("actor_email").notNull(),
+    targetType: varchar("target_type", { length: 32 }).notNull(),
+    targetId: text("target_id"),
+    details: jsonb("details").$type<Record<string, unknown>>().default({}),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("audit_logs_org_idx").on(table.orgId),
+    index("audit_logs_action_idx").on(table.action),
+    index("audit_logs_created_idx").on(table.createdAt),
   ],
 );

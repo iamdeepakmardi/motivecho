@@ -27,7 +27,7 @@ export async function executeCrawl(
       const page = await browser.newPage();
       await page.setViewport({ width: 1440, height: 900 });
       await page.setUserAgent(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
       );
 
       const response = await page.goto(job.url, {
@@ -55,7 +55,9 @@ export async function executeCrawl(
 
       // 3. Ensure document ready state is fully complete
       await page.waitForFunction(() => {
-        const doc = (globalThis as unknown as { document?: { readyState: string } }).document;
+        const doc = (
+          globalThis as unknown as { document?: { readyState: string } }
+        ).document;
         return doc ? doc.readyState === "complete" : true;
       });
 
@@ -140,11 +142,15 @@ export async function executeCrawl(
       await browser.close();
     }
   } else {
-    // Fast HTTP Fetch fallback
-    const res = await fetch(job.url, {
+    // Fast HTTP Fetch fallback with standard browser User-Agent and proxy support
+    const targetUrl = (env as unknown as { PROXY_URL?: string }).PROXY_URL
+      ? `${(env as unknown as { PROXY_URL?: string }).PROXY_URL}${encodeURIComponent(job.url)}`
+      : job.url;
+
+    const res = await fetch(targetUrl, {
       headers: {
         "User-Agent":
-          "Mozilla/5.0 (compatible; CompetitorRadarBot/1.0; +https://competitorradar.io)",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
         Accept:
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       },

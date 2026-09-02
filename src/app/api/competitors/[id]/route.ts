@@ -5,6 +5,7 @@ import {
   toggleCompetitorMonitoring,
 } from "@/lib/services/competitors";
 import { getServerSession } from "@/lib/auth/server";
+import { recordAuditLog } from "@/lib/services/audit";
 
 export async function GET(
   request: Request,
@@ -43,6 +44,16 @@ export async function DELETE(
     );
   }
 
+  if (session.user.role === "viewer") {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Read-only access: viewers cannot delete competitors",
+      },
+      { status: 403 },
+    );
+  }
+
   const { id } = await params;
   const orgId = session.user.orgId;
   const competitor = await getCompetitorById(id, orgId);
@@ -54,6 +65,17 @@ export async function DELETE(
   }
 
   await deleteCompetitor(id, orgId);
+
+  await recordAuditLog({
+    orgId,
+    userId: session.user.id,
+    actorEmail: session.user.email,
+    action: "competitor.deleted",
+    targetType: "competitor",
+    targetId: id,
+    details: { name: competitor.name, domain: competitor.domain },
+  });
+
   return NextResponse.json({ success: true, message: "Competitor deleted" });
 }
 
@@ -69,6 +91,16 @@ export async function PATCH(
     );
   }
 
+  if (session.user.role === "viewer") {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Read-only access: viewers cannot modify competitors",
+      },
+      { status: 403 },
+    );
+  }
+
   const { id } = await params;
   const orgId = session.user.orgId;
   const updated = await toggleCompetitorMonitoring(id, orgId);
@@ -78,5 +110,16 @@ export async function PATCH(
       { status: 404 },
     );
   }
+
+  await recordAuditLog({
+    orgId,
+    userId: session.user.id,
+    actorEmail: session.user.email,
+    action: "competitor.monitoring_toggled",
+    targetType: "competitor",
+    targetId: id,
+    details: { status: updated.status },
+  });
+
   return NextResponse.json({ success: true, data: updated });
 }

@@ -35,7 +35,7 @@ export default function GlobalError({
         has captured this event.
       </p>
 
-      {error.message && (
+      {process.env.NODE_ENV !== "production" && error.message && (
         <div className="max-w-lg mb-8 p-3 rounded-lg bg-muted/60 border text-xs font-mono text-muted-foreground text-left overflow-x-auto">
           {error.message}
         </div>

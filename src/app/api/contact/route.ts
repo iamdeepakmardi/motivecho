@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Resend } from "resend";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
+import { getFromEmail } from "@/lib/services/email/resend";
 
 const contactSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -47,15 +48,20 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: parseResult.error.issues[0]?.message || "Invalid contact form input",
+          error:
+            parseResult.error.issues[0]?.message ||
+            "Invalid contact form input",
         },
         { status: 400 },
       );
     }
 
     const { name, email, company, message } = parseResult.data;
-    const recipientEmail = process.env.CONTACT_EMAIL || process.env.ALERT_EMAIL || "team@competitorradar.io";
-    const fromEmail = process.env.RESEND_FROM_EMAIL || "Competitor Radar <contact@resend.dev>";
+    const recipientEmail =
+      process.env.CONTACT_EMAIL ||
+      process.env.ALERT_EMAIL ||
+      "team@competitorradar.io";
+    const fromEmail = getFromEmail();
 
     const resend = getResendClient();
 
@@ -81,17 +87,23 @@ export async function POST(request: Request) {
         console.warn("Failed to deliver contact email via Resend:", emailErr);
       }
     } else {
-      console.log(`[Contact Form Submission] From: ${name} <${email}> | Message: ${message}`);
+      console.log(
+        `[Contact Form Submission] From: ${name} <${email}> | Message: ${message}`,
+      );
     }
 
     return NextResponse.json({
       success: true,
-      message: "Thank you for reaching out! Our team will get back to you shortly.",
+      message:
+        "Thank you for reaching out! Our team will get back to you shortly.",
     });
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : "Failed to process message";
     console.error("POST /api/contact error:", error);
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500 },
+    );
   }
 }

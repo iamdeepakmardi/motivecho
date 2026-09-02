@@ -69,8 +69,8 @@ export async function verifyPassword(
 
     const parts = storedHash.split(":");
     if (parts.length !== 5 || parts[0] !== "pbkdf2" || parts[1] !== "sha256") {
-      // Fallback check if old legacy plaintext match during transition
-      return storedHash === password;
+      // Reject any non-conforming or non-PBKDF2 hash immediately
+      return false;
     }
 
     const iterations = parseInt(parts[2], 10);

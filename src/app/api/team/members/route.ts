@@ -6,6 +6,7 @@ import { z } from "zod";
 import { hashPassword } from "@/lib/auth/password";
 import { randomBytes } from "crypto";
 import { Resend } from "resend";
+import { recordAuditLog } from "@/lib/services/audit";
 
 const inviteSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -139,8 +140,8 @@ export async function POST(request: Request) {
         );
       }
 
-      const tempPassword = randomBytes(16).toString("hex");
-      const hashedPassword = await hashPassword(tempPassword);
+      const inviteToken = randomBytes(32).toString("hex");
+      const inviteExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
       const newUserId = `user-${Date.now()}`;
 
       await db.insert(schema.users).values({
@@ -148,8 +149,10 @@ export async function POST(request: Request) {
         orgId,
         name: name.trim(),
         email: normalizedEmail,
-        passwordHash: hashedPassword,
+        passwordHash: null,
         emailVerified: true,
+        resetPasswordToken: inviteToken,
+        resetPasswordExpires: inviteExpires,
         role,
         status: "active",
       });
@@ -161,11 +164,11 @@ export async function POST(request: Request) {
         competitorAddedEmail: false,
       });
 
-      // Dispatch invitation email
+      // Dispatch invitation email with secure activation link
       const resend = getResendClient();
       const appUrl =
         process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io";
-      const loginUrl = `${appUrl}/login`;
+      const acceptInviteUrl = `${appUrl}/accept-invite?token=${inviteToken}&email=${encodeURIComponent(normalizedEmail)}`;
       const fromEmail =
         process.env.RESEND_FROM_EMAIL ||
         "Competitor Radar <alerts@iamdeepakmardi.xyz>";
@@ -181,16 +184,13 @@ export async function POST(request: Request) {
                 <h2 style="color: #0f172a; margin-top: 0;">Workspace Invitation</h2>
                 <p>Hi ${name},</p>
                 <p><strong>${session.user.name}</strong> has invited you to collaborate on competitive intelligence in their workspace with the role of <strong>${role.toUpperCase()}</strong>.</p>
-                <div style="background: #f8fafc; padding: 16px; border-radius: 6px; margin: 20px 0; border: 1px solid #e2e8f0;">
-                  <p style="margin: 0 0 6px 0; font-size: 13px; color: #64748b;">Temporary Sign-In Password:</p>
-                  <code style="font-size: 15px; font-weight: 600; color: #0f172a; background: #e2e8f0; padding: 4px 8px; border-radius: 4px;">${tempPassword}</code>
-                  <p style="margin: 8px 0 0 0; font-size: 12px; color: #64748b;">You can update your password anytime in workspace settings.</p>
-                </div>
+                <p>Click the button below to accept the invitation and establish your secure account password. This link is valid for 24 hours.</p>
                 <div style="margin: 24px 0;">
-                  <a href="${loginUrl}" style="background-color: #6366f1; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600; display: inline-block;">Log in to Workspace</a>
+                  <a href="${acceptInviteUrl}" style="background-color: #6366f1; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600; display: inline-block;">Accept Invitation & Set Password</a>
                 </div>
+                <p style="font-size: 13px; color: #64748b;">If the button does not work, copy and paste this link into your browser:<br/><a href="${acceptInviteUrl}" style="color: #6366f1;">${acceptInviteUrl}</a></p>
                 <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
-                <p style="font-size: 12px; color: #94a3b8;">Competitor Radar Intelligence Engine • Automated Notification</p>
+                <p style="font-size: 12px; color: #94a3b8;">Competitor Radar Intelligence Engine • Automated Security Notification</p>
               </div>
             `,
           });
@@ -198,6 +198,20 @@ export async function POST(request: Request) {
           console.warn("[Team API] Failed to send invite email:", emailErr);
         }
       }
+
+      await recordAuditLog({
+        orgId,
+        userId: session.user.id,
+        actorEmail: session.user.email,
+        action: "member.invited",
+        targetType: "member",
+        targetId: newUserId,
+        details: {
+          email: normalizedEmail,
+          role,
+          invitedBy: session.user.email,
+        },
+      });
 
       return NextResponse.json({
         success: true,

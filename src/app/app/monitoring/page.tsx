@@ -21,6 +21,33 @@ export default function Monitoring() {
   const { monitoringJobs, competitors, toggleMonitoringStatus, addChange } =
     useAppStore();
   const [scanningId, setScanningId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const handleToggleMonitoring = async (competitorId: string) => {
+    setTogglingId(competitorId);
+    try {
+      const res = await fetch(`/api/competitors/${competitorId}`, {
+        method: "PATCH",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.error || "Failed to update monitoring status");
+        return;
+      }
+      toggleMonitoringStatus(competitorId);
+      const comp = competitors.find((c) => c.id === competitorId);
+      const nextStatus = comp?.status === "active" ? "paused" : "active";
+      toast.success(
+        nextStatus === "active"
+          ? `Monitoring resumed for ${comp?.name || "competitor"}`
+          : `Monitoring paused for ${comp?.name || "competitor"}`,
+      );
+    } catch {
+      toast.error("Network error while updating monitoring status.");
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   const handleForceScan = async (competitorId: string) => {
     setScanningId(competitorId);
@@ -150,10 +177,13 @@ export default function Monitoring() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => toggleMonitoringStatus(comp.id)}
+                        onClick={() => handleToggleMonitoring(comp.id)}
+                        disabled={togglingId === comp.id}
                         title={job.status === "active" ? "Pause" : "Resume"}
                       >
-                        {job.status === "active" ? (
+                        {togglingId === comp.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                        ) : job.status === "active" ? (
                           <Pause className="h-4 w-4" />
                         ) : (
                           <Play className="h-4 w-4" />

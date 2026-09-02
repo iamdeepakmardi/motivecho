@@ -112,7 +112,15 @@ export async function POST(request: Request) {
           competitorAddedEmail: true,
         });
       } catch (dbErr) {
-        console.warn("DB provisioning error:", dbErr);
+        console.error("DB provisioning error during signup:", dbErr);
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Failed to provision account database records. Please try again.",
+          },
+          { status: 500 },
+        );
       }
     }
 

@@ -7,6 +7,7 @@ import { db, schema } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { CompetitorPage } from "@/lib/mock-data/types";
 import { safeIsoStringOrNull } from "@/lib/utils";
+import { recordAuditLog } from "@/lib/services/audit";
 
 export async function GET(
   request: NextRequest,
@@ -77,6 +78,16 @@ export async function POST(
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
         { status: 401 },
+      );
+    }
+
+    if (session.user.role === "viewer") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Read-only access: viewers cannot add competitor pages",
+        },
+        { status: 403 },
       );
     }
 
@@ -206,6 +217,16 @@ export async function DELETE(
       );
     }
 
+    if (session.user.role === "viewer") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Read-only access: viewers cannot delete competitor pages",
+        },
+        { status: 403 },
+      );
+    }
+
     const { id: competitorId } = await params;
     const { searchParams } = new URL(request.url);
     const pageId = searchParams.get("pageId");
@@ -214,6 +235,15 @@ export async function DELETE(
       return NextResponse.json(
         { success: false, error: "pageId parameter missing" },
         { status: 400 },
+      );
+    }
+
+    // IDOR Protection: Verify competitor belongs to current user's workspace
+    const comp = await getCompetitorById(competitorId, session.user.orgId);
+    if (!comp) {
+      return NextResponse.json(
+        { success: false, error: "Competitor not found in your workspace" },
+        { status: 404 },
       );
     }
 
@@ -231,6 +261,16 @@ export async function DELETE(
         console.warn("DB delete page failed:", err);
       }
     }
+
+    await recordAuditLog({
+      orgId: session.user.orgId,
+      userId: session.user.id,
+      actorEmail: session.user.email,
+      action: "page.deleted",
+      targetType: "page",
+      targetId: pageId,
+      details: { competitorId, competitorName: comp.name },
+    });
 
     return NextResponse.json({ success: true, message: "Page removed" });
   } catch (error: unknown) {

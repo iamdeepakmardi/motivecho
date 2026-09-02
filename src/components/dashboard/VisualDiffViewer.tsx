@@ -54,37 +54,20 @@ export function VisualDiffViewer({
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Derive intelligent fallback URLs based on context if missing
-  const getDerivedFallback = useCallback((isAfter: boolean) => {
-    const sUrl = (sourceUrl || "").toLowerCase();
-    const cName = (competitorName || "").toLowerCase();
-    const cTitle = (title || changeTitle || "").toLowerCase();
+  const getDerivedFallback = useCallback(
+    (isAfter: boolean) => {
+      if (sourceUrl) {
+        const clean = sourceUrl.startsWith("http")
+          ? sourceUrl
+          : `https://${sourceUrl}`;
+        const cacheBustUrl = isAfter ? `${clean}?_rts=${Date.now()}` : clean;
+        return `https://image.thum.io/get/fullpage/width/1440/noanim/${cacheBustUrl}`;
+      }
 
-    if (sUrl.includes("linear") || cName.includes("linear") || cTitle.includes("linear")) {
-      return isAfter
-        ? "/screenshots/linear-pricing-after.svg"
-        : "/screenshots/linear-pricing-before.svg";
-    }
-    if (sUrl.includes("notion") || cName.includes("notion") || cTitle.includes("notion")) {
-      return isAfter
-        ? "/screenshots/notion-pricing-after.svg"
-        : "/screenshots/notion-pricing-before.svg";
-    }
-    if (sUrl.includes("raycast") || cName.includes("raycast") || cTitle.includes("raycast")) {
-      return isAfter
-        ? "/screenshots/raycast-after.svg"
-        : "/screenshots/raycast-before.svg";
-    }
-
-    if (sourceUrl) {
-      const clean = sourceUrl.startsWith("http") ? sourceUrl : `https://${sourceUrl}`;
-      const cacheBustUrl = isAfter ? `${clean}?_rts=${Date.now()}` : clean;
-      return `https://image.thum.io/get/fullpage/width/1440/noanim/${cacheBustUrl}`;
-    }
-
-    return isAfter
-      ? "/screenshots/linear-pricing-after.svg"
-      : "/screenshots/linear-pricing-before.svg";
-  }, [sourceUrl, competitorName, title, changeTitle]);
+      return "";
+    },
+    [sourceUrl],
+  );
 
   const [beforeFailed, setBeforeFailed] = useState(false);
   const [afterFailed, setAfterFailed] = useState(false);
@@ -192,7 +175,9 @@ export function VisualDiffViewer({
             <DialogContent className="max-w-6xl w-[95vw] h-[90vh] p-0 flex flex-col bg-neutral-950 border-neutral-800">
               <DialogHeader className="p-3 border-b border-neutral-800 bg-neutral-900 text-neutral-200">
                 <DialogTitle className="text-sm font-mono flex items-center justify-between">
-                  <span>Full-Page Visual Inspector: {pagePath || sourceUrl}</span>
+                  <span>
+                    Full-Page Visual Inspector: {pagePath || sourceUrl}
+                  </span>
                   <Badge
                     variant="outline"
                     className="text-neutral-400 border-neutral-700"
@@ -354,7 +339,8 @@ export function VisualDiffViewer({
         <div className="flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-primary" />
           <span>
-            Interactive Visual Comparison • Drag slider horizontally to reveal live before/after changes
+            Interactive Visual Comparison • Drag slider horizontally to reveal
+            live before/after changes
           </span>
         </div>
         <div className="flex items-center gap-2">
