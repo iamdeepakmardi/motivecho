@@ -408,11 +408,15 @@ export default function CompetitorDetail({
     );
   }
 
+  const fallbackLiveScreenshot = comp
+    ? `https://image.thum.io/get/fullpage/width/1440/noanim/https://${comp.domain}${activePreviewPage?.path || "/"}`
+    : "";
+
   const activeScreenshot =
     activePreviewPage?.lastScreenshotUrl ||
-    (comp
-      ? `https://ybjlgmncxnnolwlmgpua.supabase.co/storage/v1/object/public/competitor-snapshots/screenshots/${comp.id}/${activePreviewPage?.id || `page-${comp.id}-_`}/direct.png`
-      : "");
+    compChanges[0]?.afterScreenshotUrl ||
+    compChanges[0]?.beforeScreenshotUrl ||
+    fallbackLiveScreenshot;
 
   return (
     <div className="space-y-6">
@@ -676,6 +680,12 @@ export default function CompetitorDetail({
                 src={activeScreenshot}
                 alt={`${comp.name} ${activePreviewPage?.path || "/"} full site screenshot`}
                 className="w-full h-auto block select-none"
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  if (fallbackLiveScreenshot && target.src !== fallbackLiveScreenshot) {
+                    target.src = fallbackLiveScreenshot;
+                  }
+                }}
               />
             </div>
 
@@ -934,6 +944,12 @@ export default function CompetitorDetail({
                 src={activeScreenshot}
                 alt="Fullscreen snapshot"
                 className="w-full h-auto rounded border border-neutral-800 block shadow-2xl"
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  if (fallbackLiveScreenshot && target.src !== fallbackLiveScreenshot) {
+                    target.src = fallbackLiveScreenshot;
+                  }
+                }}
               />
             </div>
           </div>

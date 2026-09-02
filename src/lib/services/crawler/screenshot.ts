@@ -18,16 +18,21 @@ export async function captureAndStoreScreenshot(
   const { url, competitorId, pageId, width = 1440, fullPage = true } = options;
   const cleanUrl = url.startsWith("http") ? url : `https://${url}`;
 
+  // Add cache buster query parameter to ensure screenshot provider never returns a cached image
+  const parsed = new URL(cleanUrl);
+  parsed.searchParams.set("_radar_ts", Date.now().toString());
+  const freshTargetUrl = parsed.toString();
+
   // 1. Primary: High-resolution FULL-PAGE capture via Thum.io
   if (fullPage) {
     try {
-      const thumUrl = `https://image.thum.io/get/fullpage/width/${width}/noanim/${cleanUrl}`;
+      const thumUrl = `https://image.thum.io/get/fullpage/width/${width}/noanim/${freshTargetUrl}`;
       const response = await fetch(thumUrl, {
         headers: {
           "User-Agent": "CompetitorRadarScreenshotEngine/1.0",
           Accept: "image/png,image/webp,image/*",
         },
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(30000),
       });
 
       if (response.ok) {
@@ -44,7 +49,7 @@ export async function captureAndStoreScreenshot(
       }
     } catch (err) {
       console.warn(
-        `[Screenshot Service] Thum.io full-page capture failed for ${cleanUrl}, trying alternative:`,
+        `[Screenshot Service] Thum.io full-page capture failed for ${freshTargetUrl}, trying alternative:`,
         err,
       );
     }
@@ -53,14 +58,14 @@ export async function captureAndStoreScreenshot(
   // 2. Secondary: Microlink API capture
   try {
     const fullPageParam = fullPage ? "&screenshot.fullPage=true" : "";
-    const captureApiUrl = `https://api.microlink.io/?url=${encodeURIComponent(cleanUrl)}&screenshot=true${fullPageParam}&meta=false&embed=screenshot.url&viewport.width=${width}&viewport.isMobile=false&waitForTimeout=2500`;
+    const captureApiUrl = `https://api.microlink.io/?url=${encodeURIComponent(freshTargetUrl)}&screenshot=true${fullPageParam}&meta=false&embed=screenshot.url&viewport.width=${width}&viewport.isMobile=false&waitForTimeout=2500`;
 
     const response = await fetch(captureApiUrl, {
       headers: {
         "User-Agent": "CompetitorRadarScreenshotEngine/1.0",
         Accept: "image/png,image/webp,image/*",
       },
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(25000),
     });
 
     if (response.ok) {
@@ -77,15 +82,15 @@ export async function captureAndStoreScreenshot(
     }
   } catch (err) {
     console.warn(
-      `[Screenshot Service] Microlink capture failed for ${cleanUrl}:`,
+      `[Screenshot Service] Microlink capture failed for ${freshTargetUrl}:`,
       err,
     );
   }
 
   // 3. Fallback: Direct public full-page screenshot URL
   const fallbackUrl = fullPage
-    ? `https://image.thum.io/get/fullpage/width/1440/noanim/${cleanUrl}`
-    : `https://image.thum.io/get/width/1440/noanim/${cleanUrl}`;
+    ? `https://image.thum.io/get/fullpage/width/1440/noanim/${freshTargetUrl}`
+    : `https://image.thum.io/get/width/1440/noanim/${freshTargetUrl}`;
 
   return {
     url: fallbackUrl,

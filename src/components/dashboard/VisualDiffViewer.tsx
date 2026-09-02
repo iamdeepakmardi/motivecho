@@ -77,7 +77,8 @@ export function VisualDiffViewer({
 
     if (sourceUrl) {
       const clean = sourceUrl.startsWith("http") ? sourceUrl : `https://${sourceUrl}`;
-      return `https://image.thum.io/get/fullpage/width/1440/noanim/${clean}`;
+      const cacheBustUrl = isAfter ? `${clean}?_rts=${Date.now()}` : clean;
+      return `https://image.thum.io/get/fullpage/width/1440/noanim/${cacheBustUrl}`;
     }
 
     return isAfter
