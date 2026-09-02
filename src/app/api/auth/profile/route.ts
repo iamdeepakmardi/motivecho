@@ -3,20 +3,31 @@ import { getServerSession } from "@/lib/auth/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import {
+  createSessionToken,
+  getSessionCookieOptions,
+  SessionUser,
+} from "@/lib/auth/session";
 import { z } from "zod";
 
 const updateProfileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").optional(),
   email: z.string().email("Invalid email address").optional(),
   currentPassword: z.string().optional(),
-  newPassword: z.string().min(6, "New password must be at least 6 characters").optional(),
+  newPassword: z
+    .string()
+    .min(6, "New password must be at least 6 characters")
+    .optional(),
 });
 
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(request);
     if (!session) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
     }
 
     if (db) {
@@ -45,8 +56,12 @@ export async function GET(request: Request) {
       data: session.user,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to load profile";
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    const message =
+      error instanceof Error ? error.message : "Failed to load profile";
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500 },
+    );
   }
 }
 
@@ -54,7 +69,10 @@ export async function PATCH(request: Request) {
   try {
     const session = await getServerSession(request);
     if (!session) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
     }
 
     const body = await request.json().catch(() => ({}));
@@ -62,12 +80,18 @@ export async function PATCH(request: Request) {
 
     if (!parseResult.success) {
       return NextResponse.json(
-        { success: false, error: parseResult.error.issues[0]?.message || "Invalid input" },
+        {
+          success: false,
+          error: parseResult.error.issues[0]?.message || "Invalid input",
+        },
         { status: 400 },
       );
     }
 
     const { name, email, currentPassword, newPassword } = parseResult.data;
+
+    let updatedName = session.user.name;
+    let updatedEmail = session.user.email;
 
     if (db) {
       const currentUser = await db.query.users.findFirst({
@@ -75,13 +99,17 @@ export async function PATCH(request: Request) {
       });
 
       if (!currentUser) {
-        return NextResponse.json({ success: false, error: "User not found" }, { status: 404 });
+        return NextResponse.json(
+          { success: false, error: "User not found" },
+          { status: 404 },
+        );
       }
 
       const updateData: Partial<typeof schema.users.$inferInsert> = {};
 
       if (name && name.trim()) {
         updateData.name = name.trim();
+        updatedName = updateData.name;
       }
 
       if (email && email.trim() && email.toLowerCase() !== currentUser.email) {
@@ -90,17 +118,24 @@ export async function PATCH(request: Request) {
         });
         if (existingEmail && existingEmail.id !== currentUser.id) {
           return NextResponse.json(
-            { success: false, error: "Email is already in use by another account" },
+            {
+              success: false,
+              error: "Email is already in use by another account",
+            },
             { status: 400 },
           );
         }
         updateData.email = email.toLowerCase().trim();
+        updatedEmail = updateData.email;
       }
 
       if (newPassword) {
         if (!currentPassword) {
           return NextResponse.json(
-            { success: false, error: "Current password is required to set a new password" },
+            {
+              success: false,
+              error: "Current password is required to set a new password",
+            },
             { status: 400 },
           );
         }
@@ -120,26 +155,47 @@ export async function PATCH(request: Request) {
       }
 
       if (Object.keys(updateData).length > 0) {
-        await db.update(schema.users).set(updateData).where(eq(schema.users.id, currentUser.id));
+        await db
+          .update(schema.users)
+          .set(updateData)
+          .where(eq(schema.users.id, currentUser.id));
       }
-
-      return NextResponse.json({
-        success: true,
-        message: "Profile updated successfully.",
-        data: {
-          id: currentUser.id,
-          name: updateData.name || currentUser.name,
-          email: updateData.email || currentUser.email,
-        },
-      });
+    } else {
+      if (name) updatedName = name.trim();
+      if (email) updatedEmail = email.trim();
     }
 
-    return NextResponse.json({
+    // Refresh session token so client cookie has latest name and email
+    const updatedUser: SessionUser = {
+      ...session.user,
+      name: updatedName,
+      email: updatedEmail,
+    };
+    const newToken = await createSessionToken(updatedUser);
+    const cookieOptions = getSessionCookieOptions();
+
+    const response = NextResponse.json({
       success: true,
       message: "Profile updated successfully.",
+      data: {
+        id: session.user.id,
+        name: updatedName,
+        email: updatedEmail,
+      },
     });
+
+    response.cookies.set({
+      ...cookieOptions,
+      value: newToken,
+    });
+
+    return response;
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to update profile";
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    const message =
+      error instanceof Error ? error.message : "Failed to update profile";
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500 },
+    );
   }
 }

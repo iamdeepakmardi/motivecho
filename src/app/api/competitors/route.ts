@@ -53,7 +53,10 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     if (!body.name || !body.domain || !body.industry) {
       return NextResponse.json(
-        { success: false, error: "Missing required fields (name, domain, industry)" },
+        {
+          success: false,
+          error: "Missing required fields (name, domain, industry)",
+        },
         { status: 400 },
       );
     }
@@ -62,7 +65,10 @@ export async function POST(request: Request) {
 
     if (isForbiddenHost(cleanDomain)) {
       return NextResponse.json(
-        { success: false, error: "Invalid domain. Private or restricted addresses are blocked." },
+        {
+          success: false,
+          error: "Invalid domain. Private or restricted addresses are blocked.",
+        },
         { status: 400 },
       );
     }
@@ -76,6 +82,27 @@ export async function POST(request: Request) {
       },
       orgId,
     );
+
+    // Asynchronously trigger initial baseline crawl (non-blocking)
+    void (async () => {
+      try {
+        const { runCompetitorCrawl } =
+          await import("@/lib/services/crawler/engine");
+        await runCompetitorCrawl({
+          competitorId: competitor.id,
+          competitorName: competitor.name,
+          domain: competitor.domain,
+          url: `https://${competitor.domain}`,
+          pageType: "homepage",
+          path: "/",
+        });
+      } catch (crawlErr) {
+        console.warn(
+          "[POST /api/competitors] Background baseline crawl notice:",
+          crawlErr,
+        );
+      }
+    })();
 
     return NextResponse.json(
       { success: true, data: competitor },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import {
   Table,
@@ -24,7 +24,14 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Loader2, Search, Users, ShieldAlert, UserCheck, ShieldCheck } from "lucide-react";
+import {
+  Loader2,
+  Search,
+  Users,
+  ShieldAlert,
+  UserCheck,
+  ShieldCheck,
+} from "lucide-react";
 
 interface AdminUser {
   id: string;
@@ -50,7 +57,7 @@ export default function AdminUsers() {
   const [inviteRole, setInviteRole] = useState<"user" | "admin">("user");
   const [inviting, setInviting] = useState(false);
 
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
       const res = await fetch("/api/admin/users");
       const data = await res.json();
@@ -62,10 +69,31 @@ export default function AdminUsers() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchUsers();
+    let ignore = false;
+    async function load() {
+      try {
+        const res = await fetch("/api/admin/users");
+        const data = await res.json();
+        if (!ignore && data.success && Array.isArray(data.data)) {
+          setUsers(data.data);
+        }
+      } catch {
+        if (!ignore) {
+          toast.error("Failed to load users list.");
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
+      }
+    }
+    load();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleToggleStatus = async (user: AdminUser) => {
@@ -81,7 +109,9 @@ export default function AdminUsers() {
       if (data.success) {
         toast.success(`User is now ${nextStatus}`);
         setUsers((prev) =>
-          prev.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u)),
+          prev.map((u) =>
+            u.id === user.id ? { ...u, status: nextStatus } : u,
+          ),
         );
       } else {
         toast.error("Action failed", { description: data.error });
@@ -122,20 +152,22 @@ export default function AdminUsers() {
     e.preventDefault();
     setInviting(true);
     try {
-      // Create user via signup
-      const res = await fetch("/api/auth/signup", {
+      // Provision user via admin invite endpoint
+      const res = await fetch("/api/admin/users/invite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: inviteName,
           email: inviteEmail,
-          password: "TempPassword123!",
+          role: inviteRole,
         }),
       });
       const data = await res.json();
       if (data.success) {
         toast.success("User invited successfully", {
-          description: `Temporary credentials provisioned for ${inviteEmail}`,
+          description: data.data?.temporaryPassword
+            ? `Temporary password: ${data.data.temporaryPassword}`
+            : `Invitation email dispatched to ${inviteEmail}`,
         });
         setInviteOpen(false);
         setInviteEmail("");
@@ -195,7 +227,9 @@ export default function AdminUsers() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <div className="text-2xl font-bold text-emerald-500">{activeUsers}</div>
+            <div className="text-2xl font-bold text-emerald-500">
+              {activeUsers}
+            </div>
           </CardContent>
         </Card>
 
@@ -217,7 +251,9 @@ export default function AdminUsers() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <div className="text-2xl font-bold text-destructive">{suspendedUsers}</div>
+            <div className="text-2xl font-bold text-destructive">
+              {suspendedUsers}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -260,8 +296,12 @@ export default function AdminUsers() {
               {filteredUsers.map((user) => (
                 <TableRow key={user.id}>
                   <TableCell>
-                    <div className="font-medium text-foreground">{user.name}</div>
-                    <div className="text-xs text-muted-foreground">{user.email}</div>
+                    <div className="font-medium text-foreground">
+                      {user.name}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {user.email}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Badge
@@ -278,14 +318,18 @@ export default function AdminUsers() {
                   </TableCell>
                   <TableCell>
                     <Badge
-                      variant={user.status === "active" ? "outline" : "destructive"}
+                      variant={
+                        user.status === "active" ? "outline" : "destructive"
+                      }
                       className="capitalize"
                     >
                       {user.status}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "Baseline"}
+                    {user.createdAt
+                      ? new Date(user.createdAt).toLocaleDateString()
+                      : "Baseline"}
                   </TableCell>
                   <TableCell className="text-right space-x-2">
                     <Button
@@ -297,7 +341,9 @@ export default function AdminUsers() {
                       {user.role === "admin" ? "Make User" : "Make Admin"}
                     </Button>
                     <Button
-                      variant={user.status === "active" ? "destructive" : "secondary"}
+                      variant={
+                        user.status === "active" ? "destructive" : "secondary"
+                      }
                       size="sm"
                       disabled={updatingId === user.id}
                       onClick={() => handleToggleStatus(user)}
@@ -319,7 +365,8 @@ export default function AdminUsers() {
             <DialogHeader>
               <DialogTitle>Add Platform User</DialogTitle>
               <DialogDescription>
-                Provision access for a team member to access the intelligence platform.
+                Provision access for a team member to access the intelligence
+                platform.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">

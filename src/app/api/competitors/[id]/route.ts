@@ -12,11 +12,15 @@ export async function GET(
 ) {
   const session = await getServerSession(request);
   if (!session) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 },
+    );
   }
 
   const { id } = await params;
-  const competitor = await getCompetitorById(id);
+  const orgId = session.user.orgId;
+  const competitor = await getCompetitorById(id, orgId);
   if (!competitor) {
     return NextResponse.json(
       { success: false, error: "Competitor not found" },
@@ -33,16 +37,23 @@ export async function DELETE(
 ) {
   const session = await getServerSession(request);
   if (!session) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 },
+    );
   }
 
   const { id } = await params;
-  const competitor = await getCompetitorById(id);
+  const orgId = session.user.orgId;
+  const competitor = await getCompetitorById(id, orgId);
   if (!competitor) {
-    return NextResponse.json({ success: false, error: "Competitor not found" }, { status: 404 });
+    return NextResponse.json(
+      { success: false, error: "Competitor not found" },
+      { status: 404 },
+    );
   }
 
-  await deleteCompetitor(id);
+  await deleteCompetitor(id, orgId);
   return NextResponse.json({ success: true, message: "Competitor deleted" });
 }
 
@@ -52,11 +63,15 @@ export async function PATCH(
 ) {
   const session = await getServerSession(request);
   if (!session) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 },
+    );
   }
 
   const { id } = await params;
-  const updated = await toggleCompetitorMonitoring(id);
+  const orgId = session.user.orgId;
+  const updated = await toggleCompetitorMonitoring(id, orgId);
   if (!updated) {
     return NextResponse.json(
       { success: false, error: "Competitor not found" },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -59,7 +59,7 @@ export default function AdminMonitoring() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
-  const fetchTelemetry = async () => {
+  const fetchTelemetry = useCallback(async () => {
     try {
       const res = await fetch("/api/admin/monitoring");
       const json = await res.json();
@@ -71,10 +71,31 @@ export default function AdminMonitoring() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchTelemetry();
+    let ignore = false;
+    async function load() {
+      try {
+        const res = await fetch("/api/admin/monitoring");
+        const json = await res.json();
+        if (!ignore && json.success && json.data) {
+          setData(json.data);
+        }
+      } catch {
+        if (!ignore) {
+          toast.error("Failed to load telemetry.");
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
+      }
+    }
+    load();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleTriggerSync = async () => {

@@ -9,9 +9,19 @@ const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
 
 /** Validates the Worker's bearer token */
 function isAuthorized(request: Request): boolean {
-  if (!INTERNAL_API_SECRET) return true; // allow in dev when not configured
+  if (process.env.NODE_ENV === "production" && !INTERNAL_API_SECRET) {
+    console.error(
+      "[Crawler Internal] INTERNAL_API_SECRET not set in production.",
+    );
+    return false;
+  }
+  if (!INTERNAL_API_SECRET) return process.env.NODE_ENV !== "production";
   const authHeader = request.headers.get("Authorization");
-  return authHeader === `Bearer ${INTERNAL_API_SECRET}`;
+  const xSecret = request.headers.get("x-internal-secret");
+  return (
+    authHeader === `Bearer ${INTERNAL_API_SECRET}` ||
+    xSecret === INTERNAL_API_SECRET
+  );
 }
 
 function getNextScanDate(frequency: string): Date {
@@ -190,7 +200,8 @@ export async function POST(request: Request) {
           const comp = await db.query.competitors.findFirst({
             where: eq(schema.competitors.id, body.change.competitorId),
           });
-          const orgId = comp?.orgId || process.env.DEFAULT_ORG_ID || "default-org";
+          const orgId =
+            comp?.orgId || process.env.DEFAULT_ORG_ID || "default-org";
 
           await db.insert(schema.alerts).values({
             id: `alert-${body.change.id}`,

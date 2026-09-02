@@ -4,14 +4,29 @@ import { lte, eq, and } from "drizzle-orm";
 import { triggerImmediateScan } from "@/lib/services/monitoring";
 
 const CRON_SECRET =
-  process.env.CRON_SECRET ||
-  process.env.INTERNAL_API_SECRET ||
-  "";
+  process.env.CRON_SECRET || process.env.INTERNAL_API_SECRET || "";
 
 function isAuthorized(request: Request): boolean {
-  if (!CRON_SECRET) return true; // allow in local dev if unset
+  if (process.env.NODE_ENV === "production" && !CRON_SECRET) {
+    console.error(
+      "[CRON] CRON_SECRET is not configured in production. Rejecting request.",
+    );
+    return false;
+  }
+  if (!CRON_SECRET) {
+    return process.env.NODE_ENV !== "production"; // allow in local dev if unset
+  }
+
   const authHeader = request.headers.get("Authorization");
-  return authHeader === `Bearer ${CRON_SECRET}`;
+  const xSecret = request.headers.get("x-cron-secret");
+  const { searchParams } = new URL(request.url);
+  const querySecret = searchParams.get("secret");
+
+  return (
+    authHeader === `Bearer ${CRON_SECRET}` ||
+    xSecret === CRON_SECRET ||
+    querySecret === CRON_SECRET
+  );
 }
 
 export async function GET(request: Request) {
@@ -85,7 +100,10 @@ export async function POST(request: Request) {
           changesDetected: scanResult.hasChange ? 1 : 0,
         });
       } catch (scanErr) {
-        console.error(`Cron scan error for competitor ${competitor.name}:`, scanErr);
+        console.error(
+          `Cron scan error for competitor ${competitor.name}:`,
+          scanErr,
+        );
         results.push({
           competitorId: competitor.id,
           competitorName: competitor.name,
@@ -106,6 +124,9 @@ export async function POST(request: Request) {
     const message =
       error instanceof Error ? error.message : "Cron execution error";
     console.error("Cron sync endpoint error:", error);
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500 },
+    );
   }
 }

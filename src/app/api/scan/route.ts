@@ -14,14 +14,21 @@ interface ScanRequestBody {
 export async function POST(request: Request) {
   try {
     const session = await getServerSession(request);
-    const clientKey = session?.user?.id || undefined;
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
 
-    // Rate limit: 10 scans per 10 minutes
+    const clientKey = session.user.id;
+
+    // Rate limit: 15 scans per 10 minutes per authenticated user
     const rl = enforceRateLimit(request, {
-      limit: 10,
+      limit: 15,
       windowMs: 10 * 60 * 1000,
       keyPrefix: "scan",
-      customKey: clientKey ? `scan:user:${clientKey}` : undefined,
+      customKey: `scan:user:${clientKey}`,
     });
 
     if (rl.limited && rl.response) {

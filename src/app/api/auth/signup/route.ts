@@ -81,7 +81,7 @@ export async function POST(request: Request) {
           tier: "pro",
         });
 
-        // 2. Provision Admin User with Hashed Password
+        // 2. Provision Workspace User with Hashed Password
         await db.insert(schema.users).values({
           id: userId,
           orgId,
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
           name,
           passwordHash: hashedPassword,
           emailVerified: false,
-          role: "admin",
+          role: "user",
           status: "active",
           lastLoginAt: new Date(),
         });
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
       orgId,
       email: normalizedEmail,
       name,
-      role: "admin",
+      role: "user",
     };
 
     const sessionToken = await createSessionToken(user);
@@ -133,9 +133,11 @@ export async function POST(request: Request) {
 
     return response;
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Signup failed";
+    const message = error instanceof Error ? error.message : "Signup failed";
     console.error("POST /api/auth/signup error:", error);
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500 },
+    );
   }
 }

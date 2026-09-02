@@ -109,7 +109,7 @@ export async function getChanges(
 
 export async function getChangeById(
   id: string,
-  _orgId?: string,
+  orgId?: string,
 ): Promise<Change | null> {
   if (db) {
     try {
@@ -117,6 +117,18 @@ export async function getChangeById(
         where: eq(schema.changes.id, id),
       });
       if (r) {
+        if (orgId) {
+          const comp = await db.query.competitors.findFirst({
+            where: and(
+              eq(schema.competitors.id, r.competitorId),
+              eq(schema.competitors.orgId, orgId),
+            ),
+          });
+          if (!comp) {
+            return null; // Change belongs to a competitor in another organization
+          }
+        }
+
         return {
           id: r.id,
           competitorId: r.competitorId,

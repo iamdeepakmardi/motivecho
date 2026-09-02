@@ -11,6 +11,8 @@
     "deploy:all": "opennextjs-cloudflare build && opennextjs-cloudflare deploy && cd workers/crawler && wrangler deploy --config ./wrangler.toml",
     "preview": "opennextjs-cloudflare preview",
     "start": "next start",
+    "db:push": "drizzle-kit push",
+    "db:generate": "drizzle-kit generate",
     "lint": "eslint .",
     "clean": "next clean"
   },

@@ -13,25 +13,22 @@ declare global {
 const fullSchema = { ...schema, ...relations };
 
 function createDbClient() {
-  if (
-    !connectionString ||
-    (connectionString.includes("localhost:5432/competitor_radar") &&
-      !process.env.ENABLE_LOCAL_PG)
-  ) {
+  const connStr = process.env.DATABASE_URL;
+  if (!connStr || connStr.includes("placeholder") || connStr.length < 10) {
     return null;
   }
 
   try {
     const isPooler =
-      connectionString.includes("pooler.supabase.com") ||
-      connectionString.includes(":6543") ||
-      connectionString.includes("pgbouncer=true");
-    const client = postgres(connectionString, {
+      connStr.includes("pooler.supabase.com") ||
+      connStr.includes(":6543") ||
+      connStr.includes("pgbouncer=true");
+    const client = postgres(connStr, {
       prepare: !isPooler, // Disable prepared statements when connecting through Supabase Transaction Pooler / Hyperdrive
       max: isPooler ? 5 : 10,
       idle_timeout: 20,
       connect_timeout: 10,
-      ssl: connectionString.includes("localhost")
+      ssl: connStr.includes("localhost")
         ? false
         : { rejectUnauthorized: false },
     });
@@ -45,7 +42,7 @@ function createDbClient() {
   }
 }
 
-export const db = globalThis._db ?? createDbClient();
+export const db = createDbClient();
 
 if (process.env.NODE_ENV !== "production" && db) {
   globalThis._db = db;

@@ -5,9 +5,19 @@ import { db, schema } from "@/lib/db";
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
 
 function isAuthorized(request: Request): boolean {
-  if (!INTERNAL_API_SECRET) return true; // allow in dev
+  if (process.env.NODE_ENV === "production" && !INTERNAL_API_SECRET) {
+    console.error(
+      "[InternalVault] INTERNAL_API_SECRET not configured in production.",
+    );
+    return false;
+  }
+  if (!INTERNAL_API_SECRET) return process.env.NODE_ENV !== "production";
   const authHeader = request.headers.get("Authorization");
-  return authHeader === `Bearer ${INTERNAL_API_SECRET}`;
+  const xSecret = request.headers.get("x-internal-secret");
+  return (
+    authHeader === `Bearer ${INTERNAL_API_SECRET}` ||
+    xSecret === INTERNAL_API_SECRET
+  );
 }
 
 /**
@@ -28,7 +38,10 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
 
-    const domain = (body.domain || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
+    const domain = (body.domain || "")
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "")
+      .toLowerCase();
     if (!domain) {
       return NextResponse.json(
         { success: false, error: "domain is required" },
@@ -58,7 +71,8 @@ export async function POST(request: Request) {
         afterSnippet: c.after || c.afterSnippet || null,
         beforeScreenshotUrl: c.beforeScreenshotUrl || null,
         afterScreenshotUrl: c.afterScreenshotUrl || null,
-        aiExplanation: c.aiExplanation || "Automated change detected by crawler.",
+        aiExplanation:
+          c.aiExplanation || "Automated change detected by crawler.",
         impact: c.impact || "medium",
         detectedAt: c.detectedAt || new Date().toISOString(),
       });
@@ -69,7 +83,9 @@ export async function POST(request: Request) {
       try {
         const s = body.snapshot;
         await db.insert(schema.globalSnapshots).values({
-          id: s.id || `gsnap-${Date.now()}-${domain.replace(/[^a-zA-Z0-9]/g, "_")}`,
+          id:
+            s.id ||
+            `gsnap-${Date.now()}-${domain.replace(/[^a-zA-Z0-9]/g, "_")}`,
           domain,
           pageType: s.pageType || "homepage",
           url: s.url || `https://${domain}`,

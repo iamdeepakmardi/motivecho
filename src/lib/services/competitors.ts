@@ -20,10 +20,8 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
-          monitoringFrequency: (r.monitoringFrequency as
-            | "hourly"
-            | "daily"
-            | "weekly") || "daily",
+          monitoringFrequency:
+            (r.monitoringFrequency as "hourly" | "daily" | "weekly") || "daily",
           status: (r.status as "active" | "paused" | "error") || "active",
           riskScore: r.riskScore ?? 0,
           changesCount: r.changesCount ?? 0,
@@ -49,7 +47,10 @@ export async function getCompetitorById(
   if (db) {
     try {
       const condition = orgId
-        ? and(eq(schema.competitors.id, id), eq(schema.competitors.orgId, orgId))
+        ? and(
+            eq(schema.competitors.id, id),
+            eq(schema.competitors.orgId, orgId),
+          )
         : eq(schema.competitors.id, id);
 
       const r = await db.query.competitors.findFirst({
@@ -62,10 +63,8 @@ export async function getCompetitorById(
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
-          monitoringFrequency: (r.monitoringFrequency as
-            | "hourly"
-            | "daily"
-            | "weekly") || "daily",
+          monitoringFrequency:
+            (r.monitoringFrequency as "hourly" | "daily" | "weekly") || "daily",
           status: (r.status as "active" | "paused" | "error") || "active",
           riskScore: r.riskScore ?? 0,
           changesCount: r.changesCount ?? 0,
@@ -112,6 +111,7 @@ export async function createCompetitor(
 
   if (db) {
     try {
+      // 1. Insert Competitor Record
       await db.insert(schema.competitors).values({
         id: newComp.id,
         orgId,
@@ -129,8 +129,37 @@ export async function createCompetitor(
         currentPricingSummary: newComp.currentPricingSummary,
         featureCategories: newComp.featureCategories,
       });
+
+      // 2. Insert Default Homepage Competitor Page
+      const rootPageId = `page-${newComp.id}-root`;
+      await db
+        .insert(schema.competitorPages)
+        .values({
+          id: rootPageId,
+          competitorId: newComp.id,
+          pageType: "homepage",
+          url: `https://${newComp.domain}`,
+          path: "/",
+          status: "active",
+          discoveredVia: "manual",
+          lastCrawledAt: null,
+        })
+        .onConflictDoNothing();
+
+      // 3. Insert Monitoring Job so automated background cron picks it up immediately
+      await db
+        .insert(schema.monitoringJobs)
+        .values({
+          id: `job-${newComp.id}`,
+          competitorId: newComp.id,
+          pagesMonitored: 1,
+          lastScanAt: new Date(),
+          nextScanAt: new Date(), // Due immediately for initial baseline
+          status: "active",
+        })
+        .onConflictDoNothing();
     } catch (err) {
-      console.warn("DB insert failed, cached in memory:", err);
+      console.warn("DB competitor creation notice:", err);
     }
   }
 
@@ -145,7 +174,10 @@ export async function deleteCompetitor(
   if (db) {
     try {
       const condition = orgId
-        ? and(eq(schema.competitors.id, id), eq(schema.competitors.orgId, orgId))
+        ? and(
+            eq(schema.competitors.id, id),
+            eq(schema.competitors.orgId, orgId),
+          )
         : eq(schema.competitors.id, id);
 
       await db.delete(schema.competitors).where(condition);
@@ -170,7 +202,10 @@ export async function toggleCompetitorMonitoring(
   if (db) {
     try {
       const condition = orgId
-        ? and(eq(schema.competitors.id, id), eq(schema.competitors.orgId, orgId))
+        ? and(
+            eq(schema.competitors.id, id),
+            eq(schema.competitors.orgId, orgId),
+          )
         : eq(schema.competitors.id, id);
 
       await db

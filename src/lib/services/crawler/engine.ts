@@ -72,12 +72,7 @@ async function getPreviousSnapshot(
 ): Promise<StoredSnapshot | null> {
   const cacheKey = `${competitorId}:${pageId}`;
 
-  // 1. Check in-memory store
-  if (memorySnapshots.has(cacheKey)) {
-    return memorySnapshots.get(cacheKey)!;
-  }
-
-  // 2. Check Database if available
+  // 1. Prioritize Database (single source of truth across serverless instances)
   if (db) {
     try {
       const record = await db.query.snapshots.findFirst({
@@ -100,8 +95,13 @@ async function getPreviousSnapshot(
         return snap;
       }
     } catch (err) {
-      console.warn("[Crawl Engine] DB snapshot lookup skipped:", err);
+      console.warn("[Crawl Engine] DB snapshot lookup fallback:", err);
     }
+  }
+
+  // 2. Fallback to in-memory store if DB is offline or returned no records
+  if (memorySnapshots.has(cacheKey)) {
+    return memorySnapshots.get(cacheKey)!;
   }
 
   return null;
@@ -254,12 +254,15 @@ export async function runCompetitorCrawl(
     params.pageId ||
     `page-${params.competitorId}-${path.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
 
-  logger.info(`[Crawl Engine] Starting crawl for ${competitorName} (${targetUrl})`, {
-    service: "crawler-engine",
-    competitorId: params.competitorId,
-    pageId,
-    url: targetUrl,
-  });
+  logger.info(
+    `[Crawl Engine] Starting crawl for ${competitorName} (${targetUrl})`,
+    {
+      service: "crawler-engine",
+      competitorId: params.competitorId,
+      pageId,
+      url: targetUrl,
+    },
+  );
 
   // 2. Fetch live website HTML
   let rawHtml = "";
@@ -397,7 +400,10 @@ export async function runCompetitorCrawl(
           })
           .where(eq(schema.competitorPages.id, pageId));
       } catch (pageUpdateErr) {
-        console.warn("[Crawl Engine] Update competitorPage baseline notice:", pageUpdateErr);
+        console.warn(
+          "[Crawl Engine] Update competitorPage baseline notice:",
+          pageUpdateErr,
+        );
       }
     }
 
@@ -511,7 +517,10 @@ export async function runCompetitorCrawl(
         })
         .where(eq(schema.competitorPages.id, pageId));
     } catch (pageUpdateErr) {
-      console.warn("[Crawl Engine] Update competitorPage change notice:", pageUpdateErr);
+      console.warn(
+        "[Crawl Engine] Update competitorPage change notice:",
+        pageUpdateErr,
+      );
     }
   }
 
@@ -619,59 +628,64 @@ export async function runCompetitorCrawl(
     storageHtmlKey: htmlStorageKey,
   });
 
-    // 11. If High Impact, dispatch Resend email notification and webhooks to real recipients
-    if (aiOutput.impact === "high") {
-      try {
-        const recipients = await getHighImpactAlertRecipients();
-        const changeUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes/${changeRecord.id}`;
-        
-        for (const recipientEmail of recipients) {
-          await sendHighImpactAlertEmail({
-            to: recipientEmail,
-            competitorName,
-            competitorDomain: cleanDomain,
-            changeTitle: aiOutput.title,
-            changeType: aiOutput.type,
-            impact: aiOutput.impact,
-            aiExplanation: aiOutput.aiExplanation,
-            whyItMatters: aiOutput.whyItMatters,
-            recommendedAction: aiOutput.recommendedAction,
-            changeUrl,
-          });
-        }
+  // 11. If High Impact, dispatch Resend email notification and webhooks to real recipients
+  if (aiOutput.impact === "high") {
+    try {
+      const recipients = await getHighImpactAlertRecipients();
+      const changeUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes/${changeRecord.id}`;
 
-        // Dispatch to Slack & Discord webhooks if configured
-        if (db) {
-          try {
-            const userSettings = await db.query.userNotificationSettings.findMany();
-            for (const s of userSettings) {
-              const webhookPayload = {
-                competitorName,
-                domain: cleanDomain,
-                changeTitle: aiOutput.title,
-                changeType: aiOutput.type,
-                impact: aiOutput.impact,
-                aiExplanation: aiOutput.aiExplanation,
-                whyItMatters: aiOutput.whyItMatters,
-                recommendedAction: aiOutput.recommendedAction,
-                changeUrl,
-              };
-
-              if (s.discordWebhookUrl) {
-                sendDiscordWebhook(s.discordWebhookUrl, webhookPayload).catch(() => {});
-              }
-              if (s.slackWebhookUrl) {
-                sendSlackWebhook(s.slackWebhookUrl, webhookPayload).catch(() => {});
-              }
-            }
-          } catch (hookErr) {
-            console.warn("[Crawl Engine] Webhook dispatch notice:", hookErr);
-          }
-        }
-      } catch (emailErr) {
-        console.warn("[Crawl Engine] Email/Webhook dispatch skipped:", emailErr);
+      for (const recipientEmail of recipients) {
+        await sendHighImpactAlertEmail({
+          to: recipientEmail,
+          competitorName,
+          competitorDomain: cleanDomain,
+          changeTitle: aiOutput.title,
+          changeType: aiOutput.type,
+          impact: aiOutput.impact,
+          aiExplanation: aiOutput.aiExplanation,
+          whyItMatters: aiOutput.whyItMatters,
+          recommendedAction: aiOutput.recommendedAction,
+          changeUrl,
+        });
       }
+
+      // Dispatch to Slack & Discord webhooks if configured
+      if (db) {
+        try {
+          const userSettings =
+            await db.query.userNotificationSettings.findMany();
+          for (const s of userSettings) {
+            const webhookPayload = {
+              competitorName,
+              domain: cleanDomain,
+              changeTitle: aiOutput.title,
+              changeType: aiOutput.type,
+              impact: aiOutput.impact,
+              aiExplanation: aiOutput.aiExplanation,
+              whyItMatters: aiOutput.whyItMatters,
+              recommendedAction: aiOutput.recommendedAction,
+              changeUrl,
+            };
+
+            if (s.discordWebhookUrl) {
+              sendDiscordWebhook(s.discordWebhookUrl, webhookPayload).catch(
+                () => {},
+              );
+            }
+            if (s.slackWebhookUrl) {
+              sendSlackWebhook(s.slackWebhookUrl, webhookPayload).catch(
+                () => {},
+              );
+            }
+          }
+        } catch (hookErr) {
+          console.warn("[Crawl Engine] Webhook dispatch notice:", hookErr);
+        }
+      }
+    } catch (emailErr) {
+      console.warn("[Crawl Engine] Email/Webhook dispatch skipped:", emailErr);
     }
+  }
 
   return {
     competitorId: params.competitorId,

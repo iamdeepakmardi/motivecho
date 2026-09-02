@@ -1,0 +1,166 @@
+import { NextResponse } from "next/server";
+import { db, schema } from "@/lib/db";
+import { eq, gte, and, inArray, desc } from "drizzle-orm";
+import { sendWeeklyDigestEmail } from "@/lib/services/email/resend";
+import { subDays, format } from "date-fns";
+
+const CRON_SECRET =
+  process.env.CRON_SECRET || process.env.INTERNAL_API_SECRET || "";
+
+function isAuthorized(request: Request): boolean {
+  if (process.env.NODE_ENV === "production" && !CRON_SECRET) {
+    console.error(
+      "[CRON] CRON_SECRET is not configured in production. Rejecting request.",
+    );
+    return false;
+  }
+  if (!CRON_SECRET) {
+    return process.env.NODE_ENV !== "production";
+  }
+
+  const authHeader = request.headers.get("Authorization");
+  const xSecret = request.headers.get("x-cron-secret");
+  const { searchParams } = new URL(request.url);
+  const querySecret = searchParams.get("secret");
+
+  return (
+    authHeader === `Bearer ${CRON_SECRET}` ||
+    xSecret === CRON_SECRET ||
+    querySecret === CRON_SECRET
+  );
+}
+
+export async function GET(request: Request) {
+  return POST(request);
+}
+
+export async function POST(request: Request) {
+  if (!isAuthorized(request)) {
+    return NextResponse.json(
+      { success: false, error: "Unauthorized cron execution" },
+      { status: 401 },
+    );
+  }
+
+  const startTime = Date.now();
+
+  try {
+    if (!db) {
+      return NextResponse.json({
+        success: true,
+        message: "No database connected. Weekly digest skipped in memory mode.",
+        sent: 0,
+      });
+    }
+
+    // 1. Fetch users with weeklyDigestEmail enabled
+    const subscribedSettings = await db.query.userNotificationSettings.findMany(
+      {
+        where: eq(schema.userNotificationSettings.weeklyDigestEmail, true),
+      },
+    );
+
+    if (subscribedSettings.length === 0) {
+      return NextResponse.json({
+        success: true,
+        message: "No users currently subscribed to weekly digest.",
+        sent: 0,
+      });
+    }
+
+    const sevenDaysAgo = subDays(new Date(), 7);
+    const dateRangeLabel = `${format(sevenDaysAgo, "MMM d")} - ${format(new Date(), "MMM d, yyyy")}`;
+    const reportUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/reports`;
+
+    let totalSent = 0;
+    const errors: string[] = [];
+
+    for (const setting of subscribedSettings) {
+      try {
+        const user = await db.query.users.findFirst({
+          where: eq(schema.users.id, setting.userId),
+        });
+
+        if (!user || !user.email || user.status === "suspended") continue;
+
+        const orgId = user.orgId || "default-org";
+
+        // Fetch competitors belonging to this organization
+        const orgCompetitors = await db.query.competitors.findMany({
+          where: eq(schema.competitors.orgId, orgId),
+        });
+
+        if (orgCompetitors.length === 0) continue;
+
+        const competitorIds = orgCompetitors.map((c) => c.id);
+
+        // Fetch changes from the past 7 days for these competitors
+        const recentChanges = await db.query.changes.findMany({
+          where: and(
+            inArray(schema.changes.competitorId, competitorIds),
+            gte(schema.changes.detectedAt, sevenDaysAgo),
+          ),
+          orderBy: [desc(schema.changes.detectedAt)],
+          limit: 20,
+        });
+
+        // Even if 0 changes, notify user that monitoring remained steady or format digest
+        const competitorMap = new Map(
+          orgCompetitors.map((c) => [c.id, c.name]),
+        );
+
+        const topChanges = recentChanges.slice(0, 5).map((c) => ({
+          competitorName:
+            competitorMap.get(c.competitorId) || "Tracked Competitor",
+          title: c.title,
+          impact: c.impact || "medium",
+          aiExplanation: c.aiExplanation || "",
+        }));
+
+        const highImpactCount = recentChanges.filter(
+          (c) => c.impact === "high",
+        ).length;
+
+        const summary =
+          recentChanges.length > 0
+            ? `${recentChanges.length} competitor update(s) detected across ${orgCompetitors.length} tracked competitor(s), including ${highImpactCount} high-impact strategic move(s).`
+            : `All ${orgCompetitors.length} tracked competitor(s) monitored actively. No major positioning shifts recorded this week.`;
+
+        await sendWeeklyDigestEmail({
+          to: user.email,
+          periodLabel: dateRangeLabel,
+          competitorsCount: orgCompetitors.length,
+          changesCount: recentChanges.length,
+          highImpactCount,
+          executiveSummary: summary,
+          topChanges,
+          reportUrl,
+        });
+
+        totalSent++;
+      } catch (userErr) {
+        console.error(
+          `Error sending weekly digest to user ${setting.userId}:`,
+          userErr,
+        );
+        errors.push(String(userErr));
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: `Weekly digest sent to ${totalSent} recipient(s).`,
+      sent: totalSent,
+      errors: errors.length > 0 ? errors : undefined,
+      durationMs: Date.now() - startTime,
+    });
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : "Weekly digest error";
+    console.error("Weekly digest cron error:", error);
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500 },
+    );
+  }
+}

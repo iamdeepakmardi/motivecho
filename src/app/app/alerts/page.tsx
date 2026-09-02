@@ -48,11 +48,20 @@ export default function AlertsList() {
   const startIndex = (effectivePage - 1) * pageSize;
   const paginatedAlerts = activeAlerts.slice(startIndex, startIndex + pageSize);
 
-  const handleMarkAllRead = () => {
+  const handleMarkAllRead = async () => {
     activeAlerts.forEach((a) => {
       if (!a.read) markAlertRead(a.id);
     });
-    toast.success("All alerts marked as read");
+    try {
+      await fetch("/api/alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mark_all_read" }),
+      });
+      toast.success("All alerts marked as read");
+    } catch {
+      toast.error("Failed to mark all alerts as read");
+    }
   };
 
   if (activeAlerts.length === 0) {

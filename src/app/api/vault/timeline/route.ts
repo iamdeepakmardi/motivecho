@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDomainTimeline, getGlobalDomains } from "@/lib/services/vault";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
+import { getServerSession } from "@/lib/auth/server";
 
 /**
  * GET /api/vault/timeline?domain=stripe.com&competitorId=...
@@ -25,21 +26,30 @@ export async function GET(request: Request) {
       });
     }
 
-    const cleanDomain = domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
+    const cleanDomain = domain
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "")
+      .toLowerCase();
     const competitorId = searchParams.get("competitorId");
 
     let isVaultUnlocked = false;
     let competitorCreatedAt: Date | null = null;
 
+    // Check organization tier / vault access from session
+    const session = await getServerSession(request);
+    const userOrgId =
+      session?.user?.orgId || process.env.DEFAULT_ORG_ID || "default-org";
+
     if (db) {
       try {
-        // Check organization tier / vault access
-        const defaultOrgId = process.env.DEFAULT_ORG_ID || "default-org";
         const org = await db.query.organizations.findFirst({
-          where: eq(schema.organizations.id, defaultOrgId),
+          where: eq(schema.organizations.id, userOrgId),
         });
 
-        if (org?.vaultUnlockedUntil && new Date(org.vaultUnlockedUntil) > new Date()) {
+        if (
+          org?.vaultUnlockedUntil &&
+          new Date(org.vaultUnlockedUntil) > new Date()
+        ) {
           isVaultUnlocked = true;
         }
 
@@ -59,7 +69,11 @@ export async function GET(request: Request) {
       }
     }
 
-    const timelineData = await getDomainTimeline(cleanDomain, competitorCreatedAt, isVaultUnlocked);
+    const timelineData = await getDomainTimeline(
+      cleanDomain,
+      competitorCreatedAt,
+      isVaultUnlocked,
+    );
 
     return NextResponse.json({
       success: true,

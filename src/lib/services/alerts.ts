@@ -41,10 +41,7 @@ export async function markAlertRead(
         ? and(eq(schema.alerts.id, id), eq(schema.alerts.orgId, orgId))
         : eq(schema.alerts.id, id);
 
-      await db
-        .update(schema.alerts)
-        .set({ read: true })
-        .where(condition);
+      await db.update(schema.alerts).set({ read: true }).where(condition);
     } catch (err) {
       console.warn("DB update failed:", err);
     }
@@ -65,10 +62,7 @@ export async function dismissAlert(
         ? and(eq(schema.alerts.id, id), eq(schema.alerts.orgId, orgId))
         : eq(schema.alerts.id, id);
 
-      await db
-        .update(schema.alerts)
-        .set({ dismissed: true })
-        .where(condition);
+      await db.update(schema.alerts).set({ dismissed: true }).where(condition);
     } catch (err) {
       console.warn("DB update failed:", err);
     }
@@ -76,5 +70,29 @@ export async function dismissAlert(
   memoryAlerts = memoryAlerts.map((a) =>
     a.id === id ? { ...a, dismissed: true } : a,
   );
+  return true;
+}
+
+export async function markAllAlertsRead(orgId?: string): Promise<boolean> {
+  if (db) {
+    try {
+      if (orgId) {
+        await db
+          .update(schema.alerts)
+          .set({ read: true })
+          .where(
+            and(eq(schema.alerts.orgId, orgId), eq(schema.alerts.read, false)),
+          );
+      } else {
+        await db
+          .update(schema.alerts)
+          .set({ read: true })
+          .where(eq(schema.alerts.read, false));
+      }
+    } catch (err) {
+      console.warn("DB markAllAlertsRead failed:", err);
+    }
+  }
+  memoryAlerts = memoryAlerts.map((a) => ({ ...a, read: true }));
   return true;
 }

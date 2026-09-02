@@ -8,11 +8,14 @@ export async function GET(
 ) {
   const session = await getServerSession(request);
   if (!session) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 },
+    );
   }
 
   const { id } = await params;
-  const change = await getChangeById(id);
+  const change = await getChangeById(id, session.user.orgId);
   if (!change) {
     return NextResponse.json(
       { success: false, error: "Change not found" },
@@ -28,7 +31,10 @@ export async function PATCH(
 ) {
   const session = await getServerSession(request);
   if (!session) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 },
+    );
   }
 
   const { id } = await params;
