@@ -167,28 +167,25 @@ async function writeCrawlRun(params: {
 }
 
 /**
- * Fetches email addresses for users with high-impact email notifications enabled.
- * Falls back to env var ALERT_EMAIL if DB is unavailable.
+ * Fetches email addresses for users in the competitor's organization with high-impact alerts enabled.
  */
-async function getHighImpactAlertRecipients(): Promise<string[]> {
-  const fallback =
-    process.env.ALERT_EMAIL || process.env.RESEND_FROM_EMAIL || "";
-
-  if (db) {
+async function getHighImpactAlertRecipients(
+  competitorOrgId?: string,
+): Promise<string[]> {
+  if (db && competitorOrgId) {
     try {
-      const settings = await db.query.userNotificationSettings.findMany({
-        where: eq(schema.userNotificationSettings.highImpactEmail, true),
+      const orgUsers = await db.query.users.findMany({
+        where: eq(schema.users.orgId, competitorOrgId),
       });
 
-      if (settings.length > 0) {
-        // Join with users table to get email addresses
-        const userIds = settings.map((s) => s.userId);
+      if (orgUsers.length > 0) {
         const recipients: string[] = [];
-        for (const userId of userIds) {
-          const user = await db.query.users.findFirst({
-            where: eq(schema.users.id, userId),
+        for (const user of orgUsers) {
+          const pref = await db.query.userNotificationSettings.findFirst({
+            where: eq(schema.userNotificationSettings.userId, user.id),
           });
-          if (user?.email) {
+          // Enabled by default if preference row does not exist
+          if (!pref || pref.highImpactEmail) {
             recipients.push(user.email);
           }
         }
@@ -196,13 +193,15 @@ async function getHighImpactAlertRecipients(): Promise<string[]> {
       }
     } catch (err) {
       console.warn(
-        "[Crawl Engine] Could not fetch notification recipients:",
+        "[Crawl Engine] Could not fetch org notification recipients:",
         err,
       );
     }
   }
 
-  return fallback ? [fallback] : [];
+  // Development/fallback address only
+  const fallback = process.env.ALERT_EMAIL || "";
+  return fallback && process.env.NODE_ENV !== "production" ? [fallback] : [];
 }
 
 /**
@@ -224,21 +223,38 @@ export async function runCompetitorCrawl(
   // 1. Resolve competitor & page info
   let competitorName = params.competitorName || "Competitor";
   let domain = params.domain || "example.com";
+  let competitorOrgId: string | undefined;
   let defaultUrl =
     params.url ||
     (params.domain ? `https://${params.domain}` : "https://example.com");
 
   try {
-    if (!params.domain || !params.competitorName) {
+    if (db) {
+      const compDb = await db.query.competitors.findFirst({
+        where: eq(schema.competitors.id, params.competitorId),
+      });
+      if (compDb) {
+        competitorOrgId = compDb.orgId || undefined;
+        if (!params.competitorName) competitorName = compDb.name;
+        if (!params.domain) domain = compDb.domain;
+        defaultUrl = `https://${compDb.domain}`;
+      }
+    }
+  } catch (err) {
+    console.warn("[Crawl Engine] Error looking up competitor DB record:", err);
+  }
+
+  if (!params.domain || !params.competitorName) {
+    try {
       const comp = await getCompetitorById(params.competitorId);
       if (comp) {
         competitorName = comp.name;
         domain = comp.domain;
         defaultUrl = `https://${comp.domain}`;
       }
+    } catch (err) {
+      console.warn("[Crawl Engine] Error looking up competitor:", err);
     }
-  } catch (err) {
-    console.warn("[Crawl Engine] Error looking up competitor:", err);
   }
 
   const cleanDomain = domain.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -261,6 +277,7 @@ export async function runCompetitorCrawl(
       competitorId: params.competitorId,
       pageId,
       url: targetUrl,
+      orgId: competitorOrgId,
     },
   );
 
@@ -297,6 +314,42 @@ export async function runCompetitorCrawl(
         </body>
       </html>
     `;
+  }
+
+  // 2b. Bot Protection & Anti-Scraping Challenge Detection
+  const isBotChallenge =
+    rawHtml.includes("cf-chl-bypass") ||
+    rawHtml.includes("<title>Just a moment...</title>") ||
+    rawHtml.includes("Cloudflare Ray ID") ||
+    rawHtml.includes("Attention Required! | Cloudflare") ||
+    rawHtml.includes("Checking your browser before accessing") ||
+    (httpStatus === 403 && rawHtml.toLowerCase().includes("cloudflare"));
+
+  if (isBotChallenge) {
+    logger.warn(
+      `[Crawl Engine] Bot challenge / Cloudflare protection detected on ${targetUrl}. Skipping diff to prevent false alerts.`,
+      { competitorId: params.competitorId, url: targetUrl },
+    );
+    await writeCrawlRun({
+      id: crawlRunId,
+      competitorPageId: pageId,
+      status: "failed",
+      httpStatus: 403,
+      durationMs: Date.now() - startTime,
+      usedBrowser: false,
+      errorMessage:
+        "Blocked by target website bot protection (Cloudflare/CAPTCHA challenge).",
+    });
+    return {
+      competitorId: params.competitorId,
+      pageId,
+      competitorName,
+      url: targetUrl,
+      path,
+      hasChange: false,
+      sha256Hash: "blocked",
+      durationMs: Date.now() - startTime,
+    };
   }
 
   // 3. Normalize DOM & Compute SHA-256 Hash
@@ -631,7 +684,7 @@ export async function runCompetitorCrawl(
   // 11. If High Impact, dispatch Resend email notification and webhooks to real recipients
   if (aiOutput.impact === "high") {
     try {
-      const recipients = await getHighImpactAlertRecipients();
+      const recipients = await getHighImpactAlertRecipients(competitorOrgId);
       const changeUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes/${changeRecord.id}`;
 
       for (const recipientEmail of recipients) {
@@ -649,12 +702,19 @@ export async function runCompetitorCrawl(
         });
       }
 
-      // Dispatch to Slack & Discord webhooks if configured
-      if (db) {
+      // Dispatch to Slack & Discord webhooks strictly for this organization's members
+      if (db && competitorOrgId) {
         try {
-          const userSettings =
-            await db.query.userNotificationSettings.findMany();
-          for (const s of userSettings) {
+          const orgUsers = await db.query.users.findMany({
+            where: eq(schema.users.orgId, competitorOrgId),
+          });
+
+          for (const u of orgUsers) {
+            const s = await db.query.userNotificationSettings.findFirst({
+              where: eq(schema.userNotificationSettings.userId, u.id),
+            });
+            if (!s) continue;
+
             const webhookPayload = {
               competitorName,
               domain: cleanDomain,

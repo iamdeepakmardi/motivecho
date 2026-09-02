@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Search, RefreshCw, Loader2, Globe, ExternalLink } from "lucide-react";
+import Image from "next/image";
 
 interface AdminCompetitorItem {
   id: string;
@@ -175,9 +176,12 @@ export default function AdminCompetitors() {
                       <div className="flex items-center gap-2.5">
                         <div className="h-7 w-7 rounded bg-muted border flex items-center justify-center overflow-hidden shrink-0">
                           {comp.logoUrl ? (
-                            <img
+                            <Image
                               src={comp.logoUrl}
                               alt={comp.name}
+                              width={16}
+                              height={16}
+                              unoptimized
                               className="h-4 w-4 object-contain"
                             />
                           ) : (

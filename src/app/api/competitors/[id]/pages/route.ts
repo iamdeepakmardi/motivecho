@@ -15,10 +15,21 @@ export async function GET(
   try {
     const session = await getServerSession(request);
     if (!session) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
     }
 
     const { id: competitorId } = await params;
+
+    const comp = await getCompetitorById(competitorId, session.user.orgId);
+    if (!comp) {
+      return NextResponse.json(
+        { success: false, error: "Competitor not found" },
+        { status: 404 },
+      );
+    }
 
     if (db) {
       try {
@@ -47,7 +58,8 @@ export async function GET(
 
     return NextResponse.json({ success: true, data: [] });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to fetch pages";
+    const message =
+      error instanceof Error ? error.message : "Failed to fetch pages";
     return NextResponse.json(
       { success: false, error: message },
       { status: 500 },
@@ -62,24 +74,25 @@ export async function POST(
   try {
     const session = await getServerSession(request);
     if (!session) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
     }
 
     const { id: competitorId } = await params;
-    const body = await request.json().catch(() => ({}));
-    const { inputUrl, competitorDomain, competitorName } = body;
-
-    // 1. Resolve competitor domain
-    let domain = competitorDomain;
-    let name = competitorName || "Competitor";
-
-    if (!domain) {
-      const comp = await getCompetitorById(competitorId);
-      if (comp) {
-        domain = comp.domain;
-        name = comp.name;
-      }
+    const comp = await getCompetitorById(competitorId, session.user.orgId);
+    if (!comp) {
+      return NextResponse.json(
+        { success: false, error: "Competitor not found" },
+        { status: 404 },
+      );
     }
+
+    const body = await request.json().catch(() => ({}));
+    const { inputUrl } = body;
+    const domain = comp.domain;
+    const name = comp.name;
 
     if (!domain) {
       return NextResponse.json(
@@ -167,7 +180,8 @@ export async function POST(
       },
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to add competitor page";
+    const message =
+      error instanceof Error ? error.message : "Failed to add competitor page";
     console.error("POST /api/competitors/[id]/pages error:", error);
     return NextResponse.json(
       {
@@ -186,7 +200,10 @@ export async function DELETE(
   try {
     const session = await getServerSession(request);
     if (!session) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
     }
 
     const { id: competitorId } = await params;
@@ -217,7 +234,8 @@ export async function DELETE(
 
     return NextResponse.json({ success: true, message: "Page removed" });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to delete page";
+    const message =
+      error instanceof Error ? error.message : "Failed to delete page";
     return NextResponse.json(
       { success: false, error: message },
       { status: 500 },

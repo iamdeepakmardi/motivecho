@@ -2,6 +2,7 @@
 
 import { useState, useEffect, use } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -20,7 +21,13 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PaywallModal } from "@/components/vault/PaywallModal";
 import { useAppStore } from "@/lib/mock-data/store";
@@ -48,7 +55,9 @@ export default function DomainTimelinePage({
   useEffect(() => {
     async function loadTimeline() {
       try {
-        const res = await fetch(`/api/vault/timeline?domain=${encodeURIComponent(domain)}`);
+        const res = await fetch(
+          `/api/vault/timeline?domain=${encodeURIComponent(domain)}`,
+        );
         const data = await res.json();
         if (data.success && data.data) {
           setDomainInfo(data.data.domainInfo);
@@ -85,9 +94,14 @@ export default function DomainTimelinePage({
       highImpactChangesCount: 0,
       lastChangeAt: new Date().toISOString(),
       currentHeadline: `${name} provides modern cloud and digital solutions.`,
-      currentPositioning: "Leading platform in digital and software technology.",
+      currentPositioning:
+        "Leading platform in digital and software technology.",
       currentPricingSummary: "Tiered SaaS subscription and enterprise plans.",
-      featureCategories: ["Core Platform", "Developer APIs", "Enterprise Security"],
+      featureCategories: [
+        "Core Platform",
+        "Developer APIs",
+        "Enterprise Security",
+      ],
     });
 
     toast.success(`${name} added to your active competitors!`, {
@@ -116,13 +130,13 @@ export default function DomainTimelinePage({
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl bg-muted border flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
               {domainInfo?.logoUrl ? (
-                <img
+                <Image
                   src={domainInfo.logoUrl}
                   alt={displayName}
+                  width={32}
+                  height={32}
+                  unoptimized
                   className="h-8 w-8 object-contain"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = "none";
-                  }}
                 />
               ) : (
                 <Globe className="h-7 w-7 text-muted-foreground" />
@@ -130,7 +144,9 @@ export default function DomainTimelinePage({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight">{displayName}</h1>
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {displayName}
+                </h1>
                 <Badge variant="outline" className="text-xs">
                   {domainInfo?.industry || "Technology"}
                 </Badge>
@@ -158,9 +174,7 @@ export default function DomainTimelinePage({
                     : "January 2024"}
                 </span>
                 <span>•</span>
-                <span>
-                  {timeline.length} total changes in archive
-                </span>
+                <span>{timeline.length} total changes in archive</span>
               </div>
             </div>
           </div>
@@ -203,10 +217,13 @@ export default function DomainTimelinePage({
             </div>
             <div>
               <div className="text-sm font-semibold">
-                🔒 {lockedCount} older competitive changes are locked in the Radar Vault
+                🔒 {lockedCount} older competitive changes are locked in the
+                Radar Vault
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">
-                Free view includes recent activity. Upgrade to Radar Vault Pro to reveal full before/after snapshots and AI impact analysis for all {timeline.length} historical moves.
+                Free view includes recent activity. Upgrade to Radar Vault Pro
+                to reveal full before/after snapshots and AI impact analysis for
+                all {timeline.length} historical moves.
               </div>
             </div>
           </div>
@@ -239,150 +256,175 @@ export default function DomainTimelinePage({
               <Activity className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="font-semibold text-base">Continuous Monitoring Active</h3>
+              <h3 className="font-semibold text-base">
+                Continuous Monitoring Active
+              </h3>
               <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                Initial baseline snapshot is captured for {displayName}. When the crawler detects a live content update, pricing change, or redesign, the before/after comparison and AI analysis will appear here.
+                Initial baseline snapshot is captured for {displayName}. When
+                the crawler detects a live content update, pricing change, or
+                redesign, the before/after comparison and AI analysis will
+                appear here.
               </p>
             </div>
           </Card>
         ) : (
           <div className="space-y-4 relative before:absolute before:inset-0 before:left-4 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-primary/40 before:via-border before:to-transparent">
             {timeline.map((item, idx) => {
-            if (item.isLocked) {
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => setIsPaywallOpen(true)}
-                  className="relative pl-10 group cursor-pointer"
-                >
-                  {/* Timeline Dot with Lock */}
-                  <div className="absolute left-1.5 top-3.5 h-6 w-6 rounded-full border border-amber-500/40 bg-background text-amber-500 flex items-center justify-center shadow-sm z-10 group-hover:scale-110 transition-transform">
-                    <Lock className="h-3 w-3" />
-                  </div>
+              if (item.isLocked) {
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => setIsPaywallOpen(true)}
+                    className="relative pl-10 group cursor-pointer"
+                  >
+                    {/* Timeline Dot with Lock */}
+                    <div className="absolute left-1.5 top-3.5 h-6 w-6 rounded-full border border-amber-500/40 bg-background text-amber-500 flex items-center justify-center shadow-sm z-10 group-hover:scale-110 transition-transform">
+                      <Lock className="h-3 w-3" />
+                    </div>
 
-                  {/* Blurred Lock Card */}
-                  <Card className="border-dashed border-amber-500/30 bg-amber-500/[0.02] hover:bg-amber-500/[0.05] transition-all p-4 relative overflow-hidden shadow-sm">
-                    <div className="flex items-center justify-between mb-2">
+                    {/* Blurred Lock Card */}
+                    <Card className="border-dashed border-amber-500/30 bg-amber-500/[0.02] hover:bg-amber-500/[0.05] transition-all p-4 relative overflow-hidden shadow-sm">
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant="outline"
+                            className="bg-amber-500/10 text-amber-500 border-amber-500/30 text-[10px]"
+                          >
+                            🔒 LOCKED HISTORICAL CHANGE
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] capitalize"
+                          >
+                            {item.pageType} page
+                            {item.changeType !== item.pageType
+                              ? ` • ${item.changeType}`
+                              : ""}
+                          </Badge>
+                        </div>
+                        <span className="text-xs text-muted-foreground font-mono">
+                          {format(new Date(item.detectedAt), "MMMM yyyy")}
+                        </span>
+                      </div>
+
+                      {/* Headline is visible to show value */}
+                      <div className="font-semibold text-sm text-foreground/90 flex items-center gap-2">
+                        <span>{item.title}</span>
+                      </div>
+
+                      {/* Content is blurred with frosted glass */}
+                      <div className="relative mt-2.5 pt-2 border-t border-dashed border-muted">
+                        <div className="select-none blur-[5px] opacity-40 text-xs space-y-1">
+                          <p>
+                            Historical update recorded by continuous global
+                            radar before your account join date. Contains full
+                            extracted diff and AI strategic implications.
+                          </p>
+                          <div className="grid grid-cols-2 gap-2 mt-2">
+                            <div className="p-2 bg-red-500/10 rounded">
+                              Previous Copy & Structure
+                            </div>
+                            <div className="p-2 bg-green-500/10 rounded">
+                              Modified Content & Pricing Tiers
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Unlock Overlay Trigger */}
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="bg-background/90 backdrop-blur border-amber-500/40 text-amber-600 dark:text-amber-400 text-xs shadow-md group-hover:border-amber-500 transition-colors"
+                          >
+                            <Lock className="mr-1.5 h-3.5 w-3.5" />
+                            Click to Unlock AI Explanation & Visual Diff
+                          </Button>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={item.id} className="relative pl-10 group">
+                  {/* Timeline Dot */}
+                  <div className="absolute left-2.5 top-3.5 h-4 w-4 rounded-full border-2 border-primary bg-background shadow-sm z-10 group-hover:scale-125 transition-transform" />
+
+                  <Card className="border hover:border-primary/40 transition-all p-4 shadow-sm bg-card">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
                         <Badge
                           variant="outline"
-                          className="bg-amber-500/10 text-amber-500 border-amber-500/30 text-[10px]"
+                          className={`text-[10px] capitalize font-medium ${
+                            item.impact === "high"
+                              ? "bg-red-500/10 text-red-500 border-red-500/20"
+                              : item.impact === "medium"
+                                ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                                : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                          }`}
                         >
-                          🔒 LOCKED HISTORICAL CHANGE
+                          {item.impact} impact
                         </Badge>
-                        <Badge variant="outline" className="text-[10px] capitalize">
+                        <Badge
+                          variant="secondary"
+                          className="text-[10px] capitalize"
+                        >
                           {item.pageType} page
-                          {item.changeType !== item.pageType ? ` • ${item.changeType}` : ""}
                         </Badge>
+                        {item.changeType !== item.pageType && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] capitalize"
+                          >
+                            {item.changeType}
+                          </Badge>
+                        )}
                       </div>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        {format(new Date(item.detectedAt), "MMMM yyyy")}
+
+                      <span className="text-xs text-muted-foreground">
+                        {format(
+                          new Date(item.detectedAt),
+                          "MMM d, yyyy 'at' h:mm a",
+                        )}
                       </span>
                     </div>
 
-                    {/* Headline is visible to show value */}
-                    <div className="font-semibold text-sm text-foreground/90 flex items-center gap-2">
-                      <span>{item.title}</span>
-                    </div>
+                    <h3 className="font-semibold text-sm text-foreground mb-1.5">
+                      {item.title}
+                    </h3>
 
-                    {/* Content is blurred with frosted glass */}
-                    <div className="relative mt-2.5 pt-2 border-t border-dashed border-muted">
-                      <div className="select-none blur-[5px] opacity-40 text-xs space-y-1">
-                        <p>
-                          Historical update recorded by continuous global radar before your account join date. Contains full extracted diff and AI strategic implications.
-                        </p>
-                        <div className="grid grid-cols-2 gap-2 mt-2">
-                          <div className="p-2 bg-red-500/10 rounded">Previous Copy & Structure</div>
-                          <div className="p-2 bg-green-500/10 rounded">Modified Content & Pricing Tiers</div>
-                        </div>
-                      </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed mb-3">
+                      {item.aiExplanation}
+                    </p>
 
-                      {/* Unlock Overlay Trigger */}
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="bg-background/90 backdrop-blur border-amber-500/40 text-amber-600 dark:text-amber-400 text-xs shadow-md group-hover:border-amber-500 transition-colors"
-                        >
-                          <Lock className="mr-1.5 h-3.5 w-3.5" />
-                          Click to Unlock AI Explanation & Visual Diff
-                        </Button>
+                    {(item.beforeSnippet || item.afterSnippet) && (
+                      <div className="grid sm:grid-cols-2 gap-2 text-xs pt-2 border-t">
+                        {item.beforeSnippet && (
+                          <div className="p-2.5 rounded-lg bg-red-500/5 border border-red-500/20 text-red-700 dark:text-red-400">
+                            <span className="text-[10px] uppercase font-bold block mb-1 tracking-wider opacity-70">
+                              Before
+                            </span>
+                            <p className="line-clamp-3">{item.beforeSnippet}</p>
+                          </div>
+                        )}
+                        {item.afterSnippet && (
+                          <div className="p-2.5 rounded-lg bg-emerald-500/5 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400">
+                            <span className="text-[10px] uppercase font-bold block mb-1 tracking-wider opacity-70">
+                              After
+                            </span>
+                            <p className="line-clamp-3">{item.afterSnippet}</p>
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    )}
                   </Card>
                 </div>
               );
-            }
-
-            return (
-              <div key={item.id} className="relative pl-10 group">
-                {/* Timeline Dot */}
-                <div className="absolute left-2.5 top-3.5 h-4 w-4 rounded-full border-2 border-primary bg-background shadow-sm z-10 group-hover:scale-125 transition-transform" />
-
-                <Card className="border hover:border-primary/40 transition-all p-4 shadow-sm bg-card">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] capitalize font-medium ${
-                          item.impact === "high"
-                            ? "bg-red-500/10 text-red-500 border-red-500/20"
-                            : item.impact === "medium"
-                              ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
-                              : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                        }`}
-                      >
-                        {item.impact} impact
-                      </Badge>
-                      <Badge variant="secondary" className="text-[10px] capitalize">
-                        {item.pageType} page
-                      </Badge>
-                      {item.changeType !== item.pageType && (
-                        <Badge variant="outline" className="text-[10px] capitalize">
-                          {item.changeType}
-                        </Badge>
-                      )}
-                    </div>
-
-                    <span className="text-xs text-muted-foreground">
-                      {format(new Date(item.detectedAt), "MMM d, yyyy 'at' h:mm a")}
-                    </span>
-                  </div>
-
-                  <h3 className="font-semibold text-sm text-foreground mb-1.5">
-                    {item.title}
-                  </h3>
-
-                  <p className="text-xs text-muted-foreground leading-relaxed mb-3">
-                    {item.aiExplanation}
-                  </p>
-
-                  {(item.beforeSnippet || item.afterSnippet) && (
-                    <div className="grid sm:grid-cols-2 gap-2 text-xs pt-2 border-t">
-                      {item.beforeSnippet && (
-                        <div className="p-2.5 rounded-lg bg-red-500/5 border border-red-500/20 text-red-700 dark:text-red-400">
-                          <span className="text-[10px] uppercase font-bold block mb-1 tracking-wider opacity-70">
-                            Before
-                          </span>
-                          <p className="line-clamp-3">{item.beforeSnippet}</p>
-                        </div>
-                      )}
-                      {item.afterSnippet && (
-                        <div className="p-2.5 rounded-lg bg-emerald-500/5 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400">
-                          <span className="text-[10px] uppercase font-bold block mb-1 tracking-wider opacity-70">
-                            After
-                          </span>
-                          <p className="line-clamp-3">{item.afterSnippet}</p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </Card>
-              </div>
-            );
-          })}
-        </div>
-      )}
+            })}
+          </div>
+        )}
       </div>
 
       {/* Paywall Modal */}

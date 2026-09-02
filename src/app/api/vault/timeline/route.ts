@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDomainTimeline, getGlobalDomains } from "@/lib/services/vault";
 import { db, schema } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
 
 /**
@@ -55,7 +55,10 @@ export async function GET(request: Request) {
 
         if (competitorId) {
           const comp = await db.query.competitors.findFirst({
-            where: eq(schema.competitors.id, competitorId),
+            where: and(
+              eq(schema.competitors.id, competitorId),
+              eq(schema.competitors.orgId, userOrgId),
+            ),
           });
           if (comp?.createdAt) {
             const parsed = new Date(comp.createdAt);

@@ -19,7 +19,7 @@ function getResendClient(): Resend | null {
 
 function getFromEmail(): string {
   return (
-    process.env.RESEND_FROM_EMAIL || "Competitor Radar <onboarding@resend.dev>"
+    process.env.RESEND_FROM_EMAIL || "Competitor Radar <alerts@iamdeepakmardi.xyz>"
   );
 }
 
@@ -30,10 +30,11 @@ function getAppUrl(): string {
 function emailFooter(unsubscribeUrl?: string): string {
   const settingsUrl = `${getAppUrl()}/app/settings?tab=notifications`;
   return `
-    <div style="font-size: 12px; color: #71717a; text-align: center; margin-top: 32px; line-height: 1.6;">
-      Sent by Competitor Radar Intelligence Engine<br/>
-      <a href="${settingsUrl}" style="color: #60a5fa;">Manage notification preferences</a>
-      ${unsubscribeUrl ? ` · <a href="${unsubscribeUrl}" style="color: #60a5fa;">Unsubscribe</a>` : ""}
+    <div style="font-size: 12px; color: #71717a; text-align: center; margin-top: 32px; line-height: 1.6; border-top: 1px solid #27272a; padding-top: 20px;">
+      <p style="margin: 0 0 6px 0;">Sent by Competitor Radar Intelligence Engine</p>
+      <p style="margin: 0 0 6px 0; color: #52525b;">Competitor Radar Intelligence Inc. • Automated System Notifications</p>
+      <a href="${settingsUrl}" style="color: #60a5fa; text-decoration: underline;">Manage notification preferences</a>
+      ${unsubscribeUrl ? ` · <a href="${unsubscribeUrl}" style="color: #60a5fa; text-decoration: underline;">Unsubscribe</a>` : ""}
     </div>
   `;
 }

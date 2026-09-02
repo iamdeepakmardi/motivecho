@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Crown,
   Plus,
@@ -21,7 +22,13 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -156,7 +163,10 @@ export default function AdminVaultDashboard() {
     }
   };
 
-  const handleToggleStatus = async (domain: string, currentStatus: "active" | "paused") => {
+  const handleToggleStatus = async (
+    domain: string,
+    currentStatus: "active" | "paused",
+  ) => {
     const nextStatus = currentStatus === "active" ? "paused" : "active";
     try {
       const res = await fetch("/api/admin/vault/domains", {
@@ -165,11 +175,16 @@ export default function AdminVaultDashboard() {
         body: JSON.stringify({ domain, status: nextStatus }),
       });
       if (res.ok) {
-        toast.success(`Domain ${nextStatus === "active" ? "Resumed" : "Paused"}`, {
-          description: `Tracking for ${domain} is now ${nextStatus}.`,
-        });
+        toast.success(
+          `Domain ${nextStatus === "active" ? "Resumed" : "Paused"}`,
+          {
+            description: `Tracking for ${domain} is now ${nextStatus}.`,
+          },
+        );
         setDomains((prev) =>
-          prev.map((d) => (d.domain === domain ? { ...d, status: nextStatus } : d)),
+          prev.map((d) =>
+            d.domain === domain ? { ...d, status: nextStatus } : d,
+          ),
         );
       }
     } catch {
@@ -201,13 +216,20 @@ export default function AdminVaultDashboard() {
   };
 
   const handleDeleteDomain = async (domain: string) => {
-    if (!confirm(`Are you sure you want to stop tracking ${domain} in the Global Vault?`)) {
+    if (
+      !confirm(
+        `Are you sure you want to stop tracking ${domain} in the Global Vault?`,
+      )
+    ) {
       return;
     }
     try {
-      const res = await fetch(`/api/admin/vault/domains?domain=${encodeURIComponent(domain)}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(
+        `/api/admin/vault/domains?domain=${encodeURIComponent(domain)}`,
+        {
+          method: "DELETE",
+        },
+      );
       if (res.ok) {
         toast.success(`Removed ${domain} from Global Vault`);
         setDomains((prev) => prev.filter((d) => d.domain !== domain));
@@ -239,7 +261,11 @@ export default function AdminVaultDashboard() {
         </div>
 
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger render={<Button className="bg-primary text-primary-foreground font-medium shadow-sm" />}>
+          <DialogTrigger
+            render={
+              <Button className="bg-primary text-primary-foreground font-medium shadow-sm" />
+            }
+          >
             <Plus className="mr-2 h-4 w-4" />
             Add Tracked Domain
           </DialogTrigger>
@@ -247,7 +273,8 @@ export default function AdminVaultDashboard() {
             <DialogHeader>
               <DialogTitle>Add Global Tracked Domain</DialogTitle>
               <DialogDescription>
-                The global crawler will monitor this domain 24/7 forever and log changes into the Radar Vault.
+                The global crawler will monitor this domain 24/7 forever and log
+                changes into the Radar Vault.
               </DialogDescription>
             </DialogHeader>
 
@@ -259,11 +286,16 @@ export default function AdminVaultDashboard() {
                   placeholder="e.g. openai.com or resend.com"
                   value={formDomain}
                   onChange={(e) => {
-                    const clean = e.target.value.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+                    const clean = e.target.value
+                      .replace(/^https?:\/\//, "")
+                      .replace(/\/.*$/, "");
                     setFormDomain(clean);
                     if (!formName && clean) {
                       const capitalized = clean.split(".")[0];
-                      setFormName(capitalized.charAt(0).toUpperCase() + capitalized.slice(1));
+                      setFormName(
+                        capitalized.charAt(0).toUpperCase() +
+                          capitalized.slice(1),
+                      );
                     }
                   }}
                   required
@@ -283,19 +315,30 @@ export default function AdminVaultDashboard() {
 
               <div className="space-y-2">
                 <Label htmlFor="industry">Industry Category</Label>
-                <Select value={formIndustry} onValueChange={(val) => setFormIndustry(val ?? "Technology")}>
+                <Select
+                  value={formIndustry}
+                  onValueChange={(val) => setFormIndustry(val ?? "Technology")}
+                >
                   <SelectTrigger id="industry">
                     <SelectValue placeholder="Select industry" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Fintech">Fintech</SelectItem>
                     <SelectItem value="Productivity">Productivity</SelectItem>
-                    <SelectItem value="Developer Tools">Developer Tools</SelectItem>
-                    <SelectItem value="Infrastructure">Infrastructure</SelectItem>
+                    <SelectItem value="Developer Tools">
+                      Developer Tools
+                    </SelectItem>
+                    <SelectItem value="Infrastructure">
+                      Infrastructure
+                    </SelectItem>
                     <SelectItem value="Design">Design</SelectItem>
                     <SelectItem value="CRM">CRM</SelectItem>
-                    <SelectItem value="Customer Success">Customer Success</SelectItem>
-                    <SelectItem value="Artificial Intelligence">Artificial Intelligence</SelectItem>
+                    <SelectItem value="Customer Success">
+                      Customer Success
+                    </SelectItem>
+                    <SelectItem value="Artificial Intelligence">
+                      Artificial Intelligence
+                    </SelectItem>
                     <SelectItem value="E-Commerce">E-Commerce</SelectItem>
                     <SelectItem value="Technology">Technology</SelectItem>
                   </SelectContent>
@@ -303,13 +346,18 @@ export default function AdminVaultDashboard() {
               </div>
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAddOpen(false)}
+                >
                   Cancel
                 </Button>
                 <Button type="submit" disabled={isSubmitting || !formDomain}>
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Adding...
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />{" "}
+                      Adding...
                     </>
                   ) : (
                     "Add to Global Radar"
@@ -354,7 +402,8 @@ export default function AdminVaultDashboard() {
               Global Tracked Domain Registry ({domains.length})
             </CardTitle>
             <CardDescription>
-              Admin-managed silent crawler registry. Changes captured here are automatically monetized in Radar Vault.
+              Admin-managed silent crawler registry. Changes captured here are
+              automatically monetized in Radar Vault.
             </CardDescription>
           </div>
 
@@ -384,7 +433,10 @@ export default function AdminVaultDashboard() {
             <TableBody>
               {filteredDomains.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground text-sm">
+                  <TableCell
+                    colSpan={6}
+                    className="text-center py-12 text-muted-foreground text-sm"
+                  >
                     No domains found matching &quot;{searchQuery}&quot;.
                   </TableCell>
                 </TableRow>
@@ -395,20 +447,22 @@ export default function AdminVaultDashboard() {
                       <div className="flex items-center gap-3">
                         <div className="h-8 w-8 rounded-lg bg-muted border flex items-center justify-center overflow-hidden shrink-0">
                           {dom.logoUrl ? (
-                            <img
+                            <Image
                               src={dom.logoUrl}
                               alt={dom.name}
+                              width={20}
+                              height={20}
+                              unoptimized
                               className="h-5 w-5 object-contain"
-                              onError={(e) => {
-                                (e.target as HTMLElement).style.display = "none";
-                              }}
                             />
                           ) : (
                             <Globe className="h-4 w-4 text-muted-foreground" />
                           )}
                         </div>
                         <div>
-                          <div className="font-semibold text-sm">{dom.name}</div>
+                          <div className="font-semibold text-sm">
+                            {dom.name}
+                          </div>
                           <div className="text-xs text-muted-foreground font-mono">
                             {dom.domain}
                           </div>
@@ -424,7 +478,9 @@ export default function AdminVaultDashboard() {
 
                     <TableCell>
                       <Badge
-                        variant={dom.status === "active" ? "default" : "secondary"}
+                        variant={
+                          dom.status === "active" ? "default" : "secondary"
+                        }
                         className="text-[10px] capitalize"
                       >
                         {dom.status === "active" ? "● Active" : "Paused"}
@@ -467,8 +523,14 @@ export default function AdminVaultDashboard() {
                         variant="ghost"
                         size="sm"
                         className="h-8 px-2 text-xs"
-                        onClick={() => handleToggleStatus(dom.domain, dom.status)}
-                        title={dom.status === "active" ? "Pause tracking" : "Resume tracking"}
+                        onClick={() =>
+                          handleToggleStatus(dom.domain, dom.status)
+                        }
+                        title={
+                          dom.status === "active"
+                            ? "Pause tracking"
+                            : "Resume tracking"
+                        }
                       >
                         {dom.status === "active" ? (
                           <>
@@ -478,13 +540,20 @@ export default function AdminVaultDashboard() {
                         ) : (
                           <>
                             <Play className="h-3.5 w-3.5 text-emerald-500" />
-                            <span className="ml-1 hidden sm:inline text-emerald-500">Resume</span>
+                            <span className="ml-1 hidden sm:inline text-emerald-500">
+                              Resume
+                            </span>
                           </>
                         )}
                       </Button>
 
                       {/* View Vault Timeline */}
-                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" asChild>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-xs"
+                        asChild
+                      >
                         <Link href={`/app/vault/${dom.domain}`} target="_blank">
                           <ExternalLink className="h-3.5 w-3.5" />
                           <span className="ml-1 hidden sm:inline">Vault</span>

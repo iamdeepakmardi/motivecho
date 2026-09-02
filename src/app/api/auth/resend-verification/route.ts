@@ -15,11 +15,16 @@ export async function POST(request: Request) {
     });
     if (rl.limited && rl.response) return rl.response;
 
+    const body = await request.json().catch(() => ({}));
     const session = await getServerSession(request);
-    if (!session) {
+    const targetEmail = (body.email || session?.user?.email || "")
+      .toLowerCase()
+      .trim();
+
+    if (!targetEmail) {
       return NextResponse.json(
-        { success: false, error: "Unauthorized" },
-        { status: 401 },
+        { success: false, error: "Email address is required" },
+        { status: 400 },
       );
     }
 
@@ -31,20 +36,23 @@ export async function POST(request: Request) {
     }
 
     const user = await db.query.users.findFirst({
-      where: eq(schema.users.id, session.user.id),
+      where: eq(schema.users.email, targetEmail),
     });
 
     if (!user) {
-      return NextResponse.json(
-        { success: false, error: "User not found" },
-        { status: 404 },
-      );
+      // Generic success to prevent account enumeration
+      return NextResponse.json({
+        success: true,
+        message:
+          "If an unverified account exists with this email, a verification link has been sent.",
+      });
     }
 
     if (user.emailVerified) {
       return NextResponse.json({
         success: true,
-        message: "Email already verified",
+        message:
+          "This email address is already verified. You can log in directly.",
       });
     }
 
@@ -67,7 +75,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: "Verification email sent",
+      message: "Verification email sent. Please check your inbox.",
     });
   } catch (error) {
     console.error("POST /api/auth/resend-verification error:", error);

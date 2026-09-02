@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Crown,
   Search,
@@ -15,7 +16,13 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -94,7 +101,10 @@ export default function RadarVaultExplorer() {
       <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/5 p-6 md:p-8 shadow-sm">
         <div className="grid md:grid-cols-3 gap-6 items-center">
           <div className="md:col-span-2 space-y-2">
-            <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20">
+            <Badge
+              variant="secondary"
+              className="bg-primary/10 text-primary border-primary/20"
+            >
               <Sparkles className="mr-1 h-3 w-3" /> 1-Year Pre-Existing History
             </Badge>
             <h2 className="text-xl md:text-2xl font-bold tracking-tight">
@@ -103,19 +113,24 @@ export default function RadarVaultExplorer() {
             <p className="text-sm text-muted-foreground leading-relaxed">
               When you track a competitor, your free history starts on that day.
               With Radar Vault, you unlock retroactive access up to 365 days of
-              historical pricing adjustments, silent feature test runs, and positioning pivots.
+              historical pricing adjustments, silent feature test runs, and
+              positioning pivots.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row md:flex-col gap-3 justify-center">
             <div className="p-3 rounded-xl bg-background/80 border backdrop-blur">
-              <div className="text-xs text-muted-foreground">Domains Monitored</div>
+              <div className="text-xs text-muted-foreground">
+                Domains Monitored
+              </div>
               <div className="text-2xl font-bold text-foreground mt-0.5">
                 {domains.length > 0 ? domains.length : 18}
               </div>
             </div>
             <div className="p-3 rounded-xl bg-background/80 border backdrop-blur">
-              <div className="text-xs text-muted-foreground">Historical Changes in Vault</div>
+              <div className="text-xs text-muted-foreground">
+                Historical Changes in Vault
+              </div>
               <div className="text-2xl font-bold text-amber-500 mt-0.5">
                 {totalChangesInVault > 0 ? totalChangesInVault : 312}
               </div>
@@ -166,13 +181,13 @@ export default function RadarVaultExplorer() {
                   <div className="flex items-center gap-3">
                     <div className="h-10 w-10 rounded-xl bg-muted/60 border flex items-center justify-center overflow-hidden shrink-0 group-hover:ring-2 group-hover:ring-primary/40 transition-all">
                       {dom.logoUrl ? (
-                        <img
+                        <Image
                           src={dom.logoUrl}
                           alt={dom.name}
+                          width={24}
+                          height={24}
+                          unoptimized
                           className="h-6 w-6 object-contain"
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = "none";
-                          }}
                         />
                       ) : (
                         <Globe className="h-5 w-5 text-muted-foreground" />
@@ -198,7 +213,10 @@ export default function RadarVaultExplorer() {
                   <div className="flex items-center gap-1.5">
                     <Activity className="h-3.5 w-3.5 text-primary" />
                     <span>
-                      <strong className="text-foreground">{dom.totalChangesCount}</strong> changes logged
+                      <strong className="text-foreground">
+                        {dom.totalChangesCount}
+                      </strong>{" "}
+                      changes logged
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
@@ -231,7 +249,8 @@ export default function RadarVaultExplorer() {
           <Globe className="h-10 w-10 text-muted-foreground mx-auto" />
           <h3 className="text-lg font-semibold">No tracked domains found</h3>
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
-            We couldn&apos;t find &quot;{searchQuery}&quot;. You can request this domain to be added to the global radar in the Admin panel.
+            We couldn&apos;t find &quot;{searchQuery}&quot;. You can request
+            this domain to be added to the global radar in the Admin panel.
           </p>
         </div>
       )}

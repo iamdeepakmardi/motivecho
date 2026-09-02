@@ -3,6 +3,8 @@ import { getCompetitors, createCompetitor } from "@/lib/services/competitors";
 import { getServerSession } from "@/lib/auth/server";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { isForbiddenHost, normalizeDomain } from "@/lib/utils/url-validator";
+import { db, schema } from "@/lib/db";
+import { eq } from "drizzle-orm";
 
 export async function GET(request: Request) {
   try {
@@ -78,6 +80,34 @@ export async function POST(request: Request) {
         },
         { status: 400 },
       );
+    }
+
+    // Enforce tier and plan limits
+    if (db) {
+      const org = await db.query.organizations.findFirst({
+        where: eq(schema.organizations.id, orgId),
+        columns: { tier: true },
+      });
+
+      const tier = org?.tier || "pro";
+      const maxAllowed =
+        tier === "starter" ? 3 : tier === "pro" ? 15 : Infinity;
+
+      const existingCompetitors = await db.query.competitors.findMany({
+        where: eq(schema.competitors.orgId, orgId),
+        columns: { id: true },
+      });
+
+      if (existingCompetitors.length >= maxAllowed) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "TIER_LIMIT_REACHED",
+            error: `Your workspace has reached the limit of ${maxAllowed} competitors for the ${tier.toUpperCase()} plan. Upgrade your plan to track additional domains.`,
+          },
+          { status: 403 },
+        );
+      }
     }
 
     const competitor = await createCompetitor(

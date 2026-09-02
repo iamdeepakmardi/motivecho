@@ -18,7 +18,10 @@ export async function POST(
   try {
     const session = await getServerSession(request);
     if (!session) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
     }
 
     const { id } = await params;
@@ -35,9 +38,12 @@ export async function POST(
       return rl.response;
     }
 
-    const comp = await getCompetitorById(id);
+    const comp = await getCompetitorById(id, session.user.orgId);
     if (!comp) {
-      return NextResponse.json({ success: false, error: "Competitor not found" }, { status: 404 });
+      return NextResponse.json(
+        { success: false, error: "Competitor not found" },
+        { status: 404 },
+      );
     }
 
     let body: ScanRequestBody = {};
@@ -51,7 +57,8 @@ export async function POST(
       competitorName: body?.competitorName || comp.name,
       domain: body?.domain || comp.domain,
       url: body?.url || `https://${comp.domain}`,
-      monitoringFrequency: body?.monitoringFrequency || comp.monitoringFrequency,
+      monitoringFrequency:
+        body?.monitoringFrequency || comp.monitoringFrequency,
     });
 
     return NextResponse.json({ success: true, data: result });

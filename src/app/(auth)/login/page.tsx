@@ -34,9 +34,21 @@ function LoginForm() {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        toast.error("Sign in failed", {
-          description: data.error || "Please check your credentials and try again.",
-        });
+        if (data.code === "EMAIL_NOT_VERIFIED") {
+          toast.error("Email not verified", {
+            description: "Please verify your email before logging in.",
+            action: {
+              label: "Resend Link",
+              onClick: () => handleResendVerification(email),
+            },
+            duration: 8000,
+          });
+        } else {
+          toast.error("Sign in failed", {
+            description:
+              data.error || "Please check your credentials and try again.",
+          });
+        }
         setLoading(false);
         return;
       }
@@ -51,6 +63,26 @@ function LoginForm() {
     } catch {
       toast.error("Network error. Please try again.");
       setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async (targetEmail: string) => {
+    try {
+      const res = await fetch("/api/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail }),
+      });
+      const resData = await res.json();
+      if (resData.success) {
+        toast.success("Verification email sent!", {
+          description: "Please check your inbox to activate your account.",
+        });
+      } else {
+        toast.error("Failed to resend", { description: resData.error });
+      }
+    } catch {
+      toast.error("Network error resending verification email.");
     }
   };
 

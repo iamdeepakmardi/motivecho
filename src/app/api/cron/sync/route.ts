@@ -72,6 +72,9 @@ export async function POST(request: Request) {
       });
     }
 
+    const MAX_EXECUTION_TIME_MS = 24000; // Keep safely within 25s for serverless execution
+    const CHUNK_SIZE = 3;
+
     const results: Array<{
       competitorId: string;
       competitorName: string;
@@ -79,44 +82,71 @@ export async function POST(request: Request) {
       changesDetected: number;
     }> = [];
 
+    // Filter valid active competitors
+    const targetCompetitors: Array<{ id: string; name: string; domain: string; monitoringFrequency: string }> = [];
     for (const job of dueJobs) {
-      const competitor = await db.query.competitors.findFirst({
+      const comp = await db.query.competitors.findFirst({
         where: eq(schema.competitors.id, job.competitorId),
       });
-
-      if (!competitor || competitor.status !== "active") continue;
-
-      try {
-        const scanResult = await triggerImmediateScan(competitor.id, {
-          competitorName: competitor.name,
-          domain: competitor.domain,
-          monitoringFrequency: competitor.monitoringFrequency,
+      if (comp && comp.status === "active") {
+        targetCompetitors.push({
+          id: comp.id,
+          name: comp.name,
+          domain: comp.domain,
+          monitoringFrequency: comp.monitoringFrequency,
         });
+      }
+    }
 
-        results.push({
-          competitorId: competitor.id,
-          competitorName: competitor.name,
-          status: "completed",
-          changesDetected: scanResult.hasChange ? 1 : 0,
-        });
-      } catch (scanErr) {
-        console.error(
-          `Cron scan error for competitor ${competitor.name}:`,
-          scanErr,
+    // Process in bounded concurrent chunks
+    for (let i = 0; i < targetCompetitors.length; i += CHUNK_SIZE) {
+      if (Date.now() - startTime > MAX_EXECUTION_TIME_MS) {
+        console.warn(
+          `[CRON] Execution budget reached (${Date.now() - startTime}ms). Remaining ${targetCompetitors.length - i} jobs deferred to next cycle.`,
         );
-        results.push({
-          competitorId: competitor.id,
-          competitorName: competitor.name,
-          status: "error",
-          changesDetected: 0,
-        });
+        break;
+      }
+
+      const chunk = targetCompetitors.slice(i, i + CHUNK_SIZE);
+      const chunkResults = await Promise.allSettled(
+        chunk.map(async (competitor) => {
+          const scanResult = await triggerImmediateScan(competitor.id, {
+            competitorName: competitor.name,
+            domain: competitor.domain,
+            monitoringFrequency: competitor.monitoringFrequency,
+          });
+          return {
+            competitorId: competitor.id,
+            competitorName: competitor.name,
+            status: "completed",
+            changesDetected: scanResult.hasChange ? 1 : 0,
+          };
+        }),
+      );
+
+      for (let j = 0; j < chunkResults.length; j++) {
+        const item = chunkResults[j];
+        const comp = chunk[j];
+        if (item.status === "fulfilled") {
+          results.push(item.value);
+        } else {
+          console.error(`Cron scan failed for ${comp.name}:`, item.reason);
+          results.push({
+            competitorId: comp.id,
+            competitorName: comp.name,
+            status: "error",
+            changesDetected: 0,
+          });
+        }
       }
     }
 
     return NextResponse.json({
       success: true,
-      message: `Completed automated cron scan of ${results.length} competitor(s).`,
+      message: `Completed automated cron scan of ${results.length}/${targetCompetitors.length} due competitor(s).`,
       scanned: results.length,
+      totalDue: targetCompetitors.length,
+      deferred: Math.max(0, targetCompetitors.length - results.length),
       results,
       durationMs: Date.now() - startTime,
     });

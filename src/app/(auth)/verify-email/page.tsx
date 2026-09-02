@@ -9,16 +9,15 @@ function VerifyEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
-  const [status, setStatus] = useState<"loading" | "success" | "error">(
-    "loading",
+  const [status, setStatus] = useState<"loading" | "success" | "error">(() =>
+    token ? "loading" : "error",
   );
   const [resending, setResending] = useState(false);
 
   useEffect(() => {
-    if (!token) {
-      setStatus("error");
-      return;
-    }
+    if (!token) return;
+
+    let cancelled = false;
 
     async function verify() {
       try {
@@ -29,6 +28,8 @@ function VerifyEmailContent() {
         });
 
         const data = await res.json();
+        if (cancelled) return;
+
         if (res.ok) {
           setStatus("success");
           toast.success("Email verified!");
@@ -38,11 +39,17 @@ function VerifyEmailContent() {
           toast.error(data.error || "Verification failed");
         }
       } catch {
-        setStatus("error");
+        if (!cancelled) {
+          setStatus("error");
+        }
       }
     }
 
-    verify();
+    void verify();
+
+    return () => {
+      cancelled = true;
+    };
   }, [token, router]);
 
   const handleResend = async () => {
@@ -74,9 +81,7 @@ function VerifyEmailContent() {
       )}
       {status === "success" && (
         <>
-          <h1 className="text-2xl font-bold text-green-600">
-            Email verified!
-          </h1>
+          <h1 className="text-2xl font-bold text-green-600">Email verified!</h1>
           <p className="text-muted-foreground">
             Redirecting to your dashboard...
           </p>

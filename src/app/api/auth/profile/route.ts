@@ -8,6 +8,8 @@ import {
   getSessionCookieOptions,
   SessionUser,
 } from "@/lib/auth/session";
+import { randomBytes } from "crypto";
+import { sendVerificationEmail } from "@/lib/services/email/resend";
 import { z } from "zod";
 
 const updateProfileSchema = z.object({
@@ -112,6 +114,9 @@ export async function PATCH(request: Request) {
         updatedName = updateData.name;
       }
 
+      let emailChanged = false;
+      let verificationToken: string | undefined;
+
       if (email && email.trim() && email.toLowerCase() !== currentUser.email) {
         const existingEmail = await db.query.users.findFirst({
           where: eq(schema.users.email, email.toLowerCase().trim()),
@@ -127,6 +132,13 @@ export async function PATCH(request: Request) {
         }
         updateData.email = email.toLowerCase().trim();
         updatedEmail = updateData.email;
+        emailChanged = true;
+        verificationToken = randomBytes(32).toString("hex");
+        updateData.emailVerified = false;
+        updateData.emailVerificationToken = verificationToken;
+        updateData.emailVerificationExpires = new Date(
+          Date.now() + 24 * 60 * 60 * 1000,
+        );
       }
 
       if (newPassword) {
@@ -159,6 +171,14 @@ export async function PATCH(request: Request) {
           .update(schema.users)
           .set(updateData)
           .where(eq(schema.users.id, currentUser.id));
+
+        if (emailChanged && verificationToken) {
+          void sendVerificationEmail({
+            to: updatedEmail,
+            name: updatedName,
+            token: verificationToken,
+          }).catch((err) => console.warn("Verification email failed:", err));
+        }
       }
     } else {
       if (name) updatedName = name.trim();

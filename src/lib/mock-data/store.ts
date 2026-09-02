@@ -1,6 +1,14 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { Competitor, CompetitorPage, Change, Insight, Alert, Report, MonitoringJob } from "./types";
+import {
+  Competitor,
+  CompetitorPage,
+  Change,
+  Insight,
+  Alert,
+  Report,
+  MonitoringJob,
+} from "./types";
 
 interface AppState {
   // Session
@@ -30,23 +38,31 @@ interface AppState {
   // Actions
   addCompetitor: (competitor: Competitor) => void;
   deleteCompetitor: (id: string) => void;
-  updateMonitoringFrequency: (id: string, frequency: "hourly" | "daily" | "weekly") => void;
+  updateMonitoringFrequency: (
+    id: string,
+    frequency: "hourly" | "daily" | "weekly",
+  ) => void;
   toggleMonitoringStatus: (id: string) => void;
-  
+
   // Page Actions
   setCompetitorPages: (competitorId: string, pages: CompetitorPage[]) => void;
   addCompetitorPage: (competitorId: string, page: CompetitorPage) => void;
   removeCompetitorPage: (competitorId: string, pageId: string) => void;
   togglePageMonitoring: (competitorId: string, pageId: string) => void;
-  updatePageScreenshot: (competitorId: string, pageId: string, screenshotUrl: string, hash?: string) => void;
+  updatePageScreenshot: (
+    competitorId: string,
+    pageId: string,
+    screenshotUrl: string,
+    hash?: string,
+  ) => void;
 
   markAlertRead: (id: string) => void;
   dismissAlert: (id: string) => void;
-  
+
   markChangeReviewed: (id: string) => void;
   addChange: (change: Change) => void;
   addReport: (report: Report) => void;
-  
+
   // Backend Syncing
   setCompetitors: (competitors: Competitor[]) => void;
   setChanges: (changes: Change[]) => void;
@@ -65,7 +81,26 @@ export const useAppStore = create<AppState>()(
       isLoggedIn: false,
       hasCompletedOnboarding: false,
       login: () => set({ isLoggedIn: true }),
-      logout: () => set({ isLoggedIn: false, hasCompletedOnboarding: false }),
+      logout: () => {
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.removeItem("competitor-radar-live-storage");
+          } catch {}
+        }
+        set({
+          isLoggedIn: false,
+          hasCompletedOnboarding: false,
+          userName: undefined,
+          userEmail: undefined,
+          competitors: [],
+          competitorPages: {},
+          changes: [],
+          insights: [],
+          alerts: [],
+          reports: [],
+          monitoringJobs: [],
+        });
+      },
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
       setAuthState: (state) => set(state),
 
@@ -107,7 +142,9 @@ export const useAppStore = create<AppState>()(
               competitorId: competitor.id,
               pagesMonitored: 1,
               lastScanAt: new Date().toISOString(),
-              nextScanAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+              nextScanAt: new Date(
+                Date.now() + 24 * 60 * 60 * 1000,
+              ).toISOString(),
               status: "active",
             },
             ...state.monitoringJobs,
@@ -124,14 +161,16 @@ export const useAppStore = create<AppState>()(
             competitorPages: newPages,
             changes: state.changes.filter((c) => c.competitorId !== id),
             alerts: state.alerts.filter((a) => a.competitorId !== id),
-            monitoringJobs: state.monitoringJobs.filter((m) => m.competitorId !== id),
+            monitoringJobs: state.monitoringJobs.filter(
+              (m) => m.competitorId !== id,
+            ),
           };
         }),
 
       updateMonitoringFrequency: (id, frequency) =>
         set((state) => ({
           competitors: state.competitors.map((c) =>
-            c.id === id ? { ...c, monitoringFrequency: frequency } : c
+            c.id === id ? { ...c, monitoringFrequency: frequency } : c,
           ),
         })),
 
@@ -140,12 +179,12 @@ export const useAppStore = create<AppState>()(
           monitoringJobs: state.monitoringJobs.map((m) =>
             m.competitorId === id
               ? { ...m, status: m.status === "active" ? "paused" : "active" }
-              : m
+              : m,
           ),
           competitors: state.competitors.map((c) =>
             c.id === id
               ? { ...c, status: c.status === "active" ? "paused" : "active" }
-              : c
+              : c,
           ),
         })),
 
@@ -156,17 +195,25 @@ export const useAppStore = create<AppState>()(
             [competitorId]: pages,
           },
           competitors: state.competitors.map((c) =>
-            c.id === competitorId ? { ...c, pages } : c
+            c.id === competitorId ? { ...c, pages } : c,
           ),
           monitoringJobs: state.monitoringJobs.map((m) =>
-            m.competitorId === competitorId ? { ...m, pagesMonitored: pages.filter(p => p.status === "active").length } : m
+            m.competitorId === competitorId
+              ? {
+                  ...m,
+                  pagesMonitored: pages.filter((p) => p.status === "active")
+                    .length,
+                }
+              : m,
           ),
         })),
 
       addCompetitorPage: (competitorId, page) =>
         set((state) => {
           const existing = state.competitorPages[competitorId] || [];
-          if (existing.some(p => p.path === page.path || p.url === page.url)) {
+          if (
+            existing.some((p) => p.path === page.path || p.url === page.url)
+          ) {
             return state;
           }
           const updated = [...existing, page];
@@ -176,35 +223,57 @@ export const useAppStore = create<AppState>()(
               [competitorId]: updated,
             },
             competitors: state.competitors.map((c) =>
-              c.id === competitorId ? { ...c, pages: updated } : c
+              c.id === competitorId ? { ...c, pages: updated } : c,
             ),
             monitoringJobs: state.monitoringJobs.map((m) =>
-              m.competitorId === competitorId ? { ...m, pagesMonitored: updated.filter(p => p.status === "active").length } : m
+              m.competitorId === competitorId
+                ? {
+                    ...m,
+                    pagesMonitored: updated.filter((p) => p.status === "active")
+                      .length,
+                  }
+                : m,
             ),
           };
         }),
 
       removeCompetitorPage: (competitorId, pageId) =>
         set((state) => {
-          const updated = (state.competitorPages[competitorId] || []).filter(p => p.id !== pageId);
+          const updated = (state.competitorPages[competitorId] || []).filter(
+            (p) => p.id !== pageId,
+          );
           return {
             competitorPages: {
               ...state.competitorPages,
               [competitorId]: updated,
             },
             competitors: state.competitors.map((c) =>
-              c.id === competitorId ? { ...c, pages: updated } : c
+              c.id === competitorId ? { ...c, pages: updated } : c,
             ),
             monitoringJobs: state.monitoringJobs.map((m) =>
-              m.competitorId === competitorId ? { ...m, pagesMonitored: updated.filter(p => p.status === "active").length } : m
+              m.competitorId === competitorId
+                ? {
+                    ...m,
+                    pagesMonitored: updated.filter((p) => p.status === "active")
+                      .length,
+                  }
+                : m,
             ),
           };
         }),
 
       togglePageMonitoring: (competitorId, pageId) =>
         set((state) => {
-          const updated = (state.competitorPages[competitorId] || []).map(p =>
-            p.id === pageId ? { ...p, status: (p.status === "active" ? "paused" : "active") as "active" | "paused" } : p
+          const updated = (state.competitorPages[competitorId] || []).map(
+            (p) =>
+              p.id === pageId
+                ? {
+                    ...p,
+                    status: (p.status === "active" ? "paused" : "active") as
+                      | "active"
+                      | "paused",
+                  }
+                : p,
           );
           return {
             competitorPages: {
@@ -212,18 +281,32 @@ export const useAppStore = create<AppState>()(
               [competitorId]: updated,
             },
             competitors: state.competitors.map((c) =>
-              c.id === competitorId ? { ...c, pages: updated } : c
+              c.id === competitorId ? { ...c, pages: updated } : c,
             ),
             monitoringJobs: state.monitoringJobs.map((m) =>
-              m.competitorId === competitorId ? { ...m, pagesMonitored: updated.filter(p => p.status === "active").length } : m
+              m.competitorId === competitorId
+                ? {
+                    ...m,
+                    pagesMonitored: updated.filter((p) => p.status === "active")
+                      .length,
+                  }
+                : m,
             ),
           };
         }),
 
       updatePageScreenshot: (competitorId, pageId, screenshotUrl, hash) =>
         set((state) => {
-          const updated = (state.competitorPages[competitorId] || []).map(p =>
-            p.id === pageId ? { ...p, lastScreenshotUrl: screenshotUrl, lastHash: hash || p.lastHash, lastCrawledAt: new Date().toISOString() } : p
+          const updated = (state.competitorPages[competitorId] || []).map(
+            (p) =>
+              p.id === pageId
+                ? {
+                    ...p,
+                    lastScreenshotUrl: screenshotUrl,
+                    lastHash: hash || p.lastHash,
+                    lastCrawledAt: new Date().toISOString(),
+                  }
+                : p,
           );
           return {
             competitorPages: {
@@ -231,25 +314,29 @@ export const useAppStore = create<AppState>()(
               [competitorId]: updated,
             },
             competitors: state.competitors.map((c) =>
-              c.id === competitorId ? { ...c, pages: updated } : c
+              c.id === competitorId ? { ...c, pages: updated } : c,
             ),
           };
         }),
 
       markAlertRead: (id) =>
         set((state) => ({
-          alerts: state.alerts.map((a) => (a.id === id ? { ...a, read: true } : a)),
+          alerts: state.alerts.map((a) =>
+            a.id === id ? { ...a, read: true } : a,
+          ),
         })),
 
       dismissAlert: (id) =>
         set((state) => ({
-          alerts: state.alerts.map((a) => (a.id === id ? { ...a, dismissed: true } : a)),
+          alerts: state.alerts.map((a) =>
+            a.id === id ? { ...a, dismissed: true } : a,
+          ),
         })),
 
       markChangeReviewed: (id) =>
         set((state) => ({
           changes: state.changes.map((c) =>
-            c.id === id ? { ...c, reviewed: true } : c
+            c.id === id ? { ...c, reviewed: true } : c,
           ),
         })),
 
@@ -285,34 +372,59 @@ export const useAppStore = create<AppState>()(
 
       syncFromBackend: async () => {
         try {
-          const [compsRes, changesRes, alertsRes, reportsRes, insightsRes, jobsRes] = await Promise.allSettled([
-            fetch("/api/competitors").then(r => r.json()),
-            fetch("/api/changes").then(r => r.json()),
-            fetch("/api/alerts").then(r => r.json()),
-            fetch("/api/reports").then(r => r.json()),
-            fetch("/api/insights").then(r => r.json()),
-            fetch("/api/monitoring").then(r => r.json()),
+          const [
+            compsRes,
+            changesRes,
+            alertsRes,
+            reportsRes,
+            insightsRes,
+            jobsRes,
+          ] = await Promise.allSettled([
+            fetch("/api/competitors").then((r) => r.json()),
+            fetch("/api/changes").then((r) => r.json()),
+            fetch("/api/alerts").then((r) => r.json()),
+            fetch("/api/reports").then((r) => r.json()),
+            fetch("/api/insights").then((r) => r.json()),
+            fetch("/api/monitoring").then((r) => r.json()),
           ]);
 
           set((state) => ({
-            competitors: compsRes.status === "fulfilled" && compsRes.value.success && Array.isArray(compsRes.value.data)
-              ? compsRes.value.data
-              : state.competitors,
-            changes: changesRes.status === "fulfilled" && changesRes.value.success && Array.isArray(changesRes.value.data)
-              ? changesRes.value.data
-              : state.changes,
-            alerts: alertsRes.status === "fulfilled" && alertsRes.value.success && Array.isArray(alertsRes.value.data)
-              ? alertsRes.value.data
-              : state.alerts,
-            reports: reportsRes.status === "fulfilled" && reportsRes.value.success && Array.isArray(reportsRes.value.data)
-              ? reportsRes.value.data
-              : state.reports,
-            insights: insightsRes.status === "fulfilled" && insightsRes.value.success && Array.isArray(insightsRes.value.data)
-              ? insightsRes.value.data
-              : state.insights,
-            monitoringJobs: jobsRes.status === "fulfilled" && jobsRes.value.success && Array.isArray(jobsRes.value.data)
-              ? jobsRes.value.data
-              : state.monitoringJobs,
+            competitors:
+              compsRes.status === "fulfilled" &&
+              compsRes.value.success &&
+              Array.isArray(compsRes.value.data)
+                ? compsRes.value.data
+                : state.competitors,
+            changes:
+              changesRes.status === "fulfilled" &&
+              changesRes.value.success &&
+              Array.isArray(changesRes.value.data)
+                ? changesRes.value.data
+                : state.changes,
+            alerts:
+              alertsRes.status === "fulfilled" &&
+              alertsRes.value.success &&
+              Array.isArray(alertsRes.value.data)
+                ? alertsRes.value.data
+                : state.alerts,
+            reports:
+              reportsRes.status === "fulfilled" &&
+              reportsRes.value.success &&
+              Array.isArray(reportsRes.value.data)
+                ? reportsRes.value.data
+                : state.reports,
+            insights:
+              insightsRes.status === "fulfilled" &&
+              insightsRes.value.success &&
+              Array.isArray(insightsRes.value.data)
+                ? insightsRes.value.data
+                : state.insights,
+            monitoringJobs:
+              jobsRes.status === "fulfilled" &&
+              jobsRes.value.success &&
+              Array.isArray(jobsRes.value.data)
+                ? jobsRes.value.data
+                : state.monitoringJobs,
           }));
         } catch (err) {
           console.warn("[Store] Sync error:", err);
@@ -336,34 +448,59 @@ export const useAppStore = create<AppState>()(
           const data = await res.json();
           if (data.success) {
             // Force fetch fresh data
-            const [compsRes, changesRes, alertsRes, reportsRes, insightsRes, jobsRes] = await Promise.allSettled([
-              fetch("/api/competitors").then(r => r.json()),
-              fetch("/api/changes").then(r => r.json()),
-              fetch("/api/alerts").then(r => r.json()),
-              fetch("/api/reports").then(r => r.json()),
-              fetch("/api/insights").then(r => r.json()),
-              fetch("/api/monitoring").then(r => r.json()),
+            const [
+              compsRes,
+              changesRes,
+              alertsRes,
+              reportsRes,
+              insightsRes,
+              jobsRes,
+            ] = await Promise.allSettled([
+              fetch("/api/competitors").then((r) => r.json()),
+              fetch("/api/changes").then((r) => r.json()),
+              fetch("/api/alerts").then((r) => r.json()),
+              fetch("/api/reports").then((r) => r.json()),
+              fetch("/api/insights").then((r) => r.json()),
+              fetch("/api/monitoring").then((r) => r.json()),
             ]);
 
             set({
-              competitors: compsRes.status === "fulfilled" && compsRes.value.success && Array.isArray(compsRes.value.data)
-                ? compsRes.value.data
-                : [],
-              changes: changesRes.status === "fulfilled" && changesRes.value.success && Array.isArray(changesRes.value.data)
-                ? changesRes.value.data
-                : [],
-              alerts: alertsRes.status === "fulfilled" && alertsRes.value.success && Array.isArray(alertsRes.value.data)
-                ? alertsRes.value.data
-                : [],
-              reports: reportsRes.status === "fulfilled" && reportsRes.value.success && Array.isArray(reportsRes.value.data)
-                ? reportsRes.value.data
-                : [],
-              insights: insightsRes.status === "fulfilled" && insightsRes.value.success && Array.isArray(insightsRes.value.data)
-                ? insightsRes.value.data
-                : [],
-              monitoringJobs: jobsRes.status === "fulfilled" && jobsRes.value.success && Array.isArray(jobsRes.value.data)
-                ? jobsRes.value.data
-                : [],
+              competitors:
+                compsRes.status === "fulfilled" &&
+                compsRes.value.success &&
+                Array.isArray(compsRes.value.data)
+                  ? compsRes.value.data
+                  : [],
+              changes:
+                changesRes.status === "fulfilled" &&
+                changesRes.value.success &&
+                Array.isArray(changesRes.value.data)
+                  ? changesRes.value.data
+                  : [],
+              alerts:
+                alertsRes.status === "fulfilled" &&
+                alertsRes.value.success &&
+                Array.isArray(alertsRes.value.data)
+                  ? alertsRes.value.data
+                  : [],
+              reports:
+                reportsRes.status === "fulfilled" &&
+                reportsRes.value.success &&
+                Array.isArray(reportsRes.value.data)
+                  ? reportsRes.value.data
+                  : [],
+              insights:
+                insightsRes.status === "fulfilled" &&
+                insightsRes.value.success &&
+                Array.isArray(insightsRes.value.data)
+                  ? insightsRes.value.data
+                  : [],
+              monitoringJobs:
+                jobsRes.status === "fulfilled" &&
+                jobsRes.value.success &&
+                Array.isArray(jobsRes.value.data)
+                  ? jobsRes.value.data
+                  : [],
             });
             return true;
           }
@@ -376,14 +513,18 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "competitor-radar-live-storage",
-      storage: createJSONStorage(() => (typeof window !== "undefined" ? localStorage : {
-        getItem: () => null,
-        setItem: () => {},
-        removeItem: () => {},
-        length: 0,
-        key: () => null,
-        clear: () => {},
-      })),
-    }
-  )
+      storage: createJSONStorage(() =>
+        typeof window !== "undefined"
+          ? localStorage
+          : {
+              getItem: () => null,
+              setItem: () => {},
+              removeItem: () => {},
+              length: 0,
+              key: () => null,
+              clear: () => {},
+            },
+      ),
+    },
+  ),
 );

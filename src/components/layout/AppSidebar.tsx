@@ -50,19 +50,25 @@ export function AppSidebar() {
       })
       .catch(() => {});
 
-    if (typeof window !== "undefined") {
-      const host = window.location.host;
-      if (!host.startsWith("admin.")) {
-        setAdminUrl(`${window.location.protocol}//admin.${host}`);
+    const timer = setTimeout(() => {
+      if (typeof window !== "undefined") {
+        const host = window.location.host;
+        if (!host.startsWith("admin.")) {
+          setAdminUrl(`${window.location.protocol}//admin.${host}`);
+        }
       }
-    }
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, []);
 
   return (
     <div className="flex flex-col h-full border-r bg-card/50">
       <div className="p-4 md:p-6 flex items-center gap-2">
         <Radar className="h-6 w-6 text-primary" />
-        <span className="font-semibold tracking-tight text-lg">Competitor Radar</span>
+        <span className="font-semibold tracking-tight text-lg">
+          Competitor Radar
+        </span>
       </div>
 
       <div className="flex-1 overflow-auto py-2">
