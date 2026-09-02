@@ -7,12 +7,18 @@ export interface NotificationSettings {
   highImpactEmail: boolean;
   weeklyDigestEmail: boolean;
   competitorAddedEmail: boolean;
+  slackWebhookUrl?: string | null;
+  discordWebhookUrl?: string | null;
 }
 
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(request);
-    const userId = session?.user?.id || process.env.DEFAULT_USER_ID || "default-user";
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
+    const userId = session.user.id;
 
     if (db) {
       const record = await db.query.userNotificationSettings.findFirst({
@@ -26,6 +32,8 @@ export async function GET(request: Request) {
             highImpactEmail: record.highImpactEmail,
             weeklyDigestEmail: record.weeklyDigestEmail,
             competitorAddedEmail: record.competitorAddedEmail,
+            slackWebhookUrl: record.slackWebhookUrl || "",
+            discordWebhookUrl: record.discordWebhookUrl || "",
           } satisfies NotificationSettings,
         });
       }
@@ -38,6 +46,8 @@ export async function GET(request: Request) {
         highImpactEmail: true,
         weeklyDigestEmail: true,
         competitorAddedEmail: false,
+        slackWebhookUrl: "",
+        discordWebhookUrl: "",
       } satisfies NotificationSettings,
     });
   } catch (error) {
@@ -52,11 +62,14 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const session = await getServerSession(request);
-    const userId = session?.user?.id || process.env.DEFAULT_USER_ID || "default-user";
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
 
-    const body = (await request.json()) as Partial<NotificationSettings>;
+    const userId = session.user.id;
+    const body = (await request.json().catch(() => ({}))) as Partial<NotificationSettings>;
 
-    const patch = {
+    const patch: Partial<typeof schema.userNotificationSettings.$inferInsert> = {
       ...(body.highImpactEmail !== undefined && {
         highImpactEmail: body.highImpactEmail,
       }),
@@ -65,6 +78,12 @@ export async function PATCH(request: Request) {
       }),
       ...(body.competitorAddedEmail !== undefined && {
         competitorAddedEmail: body.competitorAddedEmail,
+      }),
+      ...(body.slackWebhookUrl !== undefined && {
+        slackWebhookUrl: body.slackWebhookUrl,
+      }),
+      ...(body.discordWebhookUrl !== undefined && {
+        discordWebhookUrl: body.discordWebhookUrl,
       }),
       updatedAt: new Date(),
     };
@@ -86,6 +105,8 @@ export async function PATCH(request: Request) {
             highImpactEmail: body.highImpactEmail ?? true,
             weeklyDigestEmail: body.weeklyDigestEmail ?? true,
             competitorAddedEmail: body.competitorAddedEmail ?? false,
+            slackWebhookUrl: body.slackWebhookUrl || null,
+            discordWebhookUrl: body.discordWebhookUrl || null,
             updatedAt: new Date(),
           });
         }

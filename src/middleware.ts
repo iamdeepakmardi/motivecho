@@ -4,6 +4,7 @@ import { verifySessionToken, SESSION_COOKIE_NAME } from "./lib/auth/session";
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const host = request.headers.get("host") || request.nextUrl.host || "";
   const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME);
 
   let session = null;
@@ -11,26 +12,102 @@ export async function middleware(request: NextRequest) {
     session = await verifySessionToken(sessionCookie.value);
   }
 
-  const isProtectedAppRoute = pathname.startsWith("/app");
-  const isAdminRoute = pathname.startsWith("/admin");
+  // Detect admin subdomain (e.g. admin.competitorradar.io, admin.localhost:3000, admin.localhost)
+  const isAdminSubdomain =
+    host.startsWith("admin.") ||
+    host.startsWith("admin-") ||
+    request.headers.get("x-subdomain") === "admin";
+
   const isAuthRoute =
     pathname === "/login" ||
     pathname === "/signup" ||
-    pathname === "/forgot-password";
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password";
 
-  // 1. Unauthenticated trying to access protected route (/app or /admin)
-  if ((isProtectedAppRoute || isAdminRoute) && !session) {
+  // ---------------------------------------------------------------------------
+  // Case A: Request is on the Admin Subdomain (e.g. admin.competitorradar.io)
+  // ---------------------------------------------------------------------------
+  if (isAdminSubdomain) {
+    // 1. If unauthenticated, redirect to login on the main app
+    if (!session) {
+      const mainHost = host.replace(/^admin\./, "");
+      const protocol = request.nextUrl.protocol || "http:";
+      const redirectTarget = `${protocol}//${host}${pathname}${search}`;
+      const loginUrl = new URL(`${protocol}//${mainHost}/login`);
+      loginUrl.searchParams.set("redirect", redirectTarget);
+      return NextResponse.redirect(loginUrl);
+    }
+
+    // 2. If authenticated but NOT an admin, redirect to main user app
+    if (session.role !== "admin") {
+      const mainHost = host.replace(/^admin\./, "");
+      const protocol = request.nextUrl.protocol || "http:";
+      return NextResponse.redirect(
+        new URL(`${protocol}//${mainHost}/app/overview`),
+      );
+    }
+
+    // 3. Admin user navigating root on admin subdomain -> rewrite to /admin
+    if (pathname === "/" || pathname === "") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/admin";
+      return NextResponse.rewrite(url);
+    }
+
+    // 4. Admin user navigating clean paths like /users, /vault, /monitoring
+    const adminDirectRoutes = [
+      "/users",
+      "/monitoring",
+      "/settings",
+      "/vault",
+      "/billing",
+      "/competitors",
+    ];
+    if (
+      adminDirectRoutes.some(
+        (route) => pathname === route || pathname.startsWith(`${route}/`),
+      )
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/admin${pathname}`;
+      return NextResponse.rewrite(url);
+    }
+
+    // 5. If user tries to access /app/* on admin subdomain, redirect to main domain
+    if (pathname.startsWith("/app")) {
+      const mainHost = host.replace(/^admin\./, "");
+      const protocol = request.nextUrl.protocol || "http:";
+      return NextResponse.redirect(
+        new URL(`${protocol}//${mainHost}${pathname}${search}`),
+      );
+    }
+
+    return NextResponse.next();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Case B: Request is on the Main Domain (e.g. competitorradar.io / localhost:3000)
+  // ---------------------------------------------------------------------------
+
+  // 1. If user navigates to /admin/* on the main domain, redirect to the Admin Subdomain
+  if (pathname.startsWith("/admin")) {
+    const adminHost = `admin.${host}`;
+    const protocol = request.nextUrl.protocol || "http:";
+    return NextResponse.redirect(
+      new URL(`${protocol}//${adminHost}${pathname}${search}`),
+    );
+  }
+
+  const isProtectedAppRoute = pathname.startsWith("/app");
+
+  // 2. Unauthenticated user trying to access /app/*
+  if (isProtectedAppRoute && !session) {
     const redirectUrl = new URL("/login", request.url);
     redirectUrl.searchParams.set("redirect", `${pathname}${search}`);
     return NextResponse.redirect(redirectUrl);
   }
 
-  // 2. Non-admin trying to access /admin routes
-  if (isAdminRoute && session && session.role !== "admin") {
-    return NextResponse.redirect(new URL("/app/overview", request.url));
-  }
-
-  // 3. Authenticated user visiting /login or /signup
+  // 3. Authenticated user visiting auth pages (/login, /signup)
   if (isAuthRoute && session) {
     return NextResponse.redirect(new URL("/app/overview", request.url));
   }
@@ -48,10 +125,6 @@ export const config = {
      * - images, robots.txt, sitemap.xml, public assets
      * - API routes (/api/*) — handled by internal auth checks
      */
-    "/app/:path*",
-    "/admin/:path*",
-    "/login",
-    "/signup",
-    "/forgot-password",
+    "/((?!_next/static|_next/image|favicon.ico|api|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js)$).*)",
   ],
 };

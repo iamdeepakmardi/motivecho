@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Moon, Sun, Menu, Bell } from "lucide-react";
@@ -16,17 +17,47 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useRouter } from "next/navigation";
 
+interface UserProfile {
+  name: string;
+  email: string;
+  role: string;
+}
+
 export function Topbar() {
   const { setTheme, theme } = useTheme();
   const { logout, alerts } = useAppStore();
   const router = useRouter();
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/profile")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.data) {
+          setProfile(data.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const unreadAlerts = alerts.filter((a) => !a.read).length;
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {}
     logout();
     router.push("/login");
   };
+
+  const displayName = profile?.name || "Workspace User";
+  const displayEmail = profile?.email || "user@competitorradar.io";
+  const initials = displayName
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .substring(0, 2)
+    .toUpperCase();
 
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur sm:px-6">
@@ -81,15 +112,15 @@ export function Topbar() {
             }
           >
             <div className="flex h-full w-full items-center justify-center rounded-full bg-primary/10 text-primary font-medium text-xs">
-              JD
+              {initials || "CR"}
             </div>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56" align="end">
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium leading-none">Jane Doe</p>
+                <p className="text-sm font-medium leading-none">{displayName}</p>
                 <p className="text-xs leading-none text-muted-foreground">
-                  jane@example.com
+                  {displayEmail}
                 </p>
               </div>
             </DropdownMenuLabel>

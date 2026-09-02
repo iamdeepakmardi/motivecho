@@ -9,6 +9,8 @@ import {
 } from "@/lib/auth/session";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 
+import { hashPassword } from "@/lib/auth/password";
+
 const signupSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
   email: z.string().email("Please enter a valid email address"),
@@ -42,7 +44,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { name, email, companyName } = parseResult.data;
+    const { name, email, password, companyName } = parseResult.data;
     const normalizedEmail = email.toLowerCase().trim();
 
     if (db) {
@@ -68,6 +70,7 @@ export async function POST(request: Request) {
     const userId = `user-${Date.now()}`;
     const orgId = `org-${Date.now()}`;
     const organizationName = companyName?.trim() || `${name}'s Organization`;
+    const hashedPassword = await hashPassword(password);
 
     if (db) {
       try {
@@ -78,12 +81,14 @@ export async function POST(request: Request) {
           tier: "pro",
         });
 
-        // 2. Provision Admin User
+        // 2. Provision Admin User with Hashed Password
         await db.insert(schema.users).values({
           id: userId,
           orgId,
           email: normalizedEmail,
           name,
+          passwordHash: hashedPassword,
+          emailVerified: false,
           role: "admin",
           status: "active",
           lastLoginAt: new Date(),

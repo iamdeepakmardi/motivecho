@@ -5,16 +5,18 @@ import {
   updateGlobalDomainStatus,
   deleteGlobalDomain,
 } from "@/lib/services/vault";
+import { requireAdmin } from "@/lib/auth/server";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    await requireAdmin(request);
     const domains = await getGlobalDomains();
     const stats = {
       totalDomains: domains.length,
       activeDomains: domains.filter((d) => d.status === "active").length,
       pausedDomains: domains.filter((d) => d.status === "paused").length,
       totalChanges: domains.reduce((acc, d) => acc + (d.totalChangesCount || 0), 0),
-      premiumUsersCount: 1, // Demo/Admin
+      premiumUsersCount: 1,
       freeUsersCount: 3,
     };
 
@@ -25,17 +27,16 @@ export async function GET() {
         stats,
       },
     });
-  } catch (error) {
-    console.error("GET /api/admin/vault/domains error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch admin domains" },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch admin domains";
+    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
+    return NextResponse.json({ success: false, error: message }, { status });
   }
 }
 
 export async function POST(request: Request) {
   try {
+    await requireAdmin(request);
     const body = await request.json();
     if (!body.domain || !body.name) {
       return NextResponse.json(
@@ -58,17 +59,16 @@ export async function POST(request: Request) {
       data: domain,
       message: `Added ${domain.domain} to 24/7 Global Radar Vault`,
     });
-  } catch (error) {
-    console.error("POST /api/admin/vault/domains error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to create domain" },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to create domain";
+    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
+    return NextResponse.json({ success: false, error: message }, { status });
   }
 }
 
 export async function PATCH(request: Request) {
   try {
+    await requireAdmin(request);
     const body = await request.json();
     if (!body.domain || !body.status) {
       return NextResponse.json(
@@ -82,17 +82,16 @@ export async function PATCH(request: Request) {
       success: updated,
       message: `Updated status for ${body.domain} to ${body.status}`,
     });
-  } catch (error) {
-    console.error("PATCH /api/admin/vault/domains error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to update domain" },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to update domain";
+    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
+    return NextResponse.json({ success: false, error: message }, { status });
   }
 }
 
 export async function DELETE(request: Request) {
   try {
+    await requireAdmin(request);
     const { searchParams } = new URL(request.url);
     const domain = searchParams.get("domain");
 
@@ -108,11 +107,9 @@ export async function DELETE(request: Request) {
       success: true,
       message: `Removed ${domain} from Global Radar Vault`,
     });
-  } catch (error) {
-    console.error("DELETE /api/admin/vault/domains error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to delete domain" },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to delete domain";
+    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
+    return NextResponse.json({ success: false, error: message }, { status });
   }
 }

@@ -286,22 +286,22 @@ export const useAppStore = create<AppState>()(
           ]);
 
           set((state) => ({
-            competitors: compsRes.status === "fulfilled" && compsRes.value.success && Array.isArray(compsRes.value.data) && compsRes.value.data.length > 0
+            competitors: compsRes.status === "fulfilled" && compsRes.value.success && Array.isArray(compsRes.value.data)
               ? compsRes.value.data
               : state.competitors,
-            changes: changesRes.status === "fulfilled" && changesRes.value.success && Array.isArray(changesRes.value.data) && changesRes.value.data.length > 0
+            changes: changesRes.status === "fulfilled" && changesRes.value.success && Array.isArray(changesRes.value.data)
               ? changesRes.value.data
               : state.changes,
-            alerts: alertsRes.status === "fulfilled" && alertsRes.value.success && Array.isArray(alertsRes.value.data) && alertsRes.value.data.length > 0
+            alerts: alertsRes.status === "fulfilled" && alertsRes.value.success && Array.isArray(alertsRes.value.data)
               ? alertsRes.value.data
               : state.alerts,
-            reports: reportsRes.status === "fulfilled" && reportsRes.value.success && Array.isArray(reportsRes.value.data) && reportsRes.value.data.length > 0
+            reports: reportsRes.status === "fulfilled" && reportsRes.value.success && Array.isArray(reportsRes.value.data)
               ? reportsRes.value.data
               : state.reports,
-            insights: insightsRes.status === "fulfilled" && insightsRes.value.success && Array.isArray(insightsRes.value.data) && insightsRes.value.data.length > 0
+            insights: insightsRes.status === "fulfilled" && insightsRes.value.success && Array.isArray(insightsRes.value.data)
               ? insightsRes.value.data
               : state.insights,
-            monitoringJobs: jobsRes.status === "fulfilled" && jobsRes.value.success && Array.isArray(jobsRes.value.data) && jobsRes.value.data.length > 0
+            monitoringJobs: jobsRes.status === "fulfilled" && jobsRes.value.success && Array.isArray(jobsRes.value.data)
               ? jobsRes.value.data
               : state.monitoringJobs,
           }));

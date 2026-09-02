@@ -3,6 +3,7 @@ import { computeTextDiff } from "./diff";
 import { analyzeCompetitorChange } from "../ai/gemini";
 import { storageService } from "../storage";
 import { sendHighImpactAlertEmail } from "../email/resend";
+import { sendDiscordWebhook, sendSlackWebhook } from "../webhooks/dispatcher";
 import { captureAndStoreScreenshot } from "./screenshot";
 import { db, schema } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
@@ -618,28 +619,59 @@ export async function runCompetitorCrawl(
     storageHtmlKey: htmlStorageKey,
   });
 
-  // 11. If High Impact, dispatch Resend email notification to real recipients
-  if (aiOutput.impact === "high") {
-    try {
-      const recipients = await getHighImpactAlertRecipients();
-      for (const recipientEmail of recipients) {
-        await sendHighImpactAlertEmail({
-          to: recipientEmail,
-          competitorName,
-          competitorDomain: cleanDomain,
-          changeTitle: aiOutput.title,
-          changeType: aiOutput.type,
-          impact: aiOutput.impact,
-          aiExplanation: aiOutput.aiExplanation,
-          whyItMatters: aiOutput.whyItMatters,
-          recommendedAction: aiOutput.recommendedAction,
-          changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes/${changeRecord.id}`,
-        });
+    // 11. If High Impact, dispatch Resend email notification and webhooks to real recipients
+    if (aiOutput.impact === "high") {
+      try {
+        const recipients = await getHighImpactAlertRecipients();
+        const changeUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes/${changeRecord.id}`;
+        
+        for (const recipientEmail of recipients) {
+          await sendHighImpactAlertEmail({
+            to: recipientEmail,
+            competitorName,
+            competitorDomain: cleanDomain,
+            changeTitle: aiOutput.title,
+            changeType: aiOutput.type,
+            impact: aiOutput.impact,
+            aiExplanation: aiOutput.aiExplanation,
+            whyItMatters: aiOutput.whyItMatters,
+            recommendedAction: aiOutput.recommendedAction,
+            changeUrl,
+          });
+        }
+
+        // Dispatch to Slack & Discord webhooks if configured
+        if (db) {
+          try {
+            const userSettings = await db.query.userNotificationSettings.findMany();
+            for (const s of userSettings) {
+              const webhookPayload = {
+                competitorName,
+                domain: cleanDomain,
+                changeTitle: aiOutput.title,
+                changeType: aiOutput.type,
+                impact: aiOutput.impact,
+                aiExplanation: aiOutput.aiExplanation,
+                whyItMatters: aiOutput.whyItMatters,
+                recommendedAction: aiOutput.recommendedAction,
+                changeUrl,
+              };
+
+              if (s.discordWebhookUrl) {
+                sendDiscordWebhook(s.discordWebhookUrl, webhookPayload).catch(() => {});
+              }
+              if (s.slackWebhookUrl) {
+                sendSlackWebhook(s.slackWebhookUrl, webhookPayload).catch(() => {});
+              }
+            }
+          } catch (hookErr) {
+            console.warn("[Crawl Engine] Webhook dispatch notice:", hookErr);
+          }
+        }
+      } catch (emailErr) {
+        console.warn("[Crawl Engine] Email/Webhook dispatch skipped:", emailErr);
       }
-    } catch (emailErr) {
-      console.warn("[Crawl Engine] Email dispatch skipped:", emailErr);
     }
-  }
 
   return {
     competitorId: params.competitorId,

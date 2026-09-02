@@ -2,12 +2,19 @@ import { NextResponse } from "next/server";
 import { getCompetitors, createCompetitor } from "@/lib/services/competitors";
 import { getServerSession } from "@/lib/auth/server";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
+import { isForbiddenHost, normalizeDomain } from "@/lib/utils/url-validator";
 
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(request);
-    const orgId = session?.user?.orgId || "default-org";
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
 
+    const orgId = session.user.orgId;
     const competitors = await getCompetitors(orgId);
     return NextResponse.json({ success: true, data: competitors });
   } catch (error) {
@@ -22,7 +29,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await getServerSession(request);
-    const orgId = session?.user?.orgId || "default-org";
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    const orgId = session.user.orgId;
 
     // Rate limit: 20 competitor additions per hour per org
     const rl = enforceRateLimit(request, {
@@ -36,20 +50,29 @@ export async function POST(request: Request) {
       return rl.response;
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     if (!body.name || !body.domain || !body.industry) {
       return NextResponse.json(
-        { success: false, error: "Missing required fields" },
+        { success: false, error: "Missing required fields (name, domain, industry)" },
+        { status: 400 },
+      );
+    }
+
+    const cleanDomain = normalizeDomain(body.domain);
+
+    if (isForbiddenHost(cleanDomain)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid domain. Private or restricted addresses are blocked." },
         { status: 400 },
       );
     }
 
     const competitor = await createCompetitor(
       {
-        name: body.name,
-        domain: body.domain,
-        industry: body.industry,
-        monitoringFrequency: body.monitoringFrequency,
+        name: body.name.trim(),
+        domain: cleanDomain,
+        industry: body.industry.trim(),
+        monitoringFrequency: body.monitoringFrequency || "daily",
       },
       orgId,
     );

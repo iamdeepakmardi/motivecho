@@ -5,7 +5,11 @@ import { getServerSession } from "@/lib/auth/server";
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(request);
-    const orgId = session?.user?.orgId;
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
+    const orgId = session.user.orgId;
 
     const { searchParams } = new URL(request.url);
     const competitorId = searchParams.get("competitorId") || undefined;

@@ -8,9 +8,9 @@ const ADMIN_RESET_KEY =
   process.env.ADMIN_RESET_KEY || process.env.INTERNAL_API_SECRET || "";
 
 function isResetAuthorized(request: Request): boolean {
-  // In development, allow reset freely unless an explicit reset key is configured
-  if (process.env.NODE_ENV !== "production" && !ADMIN_RESET_KEY) {
-    return true;
+  // In production, require strict, non-empty ADMIN_RESET_KEY
+  if (!ADMIN_RESET_KEY || ADMIN_RESET_KEY.length < 16) {
+    return process.env.NODE_ENV !== "production";
   }
 
   const authHeader = request.headers.get("Authorization");
@@ -27,12 +27,21 @@ function isResetAuthorized(request: Request): boolean {
 }
 
 export async function POST(request: Request) {
+  if (process.env.NODE_ENV === "production" && !ADMIN_RESET_KEY) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Reset endpoint is disabled in production.",
+      },
+      { status: 403 },
+    );
+  }
+
   if (!isResetAuthorized(request)) {
     return NextResponse.json(
       {
         success: false,
-        error:
-          "Reset operation is restricted. Provide a valid ADMIN_RESET_KEY.",
+        error: "Reset operation is restricted. Provide a valid ADMIN_RESET_KEY.",
       },
       { status: 403 },
     );
@@ -59,8 +68,4 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
-}
-
-export async function GET(request: Request) {
-  return POST(request);
 }

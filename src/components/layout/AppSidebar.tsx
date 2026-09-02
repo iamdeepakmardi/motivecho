@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,7 +13,7 @@ import {
   FileText,
   Activity,
   Settings,
-  User,
+  ShieldCheck,
   Crown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,13 +35,34 @@ const navItems = [
 export function AppSidebar() {
   const pathname = usePathname();
   const { alerts } = useAppStore();
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminUrl, setAdminUrl] = useState("/admin");
+
   const unreadAlerts = alerts.filter((a) => !a.read).length;
+
+  useEffect(() => {
+    fetch("/api/auth/profile")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.data?.role === "admin") {
+          setIsAdmin(true);
+        }
+      })
+      .catch(() => {});
+
+    if (typeof window !== "undefined") {
+      const host = window.location.host;
+      if (!host.startsWith("admin.")) {
+        setAdminUrl(`${window.location.protocol}//admin.${host}`);
+      }
+    }
+  }, []);
 
   return (
     <div className="flex flex-col h-full border-r bg-card/50">
       <div className="p-4 md:p-6 flex items-center gap-2">
         <Radar className="h-6 w-6 text-primary" />
-        <span className="font-semibold tracking-tight text-lg">Radar</span>
+        <span className="font-semibold tracking-tight text-lg">Competitor Radar</span>
       </div>
 
       <div className="flex-1 overflow-auto py-2">
@@ -54,7 +76,7 @@ export function AppSidebar() {
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                   isActive
-                    ? "bg-primary/10 text-primary"
+                    ? "bg-primary/10 text-primary font-semibold"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
@@ -87,15 +109,17 @@ export function AppSidebar() {
         </nav>
       </div>
 
-      <div className="p-4 border-t">
-        <Link
-          href="/admin"
-          className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition-colors"
-        >
-          <User className="h-4 w-4" />
-          Admin Panel
-        </Link>
-      </div>
+      {isAdmin && (
+        <div className="p-4 border-t">
+          <a
+            href={adminUrl}
+            className="flex items-center gap-3 rounded-md px-3 py-2 text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 transition-colors border border-primary/20"
+          >
+            <ShieldCheck className="h-4 w-4 text-primary" />
+            Admin Subdomain Console
+          </a>
+        </div>
+      )}
     </div>
   );
 }

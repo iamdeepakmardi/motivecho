@@ -3,6 +3,7 @@ import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { addDays } from "date-fns";
 import { safeIsoStringOrNull } from "@/lib/utils";
+import { requireAdmin } from "@/lib/auth/server";
 
 export interface AdminUserVaultItem {
   id: string;
@@ -27,30 +28,12 @@ let runtimeUsers: AdminUserVaultItem[] = [
     isVaultUnlocked: true,
     vaultUnlockedUntil: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365).toISOString(),
   },
-  {
-    id: "user-acme",
-    name: "Alex Rivera",
-    email: "alex@acme.com",
-    orgId: "org-acme",
-    orgName: "Acme Corp",
-    tier: "free",
-    isVaultUnlocked: false,
-    vaultUnlockedUntil: null,
-  },
-  {
-    id: "user-growth",
-    name: "Sarah Chen",
-    email: "sarah@growthlead.io",
-    orgId: "org-growthlead",
-    orgName: "GrowthLead Labs",
-    tier: "pro",
-    isVaultUnlocked: false,
-    vaultUnlockedUntil: null,
-  },
 ];
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    await requireAdmin(request);
+
     if (db) {
       try {
         const orgs = await db.query.organizations.findMany({
@@ -99,17 +82,16 @@ export async function GET() {
     }
 
     return NextResponse.json({ success: true, data: runtimeUsers });
-  } catch (error) {
-    console.error("GET /api/admin/vault/users error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch users" },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch users";
+    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
+    return NextResponse.json({ success: false, error: message }, { status });
   }
 }
 
 export async function POST(request: Request) {
   try {
+    await requireAdmin(request);
     const body = await request.json();
     const { userId, orgId, action, durationDays = 365 } = body;
 
@@ -158,11 +140,9 @@ export async function POST(request: Request) {
         isVaultUnlocked: action === "grant",
       },
     });
-  } catch (error) {
-    console.error("POST /api/admin/vault/users error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to update vault access" },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to update vault access";
+    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
+    return NextResponse.json({ success: false, error: message }, { status });
   }
 }

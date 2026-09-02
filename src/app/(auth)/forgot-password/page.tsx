@@ -18,14 +18,29 @@ export default function ForgotPassword() {
     if (!email) return;
 
     setLoading(true);
-    // Simulate reset link dispatch / Supabase auth reset
-    setTimeout(() => {
-      setLoading(false);
-      setSubmitted(true);
-      toast.success("Password reset instructions sent", {
-        description: `Check ${email} for a link to reset your password.`,
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
       });
-    }, 800);
+
+      const data = await res.json();
+      if (data.success) {
+        setSubmitted(true);
+        toast.success("Instructions dispatched", {
+          description: data.message || `Check ${email} for a link to reset your password.`,
+        });
+      } else {
+        toast.error("Request failed", {
+          description: data.error || "Could not process password reset.",
+        });
+      }
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

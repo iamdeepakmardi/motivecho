@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
 import { getChangeById, markChangeReviewed } from "@/lib/services/changes";
+import { getServerSession } from "@/lib/auth/server";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const session = await getServerSession(request);
+  if (!session) {
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
+
   const { id } = await params;
   const change = await getChangeById(id);
   if (!change) {
@@ -20,6 +26,11 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const session = await getServerSession(request);
+  if (!session) {
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
+
   const { id } = await params;
   await markChangeReviewed(id);
   return NextResponse.json({

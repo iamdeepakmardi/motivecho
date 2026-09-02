@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { validateCompetitorUrl } from "@/lib/utils/url-validator";
 import { runCompetitorCrawl } from "@/lib/services/crawler/engine";
 import { getCompetitorById } from "@/lib/services/competitors";
+import { getServerSession } from "@/lib/auth/server";
 import { db, schema } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { CompetitorPage } from "@/lib/mock-data/types";
@@ -12,6 +13,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const session = await getServerSession(request);
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id: competitorId } = await params;
 
     if (db) {
@@ -40,9 +46,10 @@ export async function GET(
     }
 
     return NextResponse.json({ success: true, data: [] });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch pages";
     return NextResponse.json(
-      { success: false, error: error?.message || "Failed to fetch pages" },
+      { success: false, error: message },
       { status: 500 },
     );
   }
@@ -53,8 +60,13 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const session = await getServerSession(request);
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id: competitorId } = await params;
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { inputUrl, competitorDomain, competitorName } = body;
 
     // 1. Resolve competitor domain
@@ -76,7 +88,7 @@ export async function POST(
       );
     }
 
-    // 2. Validate that inputUrl strictly matches the competitor's domain
+    // 2. Validate that inputUrl strictly matches the competitor's domain and is safe from SSRF
     const validation = validateCompetitorUrl(inputUrl, domain);
     if (!validation.isValid) {
       return NextResponse.json(
@@ -154,12 +166,13 @@ export async function POST(
         crawlResult,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to add competitor page";
     console.error("POST /api/competitors/[id]/pages error:", error);
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || "Failed to add competitor page",
+        error: message,
       },
       { status: 500 },
     );
@@ -171,6 +184,11 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const session = await getServerSession(request);
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id: competitorId } = await params;
     const { searchParams } = new URL(request.url);
     const pageId = searchParams.get("pageId");
@@ -198,9 +216,10 @@ export async function DELETE(
     }
 
     return NextResponse.json({ success: true, message: "Page removed" });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to delete page";
     return NextResponse.json(
-      { success: false, error: error?.message || "Failed to delete page" },
+      { success: false, error: message },
       { status: 500 },
     );
   }

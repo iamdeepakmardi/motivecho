@@ -6,6 +6,7 @@ import {
   getSessionCookieOptions,
   SessionUser,
 } from "@/lib/auth/session";
+import { verifyPassword } from "@/lib/auth/password";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 
 export async function POST(request: Request) {
@@ -22,11 +23,12 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const { email, role, isDemo } = body;
+    const { email, password, role, isDemo } = body;
 
     let userToAuth: SessionUser | null = null;
 
-    if (isDemo) {
+    // Demo quick login only permitted in non-production environments
+    if (isDemo && process.env.NODE_ENV !== "production") {
       const demoRole = role === "admin" ? "admin" : "user";
       const demoId = demoRole === "admin" ? "admin-demo-user" : "pro-demo-user";
       const demoEmail =
@@ -36,7 +38,6 @@ export async function POST(request: Request) {
 
       if (db) {
         try {
-          // Ensure organization exists
           await db
             .insert(schema.organizations)
             .values({
@@ -46,7 +47,6 @@ export async function POST(request: Request) {
             })
             .onConflictDoNothing();
 
-          // Ensure user exists
           await db
             .insert(schema.users)
             .values({
@@ -72,9 +72,9 @@ export async function POST(request: Request) {
         role: demoRole,
       };
     } else {
-      if (!email) {
+      if (!email || !password) {
         return NextResponse.json(
-          { success: false, error: "Email is required" },
+          { success: false, error: "Email and password are required" },
           { status: 400 },
         );
       }
@@ -82,73 +82,76 @@ export async function POST(request: Request) {
       const normalizedEmail = email.toLowerCase().trim();
 
       if (db) {
-        try {
-          const foundUser = await db.query.users.findFirst({
-            where: eq(schema.users.email, normalizedEmail),
-          });
+        const foundUser = await db.query.users.findFirst({
+          where: eq(schema.users.email, normalizedEmail),
+        });
 
-          if (foundUser) {
-            userToAuth = {
-              id: foundUser.id,
-              orgId: foundUser.orgId || "default-org",
-              email: foundUser.email,
-              name: foundUser.name,
-              role: (foundUser.role as "admin" | "user" | "viewer") || "user",
-            };
-
-            await db
-              .update(schema.users)
-              .set({ lastLoginAt: new Date() })
-              .where(eq(schema.users.id, foundUser.id));
-          }
-        } catch (dbErr) {
-          console.warn("DB user lookup notice:", dbErr);
+        if (!foundUser) {
+          return NextResponse.json(
+            { success: false, error: "Invalid email or password" },
+            { status: 401 },
+          );
         }
-      }
 
-      // If user not in DB yet (e.g. dev/staging fallback)
-      if (!userToAuth) {
-        const userId = `user-${Date.now()}`;
-        const orgId = `org-${Date.now()}`;
-        const name = normalizedEmail.split("@")[0] || "User";
+        if (foundUser.status === "suspended") {
+          return NextResponse.json(
+            { success: false, error: "This account has been suspended. Please contact support." },
+            { status: 403 },
+          );
+        }
 
-        if (db) {
-          try {
-            await db.insert(schema.organizations).values({
-              id: orgId,
-              name: `${name}'s Workspace`,
-              tier: "pro",
-            });
+        // Verify password hash
+        const isMatch = foundUser.passwordHash
+          ? await verifyPassword(password, foundUser.passwordHash)
+          : false;
 
-            await db.insert(schema.users).values({
-              id: userId,
-              orgId,
-              email: normalizedEmail,
-              name,
-              role: "user",
-              status: "active",
-              lastLoginAt: new Date(),
-            });
-
-            await db.insert(schema.userNotificationSettings).values({
-              userId,
-              highImpactEmail: true,
-              weeklyDigestEmail: true,
-              competitorAddedEmail: false,
-            });
-          } catch (dbErr) {
-            console.warn("Fallback user creation notice:", dbErr);
-          }
+        if (!isMatch) {
+          return NextResponse.json(
+            { success: false, error: "Invalid email or password" },
+            { status: 401 },
+          );
         }
 
         userToAuth = {
-          id: userId,
-          orgId,
-          email: normalizedEmail,
-          name,
-          role: "user",
+          id: foundUser.id,
+          orgId: foundUser.orgId || `org-${foundUser.id}`,
+          email: foundUser.email,
+          name: foundUser.name,
+          role: (foundUser.role as "admin" | "user" | "viewer") || "user",
         };
+
+        try {
+          await db
+            .update(schema.users)
+            .set({ lastLoginAt: new Date() })
+            .where(eq(schema.users.id, foundUser.id));
+        } catch (updateErr) {
+          console.warn("Update lastLoginAt notice:", updateErr);
+        }
+      } else {
+        // Fallback for isolated development mock mode without database
+        if (process.env.NODE_ENV !== "production") {
+          userToAuth = {
+            id: `user-${Date.now()}`,
+            orgId: `org-${Date.now()}`,
+            email: normalizedEmail,
+            name: normalizedEmail.split("@")[0] || "User",
+            role: normalizedEmail.includes("admin") ? "admin" : "user",
+          };
+        } else {
+          return NextResponse.json(
+            { success: false, error: "Database connection unavailable" },
+            { status: 503 },
+          );
+        }
       }
+    }
+
+    if (!userToAuth) {
+      return NextResponse.json(
+        { success: false, error: "Invalid email or password" },
+        { status: 401 },
+      );
     }
 
     // Generate signed session token

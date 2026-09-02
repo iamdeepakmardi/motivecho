@@ -5,8 +5,11 @@ import { getServerSession } from "@/lib/auth/server";
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(request);
-    const orgId = session?.user?.orgId;
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
 
+    const orgId = session.user.orgId;
     const reports = await getReports(orgId);
     return NextResponse.json({ success: true, data: reports });
   } catch (error) {
@@ -21,8 +24,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await getServerSession(request);
-    const orgId = session?.user?.orgId || "default-org";
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
 
+    const orgId = session.user.orgId;
     const body = await request.json().catch(() => ({}));
     const period = body.period === "monthly" ? "monthly" : "weekly";
     const newReport = await createReport(period, orgId);

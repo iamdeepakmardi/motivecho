@@ -1,0 +1,145 @@
+import { NextResponse } from "next/server";
+import { getServerSession } from "@/lib/auth/server";
+import { db, schema } from "@/lib/db";
+import { eq } from "drizzle-orm";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { z } from "zod";
+
+const updateProfileSchema = z.object({
+  name: z.string().min(2, "Name must be at least 2 characters").optional(),
+  email: z.string().email("Invalid email address").optional(),
+  currentPassword: z.string().optional(),
+  newPassword: z.string().min(6, "New password must be at least 6 characters").optional(),
+});
+
+export async function GET(request: Request) {
+  try {
+    const session = await getServerSession(request);
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (db) {
+      const user = await db.query.users.findFirst({
+        where: eq(schema.users.id, session.user.id),
+      });
+
+      if (user) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            status: user.status,
+            createdAt: user.createdAt,
+            avatarUrl: user.avatarUrl,
+          },
+        });
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: session.user,
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to load profile";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const session = await getServerSession(request);
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const parseResult = updateProfileSchema.safeParse(body);
+
+    if (!parseResult.success) {
+      return NextResponse.json(
+        { success: false, error: parseResult.error.issues[0]?.message || "Invalid input" },
+        { status: 400 },
+      );
+    }
+
+    const { name, email, currentPassword, newPassword } = parseResult.data;
+
+    if (db) {
+      const currentUser = await db.query.users.findFirst({
+        where: eq(schema.users.id, session.user.id),
+      });
+
+      if (!currentUser) {
+        return NextResponse.json({ success: false, error: "User not found" }, { status: 404 });
+      }
+
+      const updateData: Partial<typeof schema.users.$inferInsert> = {};
+
+      if (name && name.trim()) {
+        updateData.name = name.trim();
+      }
+
+      if (email && email.trim() && email.toLowerCase() !== currentUser.email) {
+        const existingEmail = await db.query.users.findFirst({
+          where: eq(schema.users.email, email.toLowerCase().trim()),
+        });
+        if (existingEmail && existingEmail.id !== currentUser.id) {
+          return NextResponse.json(
+            { success: false, error: "Email is already in use by another account" },
+            { status: 400 },
+          );
+        }
+        updateData.email = email.toLowerCase().trim();
+      }
+
+      if (newPassword) {
+        if (!currentPassword) {
+          return NextResponse.json(
+            { success: false, error: "Current password is required to set a new password" },
+            { status: 400 },
+          );
+        }
+
+        const isCurrentValid = currentUser.passwordHash
+          ? await verifyPassword(currentPassword, currentUser.passwordHash)
+          : false;
+
+        if (!isCurrentValid) {
+          return NextResponse.json(
+            { success: false, error: "Incorrect current password" },
+            { status: 400 },
+          );
+        }
+
+        updateData.passwordHash = await hashPassword(newPassword);
+      }
+
+      if (Object.keys(updateData).length > 0) {
+        await db.update(schema.users).set(updateData).where(eq(schema.users.id, currentUser.id));
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: "Profile updated successfully.",
+        data: {
+          id: currentUser.id,
+          name: updateData.name || currentUser.name,
+          email: updateData.email || currentUser.email,
+        },
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Profile updated successfully.",
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to update profile";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}

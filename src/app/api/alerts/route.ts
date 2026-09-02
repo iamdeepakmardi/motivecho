@@ -5,8 +5,11 @@ import { getServerSession } from "@/lib/auth/server";
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(request);
-    const orgId = session?.user?.orgId;
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
 
+    const orgId = session.user.orgId;
     const alerts = await getAlerts(orgId);
     return NextResponse.json({ success: true, data: alerts });
   } catch (error) {
@@ -21,9 +24,12 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const session = await getServerSession(request);
-    const orgId = session?.user?.orgId;
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
 
-    const body = await request.json();
+    const orgId = session.user.orgId;
+    const body = await request.json().catch(() => ({}));
     const { id, action } = body;
 
     if (action === "read") {

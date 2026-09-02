@@ -25,20 +25,34 @@ export const organizations = pgTable("organizations", {
 });
 
 // Users
-export const users = pgTable("users", {
-  id: text("id").primaryKey(),
-  orgId: text("org_id").references(() => organizations.id, {
-    onDelete: "cascade",
-  }),
-  email: text("email").notNull().unique(),
-  name: text("name").notNull(),
-  role: varchar("role", { length: 32 }).notNull().default("user"), // "admin" | "user" | "viewer"
-  status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "suspended"
-  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").references(() => organizations.id, {
+      onDelete: "cascade",
+    }),
+    email: text("email").notNull().unique(),
+    name: text("name").notNull(),
+    passwordHash: text("password_hash"),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    resetPasswordToken: text("reset_password_token"),
+    resetPasswordExpires: timestamp("reset_password_expires", {
+      withTimezone: true,
+    }),
+    avatarUrl: text("avatar_url"),
+    role: varchar("role", { length: 32 }).notNull().default("user"), // "admin" | "user" | "viewer"
+    status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "suspended"
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("users_email_idx").on(table.email),
+    index("users_reset_token_idx").on(table.resetPasswordToken),
+  ],
+);
 
 // User Notification Preferences
 export const userNotificationSettings = pgTable("user_notification_settings", {
@@ -388,4 +402,3 @@ export const globalChangeTimeline = pgTable(
     index("global_timeline_detected_idx").on(t.detectedAt),
   ],
 );
-

@@ -1,6 +1,6 @@
 /**
- * Strict domain validator and URL normalizer for competitor pages.
- * Ensures added routes belong to the competitor's registered root domain or subdomains.
+ * Strict domain validator, SSRF preventer, and URL normalizer for competitor pages.
+ * Ensures added routes belong to valid public domains and prevents Server-Side Request Forgery.
  */
 
 export interface ValidationResult {
@@ -19,6 +19,52 @@ export interface ValidationResult {
 }
 
 /**
+ * Checks whether a given hostname is a forbidden private / internal IP or cloud metadata service.
+ * Protects crawler pipelines from SSRF vulnerabilities.
+ */
+export function isForbiddenHost(host: string): boolean {
+  const clean = host.trim().toLowerCase();
+
+  // Forbidden hostnames
+  if (
+    clean === "localhost" ||
+    clean === "127.0.0.1" ||
+    clean === "::1" ||
+    clean === "0.0.0.0" ||
+    clean === "metadata.google.internal" ||
+    clean === "instance-data" ||
+    clean.endsWith(".internal") ||
+    clean.endsWith(".local") ||
+    clean.endsWith(".localhost")
+  ) {
+    return true;
+  }
+
+  // IPv4 Private Range Checks
+  const ipv4Regex = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+  const match = clean.match(ipv4Regex);
+  if (match) {
+    const octet1 = parseInt(match[1], 10);
+    const octet2 = parseInt(match[2], 10);
+
+    // 127.0.0.0/8 (Loopback)
+    if (octet1 === 127) return true;
+    // 10.0.0.0/8 (Private)
+    if (octet1 === 10) return true;
+    // 172.16.0.0/12 (Private)
+    if (octet1 === 172 && octet2 >= 16 && octet2 <= 31) return true;
+    // 192.168.0.0/16 (Private)
+    if (octet1 === 192 && octet2 === 168) return true;
+    // 169.254.0.0/16 (Link Local & AWS/GCP/Azure Metadata)
+    if (octet1 === 169 && octet2 === 254) return true;
+    // 0.0.0.0/8
+    if (octet1 === 0) return true;
+  }
+
+  return false;
+}
+
+/**
  * Normalizes a domain string (e.g. "https://www.stripe.com/" -> "stripe.com")
  */
 export function normalizeDomain(domain: string): string {
@@ -27,7 +73,8 @@ export function normalizeDomain(domain: string): string {
     .toLowerCase()
     .replace(/^https?:\/\//, "")
     .replace(/^www\./, "")
-    .replace(/\/.*$/, "");
+    .replace(/\/.*$/, "")
+    .replace(/:\d+$/, ""); // remove port
 }
 
 /**
@@ -80,7 +127,7 @@ export function inferPageType(path: string): ValidationResult["pageType"] {
 }
 
 /**
- * Validates whether an input URL belongs to the target competitor domain
+ * Validates whether an input URL belongs to the target competitor domain and is safe from SSRF.
  */
 export function validateCompetitorUrl(
   inputUrl: string,
@@ -88,6 +135,16 @@ export function validateCompetitorUrl(
 ): ValidationResult {
   const cleanInput = inputUrl.trim();
   const targetBase = normalizeDomain(competitorDomain);
+
+  if (isForbiddenHost(targetBase)) {
+    return {
+      isValid: false,
+      normalizedUrl: "",
+      normalizedPath: "",
+      pageType: "other",
+      errorMessage: `Domain "${targetBase}" is a private or restricted network address.`,
+    };
+  }
 
   if (!cleanInput) {
     return {
@@ -122,7 +179,28 @@ export function validateCompetitorUrl(
     const urlObj = new URL(
       cleanInput.startsWith("http") ? cleanInput : `https://${cleanInput}`,
     );
+
+    if (urlObj.protocol !== "http:" && urlObj.protocol !== "https:") {
+      return {
+        isValid: false,
+        normalizedUrl: "",
+        normalizedPath: "",
+        pageType: "other",
+        errorMessage: "Only HTTP and HTTPS protocols are permitted.",
+      };
+    }
+
     const inputHostname = normalizeDomain(urlObj.hostname);
+
+    if (isForbiddenHost(inputHostname)) {
+      return {
+        isValid: false,
+        normalizedUrl: "",
+        normalizedPath: "",
+        pageType: "other",
+        errorMessage: `Target host "${inputHostname}" is restricted.`,
+      };
+    }
 
     // Check if inputHostname equals targetBase OR is a direct subdomain of targetBase
     const isExactMatch = inputHostname === targetBase;
@@ -139,7 +217,7 @@ export function validateCompetitorUrl(
     }
 
     const cleanPath = urlObj.pathname.replace(/\/$/, "") || "/";
-    const fullUrl = `${urlObj.protocol}//${urlObj.hostname}${cleanPath}`;
+    const fullUrl = `https://${urlObj.hostname}${cleanPath}`;
 
     return {
       isValid: true,
@@ -147,7 +225,7 @@ export function validateCompetitorUrl(
       normalizedPath: cleanPath,
       pageType: inferPageType(cleanPath),
     };
-  } catch (err) {
+  } catch {
     return {
       isValid: false,
       normalizedUrl: "",
