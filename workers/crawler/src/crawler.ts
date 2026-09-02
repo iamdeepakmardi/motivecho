@@ -36,7 +36,28 @@ export async function executeCrawl(
       });
 
       httpStatus = response?.status() || 200;
-      rawHtml = await page.content();
+      // 1. Signal sites to skip intro animations & video loops
+      await page.emulateMediaFeatures([
+        { name: "prefers-reduced-motion", value: "reduce" },
+      ]);
+
+      // 2. Inject CSS to force-finish animations & transitions instantly
+      await page.addStyleTag({
+        content: `
+          *, *::before, *::after {
+            animation-duration: 0.001s !important;
+            transition-duration: 0.001s !important;
+            animation-delay: 0s !important;
+            transition-delay: 0s !important;
+          }
+        `,
+      });
+
+      // 3. Ensure document ready state is fully complete
+      await page.waitForFunction(() => {
+        const doc = (globalThis as unknown as { document?: { readyState: string } }).document;
+        return doc ? doc.readyState === "complete" : true;
+      });
 
       // Scroll through the page to trigger lazy-loaded content before screenshotting.
       // @cloudflare/puppeteer's remote browser does not reliably capture content
@@ -76,7 +97,7 @@ export async function executeCrawl(
         });
       });
 
-      // Scroll back to top and wait briefly for any re-render
+      // Scroll back to top
       await page.evaluate(() => {
         const win = globalThis as unknown as {
           scrollTo: (x: number, y: number) => void;
@@ -85,7 +106,28 @@ export async function executeCrawl(
           win.scrollTo(0, 0);
         }
       });
-      await new Promise((r) => setTimeout(r, 500));
+
+      // 4. Double requestAnimationFrame flush so GPU composited layers finish painting
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            const win = globalThis as unknown as {
+              requestAnimationFrame: (cb: () => void) => void;
+            };
+            if (typeof win.requestAnimationFrame === "function") {
+              win.requestAnimationFrame(() => {
+                win.requestAnimationFrame(() => resolve());
+              });
+            } else {
+              setTimeout(resolve, 100);
+            }
+          }),
+      );
+
+      // 5. Increase post-scroll wait from 500ms to 1500ms for stable layout paint
+      await new Promise((r) => setTimeout(r, 1500));
+
+      rawHtml = await page.content();
 
       // Capture full-page screenshot (entire site from top to footer)
       const screenshot = await page.screenshot({

@@ -13,6 +13,7 @@ import {
   Activity,
   Settings,
   User,
+  Crown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/lib/mock-data/store";
@@ -21,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 const navItems = [
   { href: "/app/overview", label: "Overview", icon: LayoutDashboard },
   { href: "/app/competitors", label: "Competitors", icon: Target },
+  { href: "/app/vault", label: "Radar Vault", icon: Crown, isPro: true },
   { href: "/app/changes", label: "Changes", icon: Zap },
   { href: "/app/insights", label: "Insights", icon: Lightbulb },
   { href: "/app/alerts", label: "Alerts", icon: Bell },
@@ -63,6 +65,14 @@ export function AppSidebar() {
                   )}
                 />
                 {item.label}
+                {item.isPro && (
+                  <Badge
+                    variant="outline"
+                    className="ml-auto text-[9px] px-1.5 py-0 bg-amber-500/10 text-amber-500 border-amber-500/30 font-bold"
+                  >
+                    PRO
+                  </Badge>
+                )}
                 {item.label === "Alerts" && unreadAlerts > 0 && (
                   <Badge
                     variant="secondary"

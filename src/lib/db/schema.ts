@@ -15,6 +15,7 @@ export const organizations = pgTable("organizations", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   tier: varchar("tier", { length: 32 }).notNull().default("pro"),
+  vaultUnlockedUntil: timestamp("vault_unlocked_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -319,3 +320,72 @@ export const monitoringJobs = pgTable(
   },
   (table) => [index("monitoring_jobs_comp_idx").on(table.competitorId)],
 );
+
+// ---------------------------------------------------------------------------
+// Radar Vault — Global Timeline & Admin Crawled Domain Registry
+// ---------------------------------------------------------------------------
+
+// 1. Admin-managed global domain registry
+export const globalDomains = pgTable("global_domains", {
+  id: text("id").primaryKey(),
+  domain: text("domain").notNull().unique(), // "stripe.com"
+  name: text("name").notNull(), // "Stripe"
+  industry: text("industry").notNull().default("Technology"),
+  logoUrl: text("logo_url"),
+  isAdminTracked: boolean("is_admin_tracked").notNull().default(true),
+  trackingSince: timestamp("tracking_since", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  lastScannedAt: timestamp("last_scanned_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  totalChangesCount: integer("total_changes_count").notNull().default(0),
+  status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "paused"
+});
+
+// 2. Global historical snapshots (content states per domain)
+export const globalSnapshots = pgTable(
+  "global_snapshots",
+  {
+    id: text("id").primaryKey(),
+    domain: text("domain").notNull(),
+    pageType: varchar("page_type", { length: 64 }).notNull(),
+    url: text("url").notNull(),
+    rawHtmlHash: text("raw_html_hash").notNull(),
+    screenshotUrl: text("screenshot_url"),
+    textSnippet: text("text_snippet"),
+    scannedAt: timestamp("scanned_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("global_snap_domain_idx").on(t.domain),
+    index("global_snap_scanned_idx").on(t.scannedAt),
+  ],
+);
+
+// 3. Global change timeline — the premium monetized asset
+export const globalChangeTimeline = pgTable(
+  "global_change_timeline",
+  {
+    id: text("id").primaryKey(),
+    domain: text("domain").notNull(), // "stripe.com"
+    pageType: varchar("page_type", { length: 64 }).notNull(),
+    changeType: varchar("change_type", { length: 64 }).notNull(), // "pricing" | "product" | "messaging"
+    title: text("title").notNull(),
+    beforeSnippet: text("before_snippet"),
+    afterSnippet: text("after_snippet"),
+    beforeScreenshotUrl: text("before_screenshot_url"),
+    afterScreenshotUrl: text("after_screenshot_url"),
+    aiExplanation: text("ai_explanation").notNull(),
+    impact: varchar("impact", { length: 16 }).notNull().default("medium"),
+    detectedAt: timestamp("detected_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("global_timeline_domain_idx").on(t.domain),
+    index("global_timeline_detected_idx").on(t.detectedAt),
+  ],
+);
+

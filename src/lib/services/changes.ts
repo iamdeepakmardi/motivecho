@@ -1,5 +1,5 @@
 import { db, schema } from "@/lib/db";
-import { eq, desc, and, type SQL } from "drizzle-orm";
+import { eq, desc, and, sql, type SQL } from "drizzle-orm";
 import { Change } from "@/lib/mock-data/types";
 
 let memoryChanges: Change[] = [];
@@ -165,6 +165,15 @@ export async function addChange(change: Change): Promise<Change> {
         reviewed: change.reviewed,
         detectedAt: new Date(change.detectedAt),
       });
+
+      // Increment competitor changes count in DB
+      await db
+        .update(schema.competitors)
+        .set({
+          changesCount: sql`${schema.competitors.changesCount} + 1`,
+          lastChangeAt: new Date(change.detectedAt),
+        })
+        .where(eq(schema.competitors.id, change.competitorId));
     } catch (err) {
       console.warn("DB insert failed:", err);
     }

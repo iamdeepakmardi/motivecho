@@ -1,0 +1,72 @@
+import { NextResponse } from "next/server";
+import { getDomainTimeline, getGlobalDomains } from "@/lib/services/vault";
+import { db, schema } from "@/lib/db";
+import { eq } from "drizzle-orm";
+
+/**
+ * GET /api/vault/timeline?domain=stripe.com&competitorId=...
+ *
+ * Returns historical timeline for a domain from the Global Radar Vault.
+ * Applies paywall gating:
+ * - Free users: see recent changes / changes after competitor creation date. Older changes are locked.
+ * - Vault Pro users (vaultUnlockedUntil > now): see full 1-year history.
+ */
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const domain = searchParams.get("domain");
+
+    if (!domain) {
+      // If no specific domain, return list of all tracked vault domains
+      const allDomains = await getGlobalDomains();
+      return NextResponse.json({
+        success: true,
+        data: allDomains,
+      });
+    }
+
+    const cleanDomain = domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
+    const competitorId = searchParams.get("competitorId");
+
+    let isVaultUnlocked = false;
+    let competitorCreatedAt: Date | null = null;
+
+    if (db) {
+      try {
+        // Check organization tier / vault access
+        const defaultOrgId = process.env.DEFAULT_ORG_ID || "default-org";
+        const org = await db.query.organizations.findFirst({
+          where: eq(schema.organizations.id, defaultOrgId),
+        });
+
+        if (org?.vaultUnlockedUntil && new Date(org.vaultUnlockedUntil) > new Date()) {
+          isVaultUnlocked = true;
+        }
+
+        if (competitorId) {
+          const comp = await db.query.competitors.findFirst({
+            where: eq(schema.competitors.id, competitorId),
+          });
+          if (comp) {
+            competitorCreatedAt = new Date(comp.createdAt);
+          }
+        }
+      } catch (err) {
+        console.warn("[VaultAPI] DB check fallback:", err);
+      }
+    }
+
+    const timelineData = await getDomainTimeline(cleanDomain, competitorCreatedAt, isVaultUnlocked);
+
+    return NextResponse.json({
+      success: true,
+      data: timelineData,
+    });
+  } catch (error) {
+    console.error("GET /api/vault/timeline error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to fetch domain timeline" },
+      { status: 500 },
+    );
+  }
+}

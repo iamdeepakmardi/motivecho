@@ -505,6 +505,7 @@ Return JSON only (no markdown):
           // 5. Persist Change + Alert via internal API
           if (env.API_BASE_URL) {
             const changeId = `change-${Date.now()}-${job.pageId}`;
+            // 5a. Persist to Tenant DB
             await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
               method: "POST",
               headers: {
@@ -537,7 +538,40 @@ Return JSON only (no markdown):
               }),
               signal: AbortSignal.timeout(10000),
             }).catch((err) =>
-              console.warn("[Diff] Failed to persist change:", err),
+              console.warn("[Diff] Failed to persist tenant change:", err),
+            );
+
+            // 5b. Dual-write to Global Radar Vault
+            await fetch(`${env.API_BASE_URL}/api/internal/vault`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                type: "change",
+                domain: job.domain,
+                domainName: job.competitorName,
+                change: {
+                  id: changeId,
+                  domain: job.domain,
+                  pageType: job.pageType,
+                  changeType: aiOutput.type,
+                  title: aiOutput.title,
+                  beforeSnippet:
+                    removedLines.slice(0, 5).join("\n") ||
+                    previousText.slice(0, 300),
+                  afterSnippet:
+                    addedLines.slice(0, 5).join("\n") ||
+                    currentText.slice(0, 300),
+                  aiExplanation: aiOutput.aiExplanation,
+                  impact: aiOutput.impact,
+                  detectedAt: new Date().toISOString(),
+                },
+              }),
+              signal: AbortSignal.timeout(10000),
+            }).catch((err) =>
+              console.warn("[Diff] Failed to dual-write to Global Radar Vault:", err),
             );
 
             // 6. Send high-impact email notification

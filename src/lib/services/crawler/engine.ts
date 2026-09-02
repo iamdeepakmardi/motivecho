@@ -260,7 +260,10 @@ export async function runCompetitorCrawl(
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
         Accept:
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        Pragma: "no-cache",
       },
+      cache: "no-store",
       signal: AbortSignal.timeout(12000),
     });
     httpStatus = response.status;
@@ -296,6 +299,32 @@ export async function runCompetitorCrawl(
     normalized = normalizeHtml(rawHtml);
   } catch (normErr) {
     console.warn("[Crawl Engine] Normalization error:", normErr);
+  }
+
+  // 3b. Ensure competitorPage record exists in DB to satisfy foreign key constraints
+  if (db) {
+    try {
+      await db
+        .insert(schema.competitorPages)
+        .values({
+          id: pageId,
+          competitorId: params.competitorId,
+          pageType: pageType,
+          url: targetUrl,
+          path: path,
+          status: "active",
+          discoveredVia: "manual",
+          lastCrawledAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: schema.competitorPages.id,
+          set: {
+            lastCrawledAt: new Date(),
+          },
+        });
+    } catch (pageErr) {
+      console.warn("[Crawl Engine] Upsert competitorPage notice:", pageErr);
+    }
   }
 
   // 4. Retrieve REAL Previous Snapshot

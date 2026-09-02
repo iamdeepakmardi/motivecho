@@ -30,6 +30,8 @@ import {
   ScrollText,
   Expand,
   Minimize2,
+  Lock,
+  Crown,
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -39,6 +41,7 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
+import { PaywallModal } from "@/components/vault/PaywallModal";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { StatCard } from "@/components/dashboard/StatCard";
@@ -93,10 +96,29 @@ export default function CompetitorDetail({
   const [isRetakingScreenshot, setIsRetakingScreenshot] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"scroll" | "expanded">("scroll");
+  const [isPaywallOpen, setIsPaywallOpen] = useState(false);
+  const [vaultChangesCount, setVaultChangesCount] = useState<number | null>(null);
 
   const comp = competitors.find((c) => c.id === id);
   const currentPages: CompetitorPage[] =
     (comp ? competitorPages[comp.id] : []) || [];
+
+  useEffect(() => {
+    if (comp?.domain) {
+      fetch(`/api/vault/timeline?domain=${encodeURIComponent(comp.domain)}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.success && data.data) {
+            setVaultChangesCount(
+              data.data.totalTrackedChanges ||
+                data.data.changes?.length ||
+                null,
+            );
+          }
+        })
+        .catch(() => {});
+    }
+  }, [comp?.domain]);
 
   // If no pages yet, initialize root homepage (only call external store, not setState)
   useEffect(() => {
@@ -444,6 +466,39 @@ export default function CompetitorDetail({
           value={comp.highImpactChangesCount}
           icon={<Zap className="h-4 w-4 text-amber-500" />}
         />
+      </div>
+
+      {/* Locked Historical Radar Vault Banner */}
+      <div className="relative overflow-hidden rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent p-4 md:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-start gap-3">
+          <div className="h-10 w-10 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+            <Lock className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-sm md:text-base text-foreground">
+                🔒 {vaultChangesCount !== null ? vaultChangesCount : (comp.changesCount > 0 ? comp.changesCount : 5)} historical changes were recorded for {comp.name}
+              </span>
+              <Badge
+                variant="outline"
+                className="bg-amber-500/10 text-amber-500 border-amber-500/30 text-[10px] font-mono"
+              >
+                PRO VAULT
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
+              We tracked {comp.name}&apos;s pricing updates, positioning shifts, and hidden feature tests before you started tracking it on {format(new Date(comp.lastChangeAt || Date.now()), "MMMM d, yyyy")}. Upgrade to Radar Vault Pro to unlock up to 1 year of competitive history.
+            </p>
+          </div>
+        </div>
+        <Button
+          size="sm"
+          className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium shadow-md shadow-amber-500/20 shrink-0"
+          onClick={() => setIsPaywallOpen(true)}
+        >
+          <Crown className="mr-1.5 h-3.5 w-3.5 fill-current" />
+          Unlock Full History →
+        </Button>
       </div>
 
       {/* FRONTEND FULL-PAGE SCREENSHOT & SNAPSHOT GALLERY */}
@@ -1067,6 +1122,13 @@ export default function CompetitorDetail({
           </Card>
         </div>
       </div>
+
+      <PaywallModal
+        open={isPaywallOpen}
+        onOpenChange={setIsPaywallOpen}
+        domainName={comp.name}
+        lockedCount={vaultChangesCount !== null ? vaultChangesCount : (comp.changesCount > 0 ? comp.changesCount : 5)}
+      />
     </div>
   );
 }

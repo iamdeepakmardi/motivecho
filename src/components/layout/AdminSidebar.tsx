@@ -10,11 +10,15 @@ import {
   DollarSign,
   Settings,
   ArrowLeft,
+  Crown,
+  Lock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/admin/users", label: "Users", icon: Users },
+  { href: "/admin/vault", label: "Radar Vault Registry", icon: Crown },
+  { href: "/admin/vault/users", label: "Vault User Access", icon: Lock },
+  { href: "/admin/users", label: "Workspace Users", icon: Users },
   { href: "/admin/competitors", label: "Global Competitors", icon: Target },
   { href: "/admin/monitoring", label: "Monitoring Health", icon: Activity },
   { href: "/admin/billing", label: "Billing", icon: DollarSign },
