@@ -58,7 +58,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { validateCompetitorUrl } from "@/lib/utils/url-validator";
 import { DiscoveredRoute } from "@/lib/services/crawler/sitemap";
-import { CompetitorPage } from "@/lib/mock-data/types";
+import { Competitor, CompetitorPage } from "@/lib/mock-data/types";
 
 export default function CompetitorDetail({
   params,
@@ -108,9 +108,33 @@ export default function CompetitorDetail({
   const [isTogglingMonitoring, setIsTogglingMonitoring] = useState(false);
   const [removingPageId, setRemovingPageId] = useState<string | null>(null);
 
-  const comp = competitors.find((c) => c.id === id);
+  const [directComp, setDirectComp] = useState<Competitor | null>(null);
+  const [loadingDirect, setLoadingDirect] = useState(true);
+
+  const comp = competitors.find((c) => c.id === id) || directComp;
   const currentPages: CompetitorPage[] =
     (comp ? competitorPages[comp.id] : []) || [];
+
+  useEffect(() => {
+    let active = true;
+    if (id) {
+      fetch(`/api/competitors/${id}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (!active) return;
+          if (data.success && data.data) {
+            setDirectComp(data.data);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingDirect(false);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   useEffect(() => {
     syncFromBackend();
@@ -477,6 +501,15 @@ export default function CompetitorDetail({
     setIsAddingBatch(false);
     setDiscoverOpen(false);
   };
+
+  if (loadingDirect && !comp) {
+    return (
+      <div className="flex flex-col items-center justify-center py-28 space-y-4">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <p className="text-sm text-muted-foreground">Loading competitor details...</p>
+      </div>
+    );
+  }
 
   if (!comp) {
     return (
@@ -1207,7 +1240,7 @@ export default function CompetitorDetail({
               <div>
                 <strong className="block mb-1">Feature Categories</strong>
                 <div className="flex flex-wrap gap-2 mt-2">
-                  {comp.featureCategories.map((cat) => (
+                  {(comp.featureCategories || []).map((cat: string) => (
                     <Badge key={cat} variant="secondary">
                       {cat}
                     </Badge>

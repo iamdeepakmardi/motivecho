@@ -49,21 +49,64 @@ function DropdownMenuContent({
   )
 }
 
+const DropdownMenuGroupContext = React.createContext(false)
+
 function DropdownMenuGroup({ ...props }: MenuPrimitive.Group.Props) {
-  return <MenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />
+  return (
+    <DropdownMenuGroupContext.Provider value={true}>
+      <MenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />
+    </DropdownMenuGroupContext.Provider>
+  )
 }
 
 function DropdownMenuLabel({
   className,
   inset,
+  render,
+  style,
   ...props
 }: MenuPrimitive.GroupLabel.Props & {
   inset?: boolean
 }) {
+  const isInGroup = React.useContext(DropdownMenuGroupContext)
+
+  if (isInGroup) {
+    return (
+      <MenuPrimitive.GroupLabel
+        data-slot="dropdown-menu-label"
+        data-inset={inset}
+        render={render}
+        style={style}
+        className={cn(
+          "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7",
+          className
+        )}
+        {...props}
+      />
+    )
+  }
+
+  const computedStyle = typeof style === "function" ? style({}) : style
+
+  if (render && React.isValidElement(render)) {
+    return React.cloneElement(render as React.ReactElement<Record<string, unknown>>, {
+      "data-slot": "dropdown-menu-label",
+      "data-inset": inset,
+      style: computedStyle,
+      className: cn(
+        "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7",
+        className,
+        (render.props as { className?: string })?.className
+      ),
+      ...props,
+    })
+  }
+
   return (
-    <MenuPrimitive.GroupLabel
+    <div
       data-slot="dropdown-menu-label"
       data-inset={inset}
+      style={computedStyle}
       className={cn(
         "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7",
         className
@@ -181,10 +224,12 @@ function DropdownMenuCheckboxItem({
 
 function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
   return (
-    <MenuPrimitive.RadioGroup
-      data-slot="dropdown-menu-radio-group"
-      {...props}
-    />
+    <DropdownMenuGroupContext.Provider value={true}>
+      <MenuPrimitive.RadioGroup
+        data-slot="dropdown-menu-radio-group"
+        {...props}
+      />
+    </DropdownMenuGroupContext.Provider>
   )
 }
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { use, useEffect } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/lib/mock-data/store";
+import { Change, Competitor } from "@/lib/mock-data/types";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +12,7 @@ import {
   ShieldAlert,
   FileText,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,20 +27,68 @@ export default function ChangeDetail({
 }) {
   const { id } = use(params);
   const router = useRouter();
-  const { changes, competitors, markChangeReviewed, syncFromBackend } = useAppStore();
+  const { changes, competitors, markChangeReviewed, syncFromBackend } =
+    useAppStore();
+
+  const [directChange, setDirectChange] = useState<Change | null>(null);
+  const [directComp, setDirectComp] = useState<Competitor | null>(null);
+  const [loadingDirect, setLoadingDirect] = useState(true);
+
+  const change = changes.find((c) => c.id === id) || directChange;
+  const comp =
+    competitors.find((c) => c?.id === change?.competitorId) || directComp;
 
   useEffect(() => {
     syncFromBackend();
   }, [syncFromBackend]);
 
-  const change = changes.find((c) => c.id === id);
-  const comp = competitors.find((c) => c?.id === change?.competitorId);
+  // If not found in memory store, fetch directly from backend API
+  useEffect(() => {
+    let active = true;
+    if (id) {
+      fetch(`/api/changes/${id}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (!active) return;
+          if (data.success && data.data) {
+            setDirectChange(data.data);
+            if (data.data.competitorId) {
+              fetch(`/api/competitors/${data.data.competitorId}`)
+                .then((cr) => cr.json())
+                .then((cdata) => {
+                  if (!active) return;
+                  if (cdata.success && cdata.data) {
+                    setDirectComp(cdata.data);
+                  }
+                })
+                .catch(() => {});
+            }
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingDirect(false);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   useEffect(() => {
     if (change && !change.reviewed) {
       markChangeReviewed(change.id);
     }
   }, [change, markChangeReviewed]);
+
+  if (loadingDirect && (!change || !comp)) {
+    return (
+      <div className="flex flex-col items-center justify-center py-28 space-y-4">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <p className="text-sm text-muted-foreground">Loading change details...</p>
+      </div>
+    );
+  }
 
   if (!change || !comp) {
     return (

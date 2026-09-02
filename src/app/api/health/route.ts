@@ -28,14 +28,21 @@ export async function GET() {
     process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
       ? "configured"
       : "missing";
+  checks.redis =
+    process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
+      ? "configured"
+      : "fallback-memory";
   checks.sessionSecret =
     process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32
       ? "configured"
       : "missing";
 
+  const isDbHealthy =
+    checks.database === "connected" ||
+    (!isProduction() && checks.database === "in-memory");
+
   const isHealthy =
-    checks.database === "connected" &&
-    (!isProduction() || checks.sessionSecret === "configured");
+    isDbHealthy && (!isProduction() || checks.sessionSecret === "configured");
 
   return NextResponse.json(
     {

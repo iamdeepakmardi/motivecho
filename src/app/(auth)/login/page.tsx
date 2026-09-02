@@ -17,8 +17,8 @@ function LoginForm() {
 
   const { login, syncFromBackend } = useAppStore();
   const [loading, setLoading] = useState(false);
-  const [email, setEmail] = useState("demo@example.com");
-  const [password, setPassword] = useState("password123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,44 +123,48 @@ function LoginForm() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="text-xs h-9 gap-1.5"
-          onClick={() => handleQuickLogin("pro")}
-          disabled={loading}
-        >
-          {loading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <User className="h-3.5 w-3.5 text-primary" />
-          )}
-          Demo Pro User
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="text-xs h-9 gap-1.5"
-          onClick={() => handleQuickLogin("admin")}
-          disabled={loading}
-        >
-          {loading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-          )}
-          Demo Admin
-        </Button>
-      </div>
+      {process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="text-xs h-9 gap-1.5"
+              onClick={() => handleQuickLogin("pro")}
+              disabled={loading}
+            >
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <User className="h-3.5 w-3.5 text-primary" />
+              )}
+              Demo Pro User
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="text-xs h-9 gap-1.5"
+              onClick={() => handleQuickLogin("admin")}
+              disabled={loading}
+            >
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+              )}
+              Demo Admin
+            </Button>
+          </div>
 
-      <div className="relative flex items-center justify-center text-xs uppercase">
-        <div className="w-full border-t border-border" />
-        <span className="bg-card px-2 text-muted-foreground font-medium shrink-0">
-          Or with email
-        </span>
-        <div className="w-full border-t border-border" />
-      </div>
+          <div className="relative flex items-center justify-center text-xs uppercase">
+            <div className="w-full border-t border-border" />
+            <span className="bg-card px-2 text-muted-foreground font-medium shrink-0">
+              Or with email
+            </span>
+            <div className="w-full border-t border-border" />
+          </div>
+        </>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">

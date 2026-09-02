@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { recordGlobalChange } from "@/lib/services/vault";
+import { runCompetitorCrawl } from "@/lib/services/crawler/engine";
 import { requireAdmin } from "@/lib/auth/server";
 import { handleAuthError } from "@/lib/api/errors";
 
@@ -20,64 +21,60 @@ export async function POST(request: Request) {
       );
     }
 
-    const pages = ["homepage", "pricing", "features"];
-    const pageType =
-      body.pageType || pages[Math.floor(Math.random() * pages.length)];
-    const impactOptions: Array<"low" | "medium" | "high"> = [
-      "medium",
-      "high",
-      "low",
-    ];
-    const impact =
-      impactOptions[Math.floor(Math.random() * impactOptions.length)];
+    const pageType = (body.pageType || "homepage") as
+      | "homepage"
+      | "pricing"
+      | "features";
 
-    const simulatedTitles: Record<string, string[]> = {
-      homepage: [
-        `Refreshed hero banner and value proposition targeting enterprise buyers`,
-        `Updated primary navigation and added customer proof metrics`,
-        `Launched interactive product tour on landing page`,
-      ],
-      pricing: [
-        `Adjusted volume tier threshold and revised annual billing discount`,
-        `Introduced add-on plan for premium support and custom SLAs`,
-        `Updated self-serve seat minimums and transparent enterprise calculator`,
-      ],
-      features: [
-        `Shipped major dashboard UX redesign with real-time audit logs`,
-        `Released updated SDKs and automated webhook integrations`,
-        `Added single sign-on (SSO) and role-based access control (RBAC) documentation`,
-      ],
-    };
-
-    const titleList = simulatedTitles[pageType] || simulatedTitles.homepage;
-    const title = titleList[Math.floor(Math.random() * titleList.length)];
-
-    await recordGlobalChange({
+    const result = await runCompetitorCrawl({
+      competitorId: `vault-${domain.replace(/[^a-zA-Z0-9]/g, "_")}`,
+      competitorName: domain,
       domain,
-      pageType,
-      changeType:
-        pageType === "pricing"
-          ? "pricing"
-          : pageType === "features"
-            ? "product"
-            : "messaging",
-      title: `${domain} — ${title}`,
-      beforeSnippet: `Legacy ${pageType} copy and standard subscription tier specifications.`,
-      afterSnippet: `Updated ${pageType} structure with refined features and new value metrics.`,
-      aiExplanation: `Our global radar detected a meaningful update on ${domain}/${pageType}. Positioning and customer-facing terms were adjusted.`,
-      impact,
-      detectedAt: new Date().toISOString(),
+      url: `https://${domain}${pageType === "homepage" ? "" : `/${pageType}`}`,
+      pageType: (pageType as any) || "homepage",
+      forceScreenshot: false,
     });
+
+    if (result.hasChange && result.change) {
+      await recordGlobalChange({
+        domain,
+        pageType: result.change.pagePath || pageType,
+        changeType: result.change.type,
+        title: result.change.title,
+        beforeSnippet: result.change.before || null,
+        afterSnippet: result.change.after || null,
+        beforeScreenshotUrl: result.change.beforeScreenshotUrl || null,
+        afterScreenshotUrl: result.change.afterScreenshotUrl || null,
+        aiExplanation: result.change.aiExplanation,
+        impact: result.change.impact,
+        detectedAt: result.change.detectedAt,
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Live crawl completed for ${domain}. New detected change recorded in Radar Vault.`,
+        data: {
+          domain,
+          pageType,
+          title: result.change.title,
+          impact: result.change.impact,
+          detectedAt: result.change.detectedAt,
+          hasChange: true,
+          durationMs: result.durationMs,
+        },
+      });
+    }
 
     return NextResponse.json({
       success: true,
-      message: `Successfully completed live crawl scan for ${domain}. New change recorded in vault.`,
+      message: result.isInitialBaseline
+        ? `Baseline snapshot captured for ${domain}. Future scans will compare against this checkpoint.`
+        : `Scan complete for ${domain}. Verified no meaningful visual or content changes.`,
       data: {
         domain,
         pageType,
-        title,
-        impact,
-        detectedAt: new Date().toISOString(),
+        hasChange: false,
+        durationMs: result.durationMs,
       },
     });
   } catch (error) {
@@ -85,7 +82,7 @@ export async function POST(request: Request) {
     if (authError) return authError;
     console.error("POST /api/admin/vault/scan error:", error);
     return NextResponse.json(
-      { success: false, error: "Failed to trigger scan" },
+      { success: false, error: "Failed to complete domain scan" },
       { status: 500 },
     );
   }

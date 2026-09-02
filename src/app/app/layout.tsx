@@ -62,13 +62,13 @@ export default function AppShellLayout({
   }
 
   return (
-    <div className="flex min-h-screen bg-muted/40">
-      <div className="hidden md:block w-64 shrink-0">
+    <div className="flex h-screen overflow-hidden bg-muted/40">
+      <aside className="hidden md:block w-64 shrink-0 h-full">
         <AppSidebar />
-      </div>
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      </aside>
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <Topbar />
-        <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
       </div>

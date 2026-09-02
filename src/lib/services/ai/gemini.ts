@@ -90,6 +90,7 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
@@ -204,6 +205,7 @@ Return a valid JSON object matching this schema (raw JSON only, no markdown form
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
@@ -240,7 +242,7 @@ Return a valid JSON object matching this schema (raw JSON only, no markdown form
     positioningTrends:
       "Shift from standalone tools to unified platforms with built-in AI copilot narratives.",
     winners: [
-      `${params.competitors[0]?.name || "Linear"} expanded their enterprise offering.`,
+      `${params.competitors[0]?.name || "Category leader"} expanded their tier offering.`,
     ],
     threats: ["Aggressive enterprise discounting by legacy players."],
     recommendedActions: [
