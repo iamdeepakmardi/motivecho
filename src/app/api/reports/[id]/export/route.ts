@@ -4,7 +4,7 @@ import { format } from "date-fns";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id } = await params;
@@ -288,12 +288,16 @@ export async function GET(
 
     <div class="section">
       <h2>Strategic Counter-Actions</h2>
-      ${report.sections.recommendedActions.map((action, i) => `
+      ${report.sections.recommendedActions
+        .map(
+          (action, i) => `
         <div class="action-box">
           <div class="action-num">${i + 1}</div>
           <div>${action}</div>
         </div>
-      `).join("")}
+      `,
+        )
+        .join("")}
     </div>
 
     <div class="footer">

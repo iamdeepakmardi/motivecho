@@ -14,7 +14,10 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Asset not found", { status: 404 });
   }
 
-  const buffer = typeof asset.content === "string" ? Buffer.from(asset.content, "utf8") : asset.content;
+  const buffer =
+    typeof asset.content === "string"
+      ? Buffer.from(asset.content, "utf8")
+      : asset.content;
   const uint8Array = new Uint8Array(buffer);
 
   return new Response(uint8Array, {

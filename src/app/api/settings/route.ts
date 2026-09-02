@@ -43,7 +43,7 @@ export async function GET() {
     console.error("GET /api/settings error:", error);
     return NextResponse.json(
       { success: false, error: "Failed to fetch settings" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -53,8 +53,12 @@ export async function PATCH(request: Request) {
     const body = (await request.json()) as Partial<NotificationSettings>;
 
     const patch = {
-      ...(body.highImpactEmail !== undefined && { highImpactEmail: body.highImpactEmail }),
-      ...(body.weeklyDigestEmail !== undefined && { weeklyDigestEmail: body.weeklyDigestEmail }),
+      ...(body.highImpactEmail !== undefined && {
+        highImpactEmail: body.highImpactEmail,
+      }),
+      ...(body.weeklyDigestEmail !== undefined && {
+        weeklyDigestEmail: body.weeklyDigestEmail,
+      }),
       ...(body.competitorAddedEmail !== undefined && {
         competitorAddedEmail: body.competitorAddedEmail,
       }),
@@ -92,7 +96,7 @@ export async function PATCH(request: Request) {
     console.error("PATCH /api/settings error:", error);
     return NextResponse.json(
       { success: false, error: "Failed to save settings" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

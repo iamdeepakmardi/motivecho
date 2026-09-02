@@ -2,7 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Radar, LayoutDashboard, Target, Zap, Lightbulb, Bell, FileText, Activity, Settings, User } from "lucide-react";
+import {
+  Radar,
+  LayoutDashboard,
+  Target,
+  Zap,
+  Lightbulb,
+  Bell,
+  FileText,
+  Activity,
+  Settings,
+  User,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +32,7 @@ const navItems = [
 export function AppSidebar() {
   const pathname = usePathname();
   const { alerts } = useAppStore();
-  const unreadAlerts = alerts.filter(a => !a.read).length;
+  const unreadAlerts = alerts.filter((a) => !a.read).length;
 
   return (
     <div className="flex flex-col h-full border-r bg-card/50">
@@ -29,7 +40,7 @@ export function AppSidebar() {
         <Radar className="h-6 w-6 text-primary" />
         <span className="font-semibold tracking-tight text-lg">Radar</span>
       </div>
-      
+
       <div className="flex-1 overflow-auto py-2">
         <nav className="grid gap-1 px-3">
           {navItems.map((item) => {
@@ -40,15 +51,23 @@ export function AppSidebar() {
                 href={item.href}
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  isActive 
-                    ? "bg-primary/10 text-primary" 
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  isActive
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <item.icon className={cn("h-4 w-4", isActive ? "text-primary" : "text-muted-foreground")} />
+                <item.icon
+                  className={cn(
+                    "h-4 w-4",
+                    isActive ? "text-primary" : "text-muted-foreground",
+                  )}
+                />
                 {item.label}
                 {item.label === "Alerts" && unreadAlerts > 0 && (
-                  <Badge variant="secondary" className="ml-auto bg-primary/20 text-primary hover:bg-primary/20">
+                  <Badge
+                    variant="secondary"
+                    className="ml-auto bg-primary/20 text-primary hover:bg-primary/20"
+                  >
                     {unreadAlerts}
                   </Badge>
                 )}
@@ -59,8 +78,8 @@ export function AppSidebar() {
       </div>
 
       <div className="p-4 border-t">
-        <Link 
-          href="/admin" 
+        <Link
+          href="/admin"
           className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition-colors"
         >
           <User className="h-4 w-4" />

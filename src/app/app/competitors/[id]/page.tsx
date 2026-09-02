@@ -127,8 +127,7 @@ export default function CompetitorDetail({
         : undefined);
 
   const activePreviewPage =
-    currentPages.find((p) => p.id === derivedSelectedPageId) ||
-    currentPages[0];
+    currentPages.find((p) => p.id === derivedSelectedPageId) || currentPages[0];
 
   const compChanges = changes
     .filter((c) => c.competitorId === id)

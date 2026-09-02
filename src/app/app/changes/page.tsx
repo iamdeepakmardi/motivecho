@@ -5,15 +5,29 @@ import Link from "next/link";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, Filter, ExternalLink, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Search,
+  Filter,
+  ExternalLink,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
 export default function ChangesList() {
-  const { changes, competitors, markChangeReviewed, syncFromBackend } = useAppStore();
+  const { changes, competitors, markChangeReviewed, syncFromBackend } =
+    useAppStore();
   const [search, setSearch] = useState("");
   const [impactFilter, setImpactFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -29,11 +43,14 @@ export default function ChangesList() {
     .filter(
       (c) =>
         c.title.toLowerCase().includes(search.toLowerCase()) ||
-        c.aiExplanation.toLowerCase().includes(search.toLowerCase())
+        c.aiExplanation.toLowerCase().includes(search.toLowerCase()),
     )
     .filter((c) => impactFilter === "all" || c.impact === impactFilter)
     .filter((c) => typeFilter === "all" || c.type === typeFilter)
-    .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
+    .sort(
+      (a, b) =>
+        new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
+    );
 
   const totalItems = filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -79,7 +96,10 @@ export default function ChangesList() {
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <Filter className="h-4 w-4 text-muted-foreground hidden sm:block" />
-          <Select value={impactFilter} onValueChange={(v) => setImpactFilter(v || "all")}>
+          <Select
+            value={impactFilter}
+            onValueChange={(v) => setImpactFilter(v || "all")}
+          >
             <SelectTrigger className="w-[140px]">
               <SelectValue placeholder="Impact" />
             </SelectTrigger>
@@ -90,7 +110,10 @@ export default function ChangesList() {
               <SelectItem value="low">Low</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v || "all")}>
+          <Select
+            value={typeFilter}
+            onValueChange={(v) => setTypeFilter(v || "all")}
+          >
             <SelectTrigger className="w-[140px]">
               <SelectValue placeholder="Type" />
             </SelectTrigger>
@@ -108,7 +131,9 @@ export default function ChangesList() {
       <div className="grid gap-4">
         {filtered.length === 0 ? (
           <div className="text-center py-12 border rounded-lg bg-card">
-            <p className="text-muted-foreground">No changes found matching your filters.</p>
+            <p className="text-muted-foreground">
+              No changes found matching your filters.
+            </p>
           </div>
         ) : (
           paginatedChanges.map((change) => {
@@ -128,8 +153,8 @@ export default function ChangesList() {
                         change.impact === "high"
                           ? "destructive"
                           : change.impact === "medium"
-                          ? "secondary"
-                          : "outline"
+                            ? "secondary"
+                            : "outline"
                       }
                       className="capitalize"
                     >
@@ -139,13 +164,18 @@ export default function ChangesList() {
                       {change.type}
                     </Badge>
                     {change.reviewed && (
-                      <Badge variant="outline" className="text-green-600 border-green-600/30 bg-green-50 dark:bg-green-950/20">
+                      <Badge
+                        variant="outline"
+                        className="text-green-600 border-green-600/30 bg-green-50 dark:bg-green-950/20"
+                      >
                         Reviewed
                       </Badge>
                     )}
                   </div>
                   <Link href={`/app/changes/${change.id}`} className="block">
-                    <h3 className="text-lg font-semibold hover:underline">{change.title}</h3>
+                    <h3 className="text-lg font-semibold hover:underline">
+                      {change.title}
+                    </h3>
                   </Link>
                   <p className="text-sm text-muted-foreground line-clamp-2">
                     {change.aiExplanation}
@@ -190,13 +220,23 @@ export default function ChangesList() {
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t text-sm text-muted-foreground">
           <div className="flex items-center gap-2">
             <span>
-              Showing <strong className="text-foreground">{startIndex + 1}</strong> to{" "}
-              <strong className="text-foreground">{Math.min(startIndex + pageSize, totalItems)}</strong> of{" "}
-              <strong className="text-foreground">{totalItems}</strong> changes
+              Showing{" "}
+              <strong className="text-foreground">{startIndex + 1}</strong> to{" "}
+              <strong className="text-foreground">
+                {Math.min(startIndex + pageSize, totalItems)}
+              </strong>{" "}
+              of <strong className="text-foreground">{totalItems}</strong>{" "}
+              changes
             </span>
             <div className="flex items-center gap-1.5 ml-4">
               <span>Per page:</span>
-              <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setCurrentPage(1); }}>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(v) => {
+                  setPageSize(Number(v));
+                  setCurrentPage(1);
+                }}
+              >
                 <SelectTrigger className="h-8 w-[70px] text-xs">
                   <SelectValue />
                 </SelectTrigger>

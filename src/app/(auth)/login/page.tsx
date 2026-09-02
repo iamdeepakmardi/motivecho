@@ -38,7 +38,9 @@ export default function Login() {
     <div className="space-y-6">
       <div className="space-y-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
-        <p className="text-muted-foreground text-sm">Sign in to your Competitor Radar workspace</p>
+        <p className="text-muted-foreground text-sm">
+          Sign in to your Competitor Radar workspace
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -66,7 +68,9 @@ export default function Login() {
 
       <div className="relative flex items-center justify-center text-xs uppercase">
         <div className="w-full border-t border-border" />
-        <span className="bg-card px-2 text-muted-foreground font-medium shrink-0">Or with email</span>
+        <span className="bg-card px-2 text-muted-foreground font-medium shrink-0">
+          Or with email
+        </span>
         <div className="w-full border-t border-border" />
       </div>
 
@@ -85,7 +89,10 @@ export default function Login() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">Password</Label>
-            <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+            <Link
+              href="/forgot-password"
+              className="text-sm font-medium text-primary hover:underline"
+            >
               Forgot password?
             </Link>
           </div>
@@ -98,13 +105,20 @@ export default function Login() {
           />
         </div>
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : "Sign In to Workspace"}
+          {loading ? (
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+          ) : (
+            "Sign In to Workspace"
+          )}
         </Button>
       </form>
 
       <div className="text-center text-sm">
         Don&apos;t have an account?{" "}
-        <Link href="/signup" className="font-medium text-primary hover:underline">
+        <Link
+          href="/signup"
+          className="font-medium text-primary hover:underline"
+        >
           Create one free
         </Link>
       </div>

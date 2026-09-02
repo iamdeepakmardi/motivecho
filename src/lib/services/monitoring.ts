@@ -41,7 +41,12 @@ export async function getMonitoringJobs(): Promise<MonitoringJob[]> {
 
 export async function triggerImmediateScan(
   competitorId: string,
-  extra?: { competitorName?: string; domain?: string; url?: string; monitoringFrequency?: string }
+  extra?: {
+    competitorName?: string;
+    domain?: string;
+    url?: string;
+    monitoringFrequency?: string;
+  },
 ): Promise<CrawlExecutionResult> {
   const result = await runCompetitorCrawl({
     competitorId,
@@ -80,7 +85,9 @@ export async function triggerImmediateScan(
   return result;
 }
 
-export async function toggleJobStatus(competitorId: string): Promise<MonitoringJob | null> {
+export async function toggleJobStatus(
+  competitorId: string,
+): Promise<MonitoringJob | null> {
   const job = memoryMonitoringJobs.find((j) => j.competitorId === competitorId);
   if (!job) return null;
 

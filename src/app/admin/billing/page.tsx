@@ -2,13 +2,43 @@
 
 import { useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CreditCard, Check, Sparkles, Download, ArrowUpRight, ShieldCheck, Zap } from "lucide-react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  CreditCard,
+  Check,
+  Sparkles,
+  Download,
+  ArrowUpRight,
+  ShieldCheck,
+  Zap,
+} from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 const plans = [
   {
@@ -17,7 +47,12 @@ const plans = [
     price: "$0",
     interval: "forever",
     description: "Essential competitive tracking for individuals.",
-    features: ["Up to 3 Competitors", "Daily automated crawls", "Standard text diffing", "Email digests"],
+    features: [
+      "Up to 3 Competitors",
+      "Daily automated crawls",
+      "Standard text diffing",
+      "Email digests",
+    ],
     current: false,
   },
   {
@@ -55,9 +90,27 @@ const plans = [
 ];
 
 const mockInvoices = [
-  { id: "INV-2026-08", date: "Aug 1, 2026", amount: "$49.00", status: "Paid", plan: "Pro Intelligence" },
-  { id: "INV-2026-07", date: "Jul 1, 2026", amount: "$49.00", status: "Paid", plan: "Pro Intelligence" },
-  { id: "INV-2026-06", date: "Jun 1, 2026", amount: "$49.00", status: "Paid", plan: "Pro Intelligence" },
+  {
+    id: "INV-2026-08",
+    date: "Aug 1, 2026",
+    amount: "$49.00",
+    status: "Paid",
+    plan: "Pro Intelligence",
+  },
+  {
+    id: "INV-2026-07",
+    date: "Jul 1, 2026",
+    amount: "$49.00",
+    status: "Paid",
+    plan: "Pro Intelligence",
+  },
+  {
+    id: "INV-2026-06",
+    date: "Jun 1, 2026",
+    amount: "$49.00",
+    status: "Paid",
+    plan: "Pro Intelligence",
+  },
 ];
 
 export default function AdminBilling() {
@@ -92,26 +145,39 @@ export default function AdminBilling() {
               <DialogHeader>
                 <DialogTitle>Select Your Plan</DialogTitle>
                 <DialogDescription>
-                  Choose the right monitoring tier for your competitive intelligence needs.
+                  Choose the right monitoring tier for your competitive
+                  intelligence needs.
                 </DialogDescription>
               </DialogHeader>
               <div className="grid md:grid-cols-3 gap-4 pt-4">
                 {plans.map((plan) => (
-                  <Card key={plan.id} className={`flex flex-col ${plan.current ? "border-primary ring-1 ring-primary" : ""}`}>
+                  <Card
+                    key={plan.id}
+                    className={`flex flex-col ${plan.current ? "border-primary ring-1 ring-primary" : ""}`}
+                  >
                     <CardHeader>
                       <div className="flex justify-between items-center mb-1">
                         <CardTitle className="text-lg">{plan.name}</CardTitle>
-                        {plan.current && <Badge variant="default">Current</Badge>}
+                        {plan.current && (
+                          <Badge variant="default">Current</Badge>
+                        )}
                       </div>
                       <div className="text-2xl font-bold">
                         {plan.price}{" "}
-                        <span className="text-xs font-normal text-muted-foreground">{plan.interval}</span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {plan.interval}
+                        </span>
                       </div>
-                      <CardDescription className="text-xs mt-1">{plan.description}</CardDescription>
+                      <CardDescription className="text-xs mt-1">
+                        {plan.description}
+                      </CardDescription>
                     </CardHeader>
                     <CardContent className="flex-1 space-y-2">
                       {plan.features.map((f, i) => (
-                        <div key={i} className="flex items-center gap-2 text-xs">
+                        <div
+                          key={i}
+                          className="flex items-center gap-2 text-xs"
+                        >
                           <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
                           <span>{f}</span>
                         </div>
@@ -124,7 +190,9 @@ export default function AdminBilling() {
                         onClick={() => handleUpdatePlan(plan.name)}
                         disabled={plan.current}
                       >
-                        {plan.current ? "Active Plan" : "Switch to " + plan.name}
+                        {plan.current
+                          ? "Active Plan"
+                          : "Switch to " + plan.name}
                       </Button>
                     </CardFooter>
                   </Card>
@@ -141,10 +209,15 @@ export default function AdminBilling() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
-                <Badge variant="outline" className="mb-2 bg-background/80 text-primary border-primary/30">
+                <Badge
+                  variant="outline"
+                  className="mb-2 bg-background/80 text-primary border-primary/30"
+                >
                   Active Tier
                 </Badge>
-                <CardTitle className="text-2xl">Pro Intelligence Plan</CardTitle>
+                <CardTitle className="text-2xl">
+                  Pro Intelligence Plan
+                </CardTitle>
               </div>
               <div className="text-right">
                 <span className="text-3xl font-bold text-foreground">$49</span>
@@ -152,26 +225,37 @@ export default function AdminBilling() {
               </div>
             </div>
             <CardDescription>
-              Renews automatically on <strong>October 1, 2026</strong> using card ending in 4242.
+              Renews automatically on <strong>October 1, 2026</strong> using
+              card ending in 4242.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-medium">
                 <span>Competitor Quota</span>
-                <span><strong>5</strong> / 15 Tracked</span>
+                <span>
+                  <strong>5</strong> / 15 Tracked
+                </span>
               </div>
               <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-primary rounded-full" style={{ width: "33%" }} />
+                <div
+                  className="h-full bg-primary rounded-full"
+                  style={{ width: "33%" }}
+                />
               </div>
             </div>
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-medium">
                 <span>Monthly AI Snapshot Crawls</span>
-                <span><strong>412</strong> / 1,500 Executed</span>
+                <span>
+                  <strong>412</strong> / 1,500 Executed
+                </span>
               </div>
               <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: "27%" }} />
+                <div
+                  className="h-full bg-emerald-500 rounded-full"
+                  style={{ width: "27%" }}
+                />
               </div>
             </div>
           </CardContent>
@@ -192,8 +276,12 @@ export default function AdminBilling() {
                   VISA
                 </div>
                 <div>
-                  <div className="font-mono text-sm font-semibold">•••• 4242</div>
-                  <div className="text-[11px] text-muted-foreground">Expires 12/28</div>
+                  <div className="font-mono text-sm font-semibold">
+                    •••• 4242
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Expires 12/28
+                  </div>
                 </div>
               </div>
               <Badge variant="secondary" className="text-[10px]">
@@ -218,7 +306,9 @@ export default function AdminBilling() {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Billing & Invoice History</CardTitle>
-          <CardDescription>Download past receipts and invoices for accounting.</CardDescription>
+          <CardDescription>
+            Download past receipts and invoices for accounting.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
@@ -235,12 +325,19 @@ export default function AdminBilling() {
             <TableBody>
               {mockInvoices.map((inv) => (
                 <TableRow key={inv.id}>
-                  <TableCell className="font-mono text-xs font-semibold">{inv.id}</TableCell>
+                  <TableCell className="font-mono text-xs font-semibold">
+                    {inv.id}
+                  </TableCell>
                   <TableCell className="text-sm">{inv.date}</TableCell>
                   <TableCell className="text-sm">{inv.plan}</TableCell>
-                  <TableCell className="font-medium text-sm">{inv.amount}</TableCell>
+                  <TableCell className="font-medium text-sm">
+                    {inv.amount}
+                  </TableCell>
                   <TableCell>
-                    <Badge variant="outline" className="text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-500/30 text-xs">
+                    <Badge
+                      variant="outline"
+                      className="text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-500/30 text-xs"
+                    >
                       {inv.status}
                     </Badge>
                   </TableCell>

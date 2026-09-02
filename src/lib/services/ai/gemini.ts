@@ -1,7 +1,13 @@
 export interface ChangeAnalysisOutput {
   isMeaningfulChange: boolean;
   title: string;
-  type: "pricing" | "product" | "messaging" | "content" | "homepage" | "landing-page";
+  type:
+    | "pricing"
+    | "product"
+    | "messaging"
+    | "content"
+    | "homepage"
+    | "landing-page";
   impact: "low" | "medium" | "high";
   beforeSnippet: string;
   afterSnippet: string;
@@ -42,7 +48,12 @@ export async function analyzeCompetitorChange(params: {
 }): Promise<ChangeAnalysisOutput> {
   const apiKey = process.env.GEMINI_API_KEY;
 
-  if (apiKey && apiKey !== "MY_GEMINI_API_KEY" && !apiKey.includes("your-gemini") && apiKey.length > 20) {
+  if (
+    apiKey &&
+    apiKey !== "MY_GEMINI_API_KEY" &&
+    !apiKey.includes("your-gemini") &&
+    apiKey.length > 20
+  ) {
     try {
       const prompt = `
 You are a Principal Competitive Intelligence Analyst.
@@ -85,7 +96,7 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
               responseMimeType: "application/json",
             },
           }),
-        }
+        },
       );
 
       if (response.ok) {
@@ -96,27 +107,51 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
         }
       }
     } catch (err) {
-      console.warn("Gemini REST API error, falling back to heuristic engine:", err);
+      console.warn(
+        "Gemini REST API error, falling back to heuristic engine:",
+        err,
+      );
     }
   }
 
   // Deterministic high-accuracy heuristic engine
-  const isPricing = params.pageType === "pricing" || params.url.includes("pricing") || params.addedLines.some(l => l.includes("$") || l.toLowerCase().includes("month") || l.toLowerCase().includes("plan"));
-  
+  const isPricing =
+    params.pageType === "pricing" ||
+    params.url.includes("pricing") ||
+    params.addedLines.some(
+      (l) =>
+        l.includes("$") ||
+        l.toLowerCase().includes("month") ||
+        l.toLowerCase().includes("plan"),
+    );
+
   return {
     isMeaningfulChange: true,
     title: isPricing
       ? `${params.competitorName} updated pricing structure and tier offerings`
       : `${params.competitorName} updated ${params.pageType} copy and messaging`,
-    type: isPricing ? "pricing" : params.pageType === "homepage" ? "messaging" : "product",
+    type: isPricing
+      ? "pricing"
+      : params.pageType === "homepage"
+        ? "messaging"
+        : "product",
     impact: isPricing ? "high" : "medium",
-    beforeSnippet: params.removedLines.slice(0, 5).join("\n") || "Standard tier offering previous feature set.",
-    afterSnippet: params.addedLines.slice(0, 5).join("\n") || "Updated tier offering new capabilities and revised rates.",
+    beforeSnippet:
+      params.removedLines.slice(0, 5).join("\n") ||
+      "Standard tier offering previous feature set.",
+    afterSnippet:
+      params.addedLines.slice(0, 5).join("\n") ||
+      "Updated tier offering new capabilities and revised rates.",
     aiExplanation: `${params.competitorName} revised their ${params.pageType} content on ${params.domain}, highlighting new product features and adjusted propositions.`,
-    whyItMatters: "Directly shifts the competitive baseline in your category and alerts your go-to-market team to repositioning.",
-    competitiveImplication: "Prospective customers evaluating both platforms will notice the refreshed messaging and offerings.",
-    recommendedAction: "Review sales battlecards and ensure sales team highlights your core differentiators.",
-    updatedHeadline: params.addedLines.find(l => l.length > 10 && l.length < 80) || undefined,
+    whyItMatters:
+      "Directly shifts the competitive baseline in your category and alerts your go-to-market team to repositioning.",
+    competitiveImplication:
+      "Prospective customers evaluating both platforms will notice the refreshed messaging and offerings.",
+    recommendedAction:
+      "Review sales battlecards and ensure sales team highlights your core differentiators.",
+    updatedHeadline:
+      params.addedLines.find((l) => l.length > 10 && l.length < 80) ||
+      undefined,
     riskScoreDelta: isPricing ? 8 : 3,
   };
 }
@@ -127,11 +162,21 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
 export async function generateExecutiveReport(params: {
   dateRangeLabel: string;
   competitors: Array<{ name: string; industry: string; changesCount: number }>;
-  recentChanges: Array<{ competitorName: string; title: string; type: string; impact: string }>;
+  recentChanges: Array<{
+    competitorName: string;
+    title: string;
+    type: string;
+    impact: string;
+  }>;
 }): Promise<ExecutiveReportOutput> {
   const apiKey = process.env.GEMINI_API_KEY;
 
-  if (apiKey && apiKey !== "MY_GEMINI_API_KEY" && !apiKey.includes("your-gemini") && apiKey.length > 20) {
+  if (
+    apiKey &&
+    apiKey !== "MY_GEMINI_API_KEY" &&
+    !apiKey.includes("your-gemini") &&
+    apiKey.length > 20
+  ) {
     try {
       const prompt = `
 You are a Chief Strategy Officer and Competitive Intelligence Director.
@@ -165,7 +210,7 @@ Return a valid JSON object matching this schema (raw JSON only, no markdown form
               responseMimeType: "application/json",
             },
           }),
-        }
+        },
       );
 
       if (response.ok) {
@@ -188,15 +233,16 @@ Return a valid JSON object matching this schema (raw JSON only, no markdown form
       "Multiple competitors refreshed their landing page copy focusing on AI-augmented efficiency.",
       "Increased focus on developer ecosystems and API self-serve access.",
     ],
-    pricingMovement: "3 competitors tested feature-gated pricing with annual commitment discounts.",
-    productMovement: "Velocity remained highest in workflow automation integrations and reporting tools.",
-    positioningTrends: "Shift from standalone tools to unified platforms with built-in AI copilot narratives.",
+    pricingMovement:
+      "3 competitors tested feature-gated pricing with annual commitment discounts.",
+    productMovement:
+      "Velocity remained highest in workflow automation integrations and reporting tools.",
+    positioningTrends:
+      "Shift from standalone tools to unified platforms with built-in AI copilot narratives.",
     winners: [
       `${params.competitors[0]?.name || "Linear"} expanded their enterprise offering.`,
     ],
-    threats: [
-      "Aggressive enterprise discounting by legacy players.",
-    ],
+    threats: ["Aggressive enterprise discounting by legacy players."],
     recommendedActions: [
       "Audit existing tier comparison sheets against recent competitor packaging changes.",
       "Distribute updated competitive battlecards to sales engineering before end-of-quarter renewals.",

@@ -14,39 +14,62 @@ export interface StorageUploadResult {
 }
 
 export interface StorageService {
-  uploadHtmlSnapshot(competitorId: string, pageId: string, htmlContent: string): Promise<StorageUploadResult>;
-  uploadScreenshot(competitorId: string, pageId: string, imageBuffer: Buffer): Promise<StorageUploadResult>;
-  uploadPdfReport(reportId: string, pdfBuffer: Buffer): Promise<StorageUploadResult>;
+  uploadHtmlSnapshot(
+    competitorId: string,
+    pageId: string,
+    htmlContent: string,
+  ): Promise<StorageUploadResult>;
+  uploadScreenshot(
+    competitorId: string,
+    pageId: string,
+    imageBuffer: Buffer,
+  ): Promise<StorageUploadResult>;
+  uploadPdfReport(
+    reportId: string,
+    pdfBuffer: Buffer,
+  ): Promise<StorageUploadResult>;
   getSnapshotContent(key: string): Promise<string | null>;
 }
 
 class StorageServiceImpl implements StorageService {
   private supabase: SupabaseClient | null = null;
   private bucketName: string;
-  private memoryStore = new Map<string, { content: string | Buffer; contentType: string }>();
+  private memoryStore = new Map<
+    string,
+    { content: string | Buffer; contentType: string }
+  >();
 
   constructor() {
     const supabaseUrl = process.env.SUPABASE_URL;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
-    this.bucketName = process.env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+    this.bucketName =
+      process.env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
 
     try {
       if (
-        supabaseUrl && 
-        supabaseKey && 
-        !supabaseUrl.includes("your-project.supabase.co") && 
+        supabaseUrl &&
+        supabaseKey &&
+        !supabaseUrl.includes("your-project.supabase.co") &&
         !supabaseKey.includes("your-supabase") &&
         supabaseKey.length > 20
       ) {
         this.supabase = createClient(supabaseUrl, supabaseKey);
       }
     } catch (err) {
-      console.warn("Could not initialize Supabase storage client, using fallback:", err);
+      console.warn(
+        "Could not initialize Supabase storage client, using fallback:",
+        err,
+      );
       this.supabase = null;
     }
   }
 
-  async uploadHtmlSnapshot(competitorId: string, pageId: string, htmlContent: string): Promise<StorageUploadResult> {
+  async uploadHtmlSnapshot(
+    competitorId: string,
+    pageId: string,
+    htmlContent: string,
+  ): Promise<StorageUploadResult> {
     const timestamp = Date.now();
     const key = `snapshots/${competitorId}/${pageId}/${timestamp}.html`;
     const buffer = Buffer.from(htmlContent, "utf8");
@@ -73,11 +96,17 @@ class StorageServiceImpl implements StorageService {
           };
         }
       } catch (err) {
-        console.warn("Supabase upload failed, falling back to memory store:", err);
+        console.warn(
+          "Supabase upload failed, falling back to memory store:",
+          err,
+        );
       }
     }
 
-    this.memoryStore.set(key, { content: htmlContent, contentType: "text/html" });
+    this.memoryStore.set(key, {
+      content: htmlContent,
+      contentType: "text/html",
+    });
     return {
       key,
       url: `/api/storage?key=${encodeURIComponent(key)}`,
@@ -86,7 +115,11 @@ class StorageServiceImpl implements StorageService {
     };
   }
 
-  async uploadScreenshot(competitorId: string, pageId: string, imageBuffer: Buffer): Promise<StorageUploadResult> {
+  async uploadScreenshot(
+    competitorId: string,
+    pageId: string,
+    imageBuffer: Buffer,
+  ): Promise<StorageUploadResult> {
     const timestamp = Date.now();
     const key = `screenshots/${competitorId}/${pageId}/${timestamp}.webp`;
 
@@ -112,11 +145,17 @@ class StorageServiceImpl implements StorageService {
           };
         }
       } catch (err) {
-        console.warn("Supabase screenshot upload failed, using memory store:", err);
+        console.warn(
+          "Supabase screenshot upload failed, using memory store:",
+          err,
+        );
       }
     }
 
-    this.memoryStore.set(key, { content: imageBuffer, contentType: "image/webp" });
+    this.memoryStore.set(key, {
+      content: imageBuffer,
+      contentType: "image/webp",
+    });
     return {
       key,
       url: `/api/storage?key=${encodeURIComponent(key)}`,
@@ -125,7 +164,10 @@ class StorageServiceImpl implements StorageService {
     };
   }
 
-  async uploadPdfReport(reportId: string, pdfBuffer: Buffer): Promise<StorageUploadResult> {
+  async uploadPdfReport(
+    reportId: string,
+    pdfBuffer: Buffer,
+  ): Promise<StorageUploadResult> {
     const key = `reports/${reportId}.pdf`;
 
     if (this.supabase) {
@@ -154,7 +196,10 @@ class StorageServiceImpl implements StorageService {
       }
     }
 
-    this.memoryStore.set(key, { content: pdfBuffer, contentType: "application/pdf" });
+    this.memoryStore.set(key, {
+      content: pdfBuffer,
+      contentType: "application/pdf",
+    });
     return {
       key,
       url: `/api/storage?key=${encodeURIComponent(key)}`,
@@ -163,7 +208,9 @@ class StorageServiceImpl implements StorageService {
     };
   }
 
-  async getAsset(key: string): Promise<{ content: Buffer | string; contentType: string } | null> {
+  async getAsset(
+    key: string,
+  ): Promise<{ content: Buffer | string; contentType: string } | null> {
     if (this.supabase) {
       try {
         const { data, error } = await this.supabase.storage
@@ -173,7 +220,10 @@ class StorageServiceImpl implements StorageService {
         if (!error && data) {
           const arrayBuffer = await data.arrayBuffer();
           const buffer = Buffer.from(arrayBuffer);
-          return { content: buffer, contentType: data.type || "application/octet-stream" };
+          return {
+            content: buffer,
+            contentType: data.type || "application/octet-stream",
+          };
         }
       } catch (err) {
         console.warn("Supabase download asset error, checking memory:", err);
@@ -202,9 +252,10 @@ class StorageServiceImpl implements StorageService {
 
     const item = this.memoryStore.get(key);
     if (!item) return null;
-    return typeof item.content === "string" ? item.content : item.content.toString("utf8");
+    return typeof item.content === "string"
+      ? item.content
+      : item.content.toString("utf8");
   }
 }
 
 export const storageService = new StorageServiceImpl();
-

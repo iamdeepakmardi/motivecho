@@ -47,14 +47,17 @@ export const competitorsRelations = relations(competitors, ({ one, many }) => ({
   }),
 }));
 
-export const competitorPagesRelations = relations(competitorPages, ({ one, many }) => ({
-  competitor: one(competitors, {
-    fields: [competitorPages.competitorId],
-    references: [competitors.id],
+export const competitorPagesRelations = relations(
+  competitorPages,
+  ({ one, many }) => ({
+    competitor: one(competitors, {
+      fields: [competitorPages.competitorId],
+      references: [competitors.id],
+    }),
+    crawlRuns: many(crawlRuns),
+    snapshots: many(snapshots),
   }),
-  crawlRuns: many(crawlRuns),
-  snapshots: many(snapshots),
-}));
+);
 
 export const crawlRunsRelations = relations(crawlRuns, ({ one, many }) => ({
   page: one(competitorPages, {

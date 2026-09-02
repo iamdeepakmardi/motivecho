@@ -26,7 +26,12 @@ export interface WeeklyDigestEmailParams {
 
 function getResendClient(): Resend | null {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey || apiKey.startsWith("re_123456") || apiKey.includes("your-resend") || apiKey.length < 20) {
+  if (
+    !apiKey ||
+    apiKey.startsWith("re_123456") ||
+    apiKey.includes("your-resend") ||
+    apiKey.length < 20
+  ) {
     return null;
   }
   try {
@@ -37,9 +42,12 @@ function getResendClient(): Resend | null {
   }
 }
 
-export async function sendHighImpactAlertEmail(params: HighImpactAlertEmailParams) {
+export async function sendHighImpactAlertEmail(
+  params: HighImpactAlertEmailParams,
+) {
   const resend = getResendClient();
-  const fromEmail = process.env.RESEND_FROM_EMAIL || "Competitor Radar <onboarding@resend.dev>";
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL || "Competitor Radar <onboarding@resend.dev>";
 
   const html = `
     <!DOCTYPE html>
@@ -91,7 +99,9 @@ export async function sendHighImpactAlertEmail(params: HighImpactAlertEmailParam
   `;
 
   if (!resend) {
-    console.log(`[Email Simulation] To: ${params.to} | Subject: [High Impact] ${params.competitorName}: ${params.changeTitle}`);
+    console.log(
+      `[Email Simulation] To: ${params.to} | Subject: [High Impact] ${params.competitorName}: ${params.changeTitle}`,
+    );
     return { success: true, simulated: true };
   }
 
@@ -111,14 +121,19 @@ export async function sendHighImpactAlertEmail(params: HighImpactAlertEmailParam
 
 export async function sendWeeklyDigestEmail(params: WeeklyDigestEmailParams) {
   const resend = getResendClient();
-  const fromEmail = process.env.RESEND_FROM_EMAIL || "Competitor Radar <reports@resend.dev>";
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL || "Competitor Radar <reports@resend.dev>";
 
-  const changesListHtml = params.topChanges.map(c => `
+  const changesListHtml = params.topChanges
+    .map(
+      (c) => `
     <li style="margin-bottom: 10px; font-size: 14px; color: #e4e4e7;">
       <strong style="color: #fafafa;">${c.competitorName}:</strong> ${c.title} 
       <span style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #3f3f46; color: #d4d4d8;">${c.impact}</span>
     </li>
-  `).join("");
+  `,
+    )
+    .join("");
 
   const html = `
     <!DOCTYPE html>
@@ -158,7 +173,9 @@ export async function sendWeeklyDigestEmail(params: WeeklyDigestEmailParams) {
   `;
 
   if (!resend) {
-    console.log(`[Email Simulation] To: ${params.to} | Subject: Weekly Competitive Digest — ${params.periodLabel}`);
+    console.log(
+      `[Email Simulation] To: ${params.to} | Subject: Weekly Competitive Digest — ${params.periodLabel}`,
+    );
     return { success: true, simulated: true };
   }
 

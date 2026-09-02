@@ -23,7 +23,9 @@ export default function Onboarding() {
     <div className="space-y-6">
       <div className="space-y-2 text-center mb-8">
         <h1 className="text-3xl font-bold tracking-tight">
-          {step === 1 ? "Tell us about your company" : "Who are your top competitors?"}
+          {step === 1
+            ? "Tell us about your company"
+            : "Who are your top competitors?"}
         </h1>
         <p className="text-muted-foreground text-sm">Step {step} of 2</p>
       </div>
@@ -38,7 +40,9 @@ export default function Onboarding() {
             <Label htmlFor="industry">Industry</Label>
             <Input id="industry" placeholder="B2B SaaS" />
           </div>
-          <Button onClick={handleNext} className="w-full mt-4">Continue</Button>
+          <Button onClick={handleNext} className="w-full mt-4">
+            Continue
+          </Button>
         </div>
       )}
 
@@ -63,8 +67,16 @@ export default function Onboarding() {
             </div>
           </div>
           <div className="flex gap-4">
-            <Button variant="outline" onClick={() => setStep(1)} className="w-full">Back</Button>
-            <Button onClick={handleFinish} className="w-full">Complete Setup</Button>
+            <Button
+              variant="outline"
+              onClick={() => setStep(1)}
+              className="w-full"
+            >
+              Back
+            </Button>
+            <Button onClick={handleFinish} className="w-full">
+              Complete Setup
+            </Button>
           </div>
         </div>
       )}

@@ -4,7 +4,7 @@ import { getCompetitorById } from "@/lib/services/competitors";
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id: competitorId } = await params;
@@ -25,7 +25,10 @@ export async function POST(
     }
 
     if (!domain) {
-      return NextResponse.json({ success: false, error: "Competitor domain required" }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "Competitor domain required" },
+        { status: 400 },
+      );
     }
 
     // Run automated sitemap & navigation crawler
@@ -41,9 +44,12 @@ export async function POST(
     });
   } catch (error: any) {
     console.error("POST /api/competitors/[id]/discover error:", error);
-    return NextResponse.json({
-      success: false,
-      error: error?.message || "Failed to discover competitor sitemap routes",
-    }, { status: 500 });
+    return NextResponse.json(
+      {
+        success: false,
+        error: error?.message || "Failed to discover competitor sitemap routes",
+      },
+      { status: 500 },
+    );
   }
 }

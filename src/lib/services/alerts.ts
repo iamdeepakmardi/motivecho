@@ -11,7 +11,7 @@ export async function getAlerts(): Promise<Alert[]> {
         orderBy: [desc(schema.alerts.createdAt)],
       });
       if (records.length > 0) {
-        return records.map(r => ({
+        return records.map((r) => ({
           id: r.id,
           changeId: r.changeId || "",
           competitorId: r.competitorId,
@@ -32,27 +32,33 @@ export async function getAlerts(): Promise<Alert[]> {
 export async function markAlertRead(id: string): Promise<boolean> {
   if (db) {
     try {
-      await db.update(schema.alerts)
+      await db
+        .update(schema.alerts)
         .set({ read: true })
         .where(eq(schema.alerts.id, id));
     } catch (err) {
       console.warn("DB update failed:", err);
     }
   }
-  memoryAlerts = memoryAlerts.map(a => a.id === id ? { ...a, read: true } : a);
+  memoryAlerts = memoryAlerts.map((a) =>
+    a.id === id ? { ...a, read: true } : a,
+  );
   return true;
 }
 
 export async function dismissAlert(id: string): Promise<boolean> {
   if (db) {
     try {
-      await db.update(schema.alerts)
+      await db
+        .update(schema.alerts)
         .set({ dismissed: true })
         .where(eq(schema.alerts.id, id));
     } catch (err) {
       console.warn("DB update failed:", err);
     }
   }
-  memoryAlerts = memoryAlerts.map(a => a.id === id ? { ...a, dismissed: true } : a);
+  memoryAlerts = memoryAlerts.map((a) =>
+    a.id === id ? { ...a, dismissed: true } : a,
+  );
   return true;
 }

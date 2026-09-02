@@ -48,6 +48,7 @@ interface AppState {
   setMonitoringJobs: (jobs: MonitoringJob[]) => void;
   syncFromBackend: () => Promise<void>;
   clearAllData: () => void;
+  resetEverything: () => Promise<boolean>;
 }
 
 export const useAppStore = create<AppState>()(
@@ -319,6 +320,50 @@ export const useAppStore = create<AppState>()(
           reports: [],
           monitoringJobs: [],
         }),
+
+      resetEverything: async () => {
+        try {
+          const res = await fetch("/api/reset", { method: "POST" });
+          const data = await res.json();
+          if (data.success) {
+            // Force fetch fresh data
+            const [compsRes, changesRes, alertsRes, reportsRes, insightsRes, jobsRes] = await Promise.allSettled([
+              fetch("/api/competitors").then(r => r.json()),
+              fetch("/api/changes").then(r => r.json()),
+              fetch("/api/alerts").then(r => r.json()),
+              fetch("/api/reports").then(r => r.json()),
+              fetch("/api/insights").then(r => r.json()),
+              fetch("/api/monitoring").then(r => r.json()),
+            ]);
+
+            set({
+              competitors: compsRes.status === "fulfilled" && compsRes.value.success && Array.isArray(compsRes.value.data)
+                ? compsRes.value.data
+                : [],
+              changes: changesRes.status === "fulfilled" && changesRes.value.success && Array.isArray(changesRes.value.data)
+                ? changesRes.value.data
+                : [],
+              alerts: alertsRes.status === "fulfilled" && alertsRes.value.success && Array.isArray(alertsRes.value.data)
+                ? alertsRes.value.data
+                : [],
+              reports: reportsRes.status === "fulfilled" && reportsRes.value.success && Array.isArray(reportsRes.value.data)
+                ? reportsRes.value.data
+                : [],
+              insights: insightsRes.status === "fulfilled" && insightsRes.value.success && Array.isArray(insightsRes.value.data)
+                ? insightsRes.value.data
+                : [],
+              monitoringJobs: jobsRes.status === "fulfilled" && jobsRes.value.success && Array.isArray(jobsRes.value.data)
+                ? jobsRes.value.data
+                : [],
+            });
+            return true;
+          }
+          return false;
+        } catch (err) {
+          console.error("Reset error:", err);
+          return false;
+        }
+      },
     }),
     {
       name: "competitor-radar-live-storage",

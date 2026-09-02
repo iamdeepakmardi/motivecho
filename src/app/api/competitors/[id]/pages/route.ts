@@ -8,7 +8,7 @@ import { CompetitorPage } from "@/lib/mock-data/types";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id: competitorId } = await params;
@@ -19,7 +19,7 @@ export async function GET(
           where: eq(schema.competitorPages.competitorId, competitorId),
         });
         if (records.length > 0) {
-          const pages: CompetitorPage[] = records.map(r => ({
+          const pages: CompetitorPage[] = records.map((r) => ({
             id: r.id,
             competitorId: r.competitorId,
             url: r.url,
@@ -40,13 +40,16 @@ export async function GET(
 
     return NextResponse.json({ success: true, data: [] });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error?.message || "Failed to fetch pages" }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: error?.message || "Failed to fetch pages" },
+      { status: 500 },
+    );
   }
 }
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id: competitorId } = await params;
@@ -66,16 +69,22 @@ export async function POST(
     }
 
     if (!domain) {
-      return NextResponse.json({ success: false, error: "Competitor domain is required" }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "Competitor domain is required" },
+        { status: 400 },
+      );
     }
 
     // 2. Validate that inputUrl strictly matches the competitor's domain
     const validation = validateCompetitorUrl(inputUrl, domain);
     if (!validation.isValid) {
-      return NextResponse.json({
-        success: false,
-        error: validation.errorMessage || `URL must belong to ${domain}`,
-      }, { status: 400 });
+      return NextResponse.json(
+        {
+          success: false,
+          error: validation.errorMessage || `URL must belong to ${domain}`,
+        },
+        { status: 400 },
+      );
     }
 
     const pageId = `page-${competitorId}-${validation.normalizedPath.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
@@ -108,27 +117,30 @@ export async function POST(
     // 4. Save to Database if active
     if (db) {
       try {
-        await db.insert(schema.competitorPages).values({
-          id: newPage.id,
-          competitorId: newPage.competitorId,
-          url: newPage.url,
-          path: newPage.path,
-          pageType: newPage.pageType,
-          status: newPage.status,
-          lastSnapshotHash: newPage.lastHash,
-          lastScreenshotUrl: newPage.lastScreenshotUrl,
-          discoveredVia: newPage.discoveredVia,
-          lastCrawledAt: new Date(),
-        }).onConflictDoUpdate({
-          target: schema.competitorPages.id,
-          set: {
+        await db
+          .insert(schema.competitorPages)
+          .values({
+            id: newPage.id,
+            competitorId: newPage.competitorId,
             url: newPage.url,
             path: newPage.path,
+            pageType: newPage.pageType,
+            status: newPage.status,
             lastSnapshotHash: newPage.lastHash,
             lastScreenshotUrl: newPage.lastScreenshotUrl,
+            discoveredVia: newPage.discoveredVia,
             lastCrawledAt: new Date(),
-          },
-        });
+          })
+          .onConflictDoUpdate({
+            target: schema.competitorPages.id,
+            set: {
+              url: newPage.url,
+              path: newPage.path,
+              lastSnapshotHash: newPage.lastHash,
+              lastScreenshotUrl: newPage.lastScreenshotUrl,
+              lastCrawledAt: new Date(),
+            },
+          });
       } catch (dbErr) {
         console.warn("DB insert page failed:", dbErr);
       }
@@ -143,16 +155,19 @@ export async function POST(
     });
   } catch (error: any) {
     console.error("POST /api/competitors/[id]/pages error:", error);
-    return NextResponse.json({
-      success: false,
-      error: error?.message || "Failed to add competitor page",
-    }, { status: 500 });
+    return NextResponse.json(
+      {
+        success: false,
+        error: error?.message || "Failed to add competitor page",
+      },
+      { status: 500 },
+    );
   }
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id: competitorId } = await params;
@@ -160,16 +175,22 @@ export async function DELETE(
     const pageId = searchParams.get("pageId");
 
     if (!pageId) {
-      return NextResponse.json({ success: false, error: "pageId parameter missing" }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "pageId parameter missing" },
+        { status: 400 },
+      );
     }
 
     if (db) {
       try {
-        await db.delete(schema.competitorPages)
-          .where(and(
-            eq(schema.competitorPages.id, pageId),
-            eq(schema.competitorPages.competitorId, competitorId)
-          ));
+        await db
+          .delete(schema.competitorPages)
+          .where(
+            and(
+              eq(schema.competitorPages.id, pageId),
+              eq(schema.competitorPages.competitorId, competitorId),
+            ),
+          );
       } catch (err) {
         console.warn("DB delete page failed:", err);
       }
@@ -177,6 +198,9 @@ export async function DELETE(
 
     return NextResponse.json({ success: true, message: "Page removed" });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error?.message || "Failed to delete page" }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: error?.message || "Failed to delete page" },
+      { status: 500 },
+    );
   }
 }

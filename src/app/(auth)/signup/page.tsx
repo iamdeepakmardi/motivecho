@@ -26,7 +26,9 @@ export default function Signup() {
     <div className="space-y-6">
       <div className="space-y-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight">Create an account</h1>
-        <p className="text-muted-foreground text-sm">Enter your details to get started</p>
+        <p className="text-muted-foreground text-sm">
+          Enter your details to get started
+        </p>
       </div>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
@@ -47,7 +49,10 @@ export default function Signup() {
       </form>
       <div className="text-center text-sm">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        <Link
+          href="/login"
+          className="font-medium text-primary hover:underline"
+        >
           Sign in
         </Link>
       </div>

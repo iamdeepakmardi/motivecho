@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileText, Download, Sparkles, Loader2 } from "lucide-react";
 import Link from "next/link";
@@ -16,7 +22,9 @@ export default function ReportsList() {
 
   const handleGenerateReport = async () => {
     setGenerating(true);
-    toast("Generating Executive Brief", { description: "Gemini AI is analyzing all competitor data..." });
+    toast("Generating Executive Brief", {
+      description: "Gemini AI is analyzing all competitor data...",
+    });
 
     try {
       const res = await fetch("/api/reports", {
@@ -34,7 +42,9 @@ export default function ReportsList() {
         toast.error("Failed to generate report");
       }
     } catch (err) {
-      toast.error("Generation error", { description: "Could not complete report synthesis." });
+      toast.error("Generation error", {
+        description: "Could not complete report synthesis.",
+      });
     } finally {
       setGenerating(false);
     }
@@ -49,12 +59,20 @@ export default function ReportsList() {
 
   return (
     <div className="space-y-6">
-      <PageHeader 
-        title="Executive Reports" 
+      <PageHeader
+        title="Executive Reports"
         description="Auto-generated strategic summaries of competitive movements."
         action={
-          <Button onClick={handleGenerateReport} disabled={generating} className="gap-2">
-            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+          <Button
+            onClick={handleGenerateReport}
+            disabled={generating}
+            className="gap-2"
+          >
+            {generating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}
             Generate New Brief
           </Button>
         }
@@ -64,24 +82,37 @@ export default function ReportsList() {
         <div className="text-center py-24 border rounded-lg bg-card space-y-4">
           <FileText className="mx-auto h-12 w-12 text-muted-foreground/50" />
           <div>
-            <h2 className="text-xl font-semibold mb-1">No Executive Reports Generated</h2>
+            <h2 className="text-xl font-semibold mb-1">
+              No Executive Reports Generated
+            </h2>
             <p className="text-muted-foreground text-sm max-w-md mx-auto">
-              Generate an on-demand AI executive summary of competitive movements across your tracked competitors.
+              Generate an on-demand AI executive summary of competitive
+              movements across your tracked competitors.
             </p>
           </div>
-          <Button onClick={handleGenerateReport} disabled={generating} className="gap-2">
-            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+          <Button
+            onClick={handleGenerateReport}
+            disabled={generating}
+            className="gap-2"
+          >
+            {generating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}
             Generate New Brief
           </Button>
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {reports.map(report => (
+          {reports.map((report) => (
             <Card key={report.id} className="flex flex-col">
               <CardHeader>
                 <div className="flex items-center justify-between mb-2">
                   <FileText className="h-6 w-6 text-primary" />
-                  <span className="text-xs text-muted-foreground uppercase tracking-wider">{report.period}</span>
+                  <span className="text-xs text-muted-foreground uppercase tracking-wider">
+                    {report.period}
+                  </span>
                 </div>
                 <CardTitle className="line-clamp-2">{report.title}</CardTitle>
                 <CardDescription>{report.dateRangeLabel}</CardDescription>
@@ -93,12 +124,20 @@ export default function ReportsList() {
                   </div>
                   <div className="grid grid-cols-2 gap-4 pt-4 border-t">
                     <div>
-                      <div className="text-2xl font-bold">{report.changesCount}</div>
-                      <div className="text-xs text-muted-foreground">Changes</div>
+                      <div className="text-2xl font-bold">
+                        {report.changesCount}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        Changes
+                      </div>
                     </div>
                     <div>
-                      <div className="text-2xl font-bold text-destructive">{report.highImpactCount}</div>
-                      <div className="text-xs text-muted-foreground">High Impact</div>
+                      <div className="text-2xl font-bold text-destructive">
+                        {report.highImpactCount}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        High Impact
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -106,7 +145,12 @@ export default function ReportsList() {
                   <Button asChild className="flex-1">
                     <Link href={`/app/reports/${report.id}`}>View Report</Link>
                   </Button>
-                  <Button variant="outline" size="icon" onClick={handleExport} title="Export PDF">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={handleExport}
+                    title="Export PDF"
+                  >
                     <Download className="h-4 w-4" />
                   </Button>
                 </div>

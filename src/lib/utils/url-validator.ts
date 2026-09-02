@@ -7,7 +7,14 @@ export interface ValidationResult {
   isValid: boolean;
   normalizedUrl: string;
   normalizedPath: string;
-  pageType: "homepage" | "pricing" | "features" | "changelog" | "docs" | "landing-page" | "other";
+  pageType:
+    | "homepage"
+    | "pricing"
+    | "features"
+    | "changelog"
+    | "docs"
+    | "landing-page"
+    | "other";
   errorMessage?: string;
 }
 
@@ -29,18 +36,56 @@ export function normalizeDomain(domain: string): string {
 export function inferPageType(path: string): ValidationResult["pageType"] {
   const p = path.toLowerCase();
   if (p === "/" || p === "") return "homepage";
-  if (p.includes("pricing") || p.includes("plans") || p.includes("tier") || p.includes("billing") || p.includes("cost")) return "pricing";
-  if (p.includes("feature") || p.includes("product") || p.includes("solution") || p.includes("integrat") || p.includes("platform")) return "features";
-  if (p.includes("changelog") || p.includes("release") || p.includes("whats-new") || p.includes("updates") || p.includes("news")) return "changelog";
-  if (p.includes("doc") || p.includes("api") || p.includes("developer") || p.includes("guide")) return "docs";
-  if (p.includes("landing") || p.includes("compare") || p.includes("enterprise") || p.includes("switch") || p.includes("versus") || p.includes("vs-")) return "landing-page";
+  if (
+    p.includes("pricing") ||
+    p.includes("plans") ||
+    p.includes("tier") ||
+    p.includes("billing") ||
+    p.includes("cost")
+  )
+    return "pricing";
+  if (
+    p.includes("feature") ||
+    p.includes("product") ||
+    p.includes("solution") ||
+    p.includes("integrat") ||
+    p.includes("platform")
+  )
+    return "features";
+  if (
+    p.includes("changelog") ||
+    p.includes("release") ||
+    p.includes("whats-new") ||
+    p.includes("updates") ||
+    p.includes("news")
+  )
+    return "changelog";
+  if (
+    p.includes("doc") ||
+    p.includes("api") ||
+    p.includes("developer") ||
+    p.includes("guide")
+  )
+    return "docs";
+  if (
+    p.includes("landing") ||
+    p.includes("compare") ||
+    p.includes("enterprise") ||
+    p.includes("switch") ||
+    p.includes("versus") ||
+    p.includes("vs-")
+  )
+    return "landing-page";
   return "other";
 }
 
 /**
  * Validates whether an input URL belongs to the target competitor domain
  */
-export function validateCompetitorUrl(inputUrl: string, competitorDomain: string): ValidationResult {
+export function validateCompetitorUrl(
+  inputUrl: string,
+  competitorDomain: string,
+): ValidationResult {
   const cleanInput = inputUrl.trim();
   const targetBase = normalizeDomain(competitorDomain);
 
@@ -55,8 +100,13 @@ export function validateCompetitorUrl(inputUrl: string, competitorDomain: string
   }
 
   // Handle relative paths (e.g. "/pricing", "pricing", "/features/crm")
-  if (cleanInput.startsWith("/") || (!cleanInput.includes("://") && !cleanInput.includes("."))) {
-    const formattedPath = cleanInput.startsWith("/") ? cleanInput : `/${cleanInput}`;
+  if (
+    cleanInput.startsWith("/") ||
+    (!cleanInput.includes("://") && !cleanInput.includes("."))
+  ) {
+    const formattedPath = cleanInput.startsWith("/")
+      ? cleanInput
+      : `/${cleanInput}`;
     const cleanPath = formattedPath.replace(/[?#].*$/, ""); // strip query/hash
     const fullUrl = `https://${targetBase}${cleanPath}`;
     return {
@@ -69,7 +119,9 @@ export function validateCompetitorUrl(inputUrl: string, competitorDomain: string
 
   // Handle absolute URLs (e.g. "https://stripe.com/pricing", "http://docs.stripe.com/api")
   try {
-    const urlObj = new URL(cleanInput.startsWith("http") ? cleanInput : `https://${cleanInput}`);
+    const urlObj = new URL(
+      cleanInput.startsWith("http") ? cleanInput : `https://${cleanInput}`,
+    );
     const inputHostname = normalizeDomain(urlObj.hostname);
 
     // Check if inputHostname equals targetBase OR is a direct subdomain of targetBase

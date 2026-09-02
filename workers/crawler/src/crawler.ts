@@ -46,7 +46,24 @@ export async function executeCrawl(
         await new Promise<void>((resolve) => {
           const scrollStep = 250; // px per tick
           const tickDelay = 120; // ms between ticks
-          const doc = (globalThis as unknown as { document: { scrollingElement?: { scrollTop: number; scrollHeight: number; clientHeight: number; scrollBy: (x: number, y: number) => void }; documentElement: { scrollTop: number; scrollHeight: number; clientHeight: number; scrollBy: (x: number, y: number) => void } } }).document;
+          const doc = (
+            globalThis as unknown as {
+              document: {
+                scrollingElement?: {
+                  scrollTop: number;
+                  scrollHeight: number;
+                  clientHeight: number;
+                  scrollBy: (x: number, y: number) => void;
+                };
+                documentElement: {
+                  scrollTop: number;
+                  scrollHeight: number;
+                  clientHeight: number;
+                  scrollBy: (x: number, y: number) => void;
+                };
+              };
+            }
+          ).document;
           const timer = setInterval(() => {
             const el = doc.scrollingElement ?? doc.documentElement;
             const { scrollTop, scrollHeight, clientHeight } = el;
@@ -61,7 +78,9 @@ export async function executeCrawl(
 
       // Scroll back to top and wait briefly for any re-render
       await page.evaluate(() => {
-        const win = globalThis as unknown as { scrollTo: (x: number, y: number) => void };
+        const win = globalThis as unknown as {
+          scrollTo: (x: number, y: number) => void;
+        };
         if (typeof win.scrollTo === "function") {
           win.scrollTo(0, 0);
         }

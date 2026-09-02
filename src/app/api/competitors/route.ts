@@ -7,7 +7,10 @@ export async function GET() {
     return NextResponse.json({ success: true, data: competitors });
   } catch (error) {
     console.error("GET /api/competitors error:", error);
-    return NextResponse.json({ success: false, error: "Failed to fetch competitors" }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: "Failed to fetch competitors" },
+      { status: 500 },
+    );
   }
 }
 
@@ -15,7 +18,10 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     if (!body.name || !body.domain || !body.industry) {
-      return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "Missing required fields" },
+        { status: 400 },
+      );
     }
 
     const competitor = await createCompetitor({
@@ -25,9 +31,15 @@ export async function POST(request: Request) {
       monitoringFrequency: body.monitoringFrequency,
     });
 
-    return NextResponse.json({ success: true, data: competitor }, { status: 201 });
+    return NextResponse.json(
+      { success: true, data: competitor },
+      { status: 201 },
+    );
   } catch (error) {
     console.error("POST /api/competitors error:", error);
-    return NextResponse.json({ success: false, error: "Failed to create competitor" }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: "Failed to create competitor" },
+      { status: 500 },
+    );
   }
 }

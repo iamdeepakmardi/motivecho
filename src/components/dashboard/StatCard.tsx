@@ -14,7 +14,14 @@ interface StatCardProps {
   className?: string;
 }
 
-export function StatCard({ title, value, icon, trend, description, className }: StatCardProps) {
+export function StatCard({
+  title,
+  value,
+  icon,
+  trend,
+  description,
+  className,
+}: StatCardProps) {
   return (
     <Card className={className}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -26,7 +33,14 @@ export function StatCard({ title, value, icon, trend, description, className }: 
         {(trend || description) && (
           <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
             {trend && (
-              <span className={cn("font-medium", trend.positive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
+              <span
+                className={cn(
+                  "font-medium",
+                  trend.positive
+                    ? "text-green-600 dark:text-green-400"
+                    : "text-red-600 dark:text-red-400",
+                )}
+              >
                 {trend.value}
               </span>
             )}

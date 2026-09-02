@@ -23,7 +23,10 @@ function isAuthorized(request: Request): boolean {
  */
 export async function GET(request: Request) {
   if (!isAuthorized(request)) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 },
+    );
   }
 
   const { searchParams } = new URL(request.url);
@@ -32,7 +35,10 @@ export async function GET(request: Request) {
   if (searchParams.get("previousSnapshot") === "1") {
     const pageId = searchParams.get("pageId");
     if (!pageId) {
-      return NextResponse.json({ success: false, error: "pageId required" }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "pageId required" },
+        { status: 400 },
+      );
     }
 
     if (!db) {
@@ -69,7 +75,7 @@ export async function GET(request: Request) {
     const dueJobs = await db.query.monitoringJobs.findMany({
       where: and(
         eq(schema.monitoringJobs.status, "active"),
-        lte(schema.monitoringJobs.nextScanAt, now)
+        lte(schema.monitoringJobs.nextScanAt, now),
       ),
     });
 
@@ -102,7 +108,7 @@ export async function GET(request: Request) {
       const competitorPages = await db.query.competitorPages.findMany({
         where: and(
           eq(schema.competitorPages.competitorId, competitorId),
-          eq(schema.competitorPages.status, "active")
+          eq(schema.competitorPages.status, "active"),
         ),
       });
 
@@ -126,7 +132,7 @@ export async function GET(request: Request) {
     console.error("GET /api/internal/crawler/due-pages error:", error);
     return NextResponse.json(
       { success: false, error: "Failed to fetch due pages" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -143,11 +149,14 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   if (!isAuthorized(request)) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 },
+    );
   }
 
   try {
-    const body = await request.json() as {
+    const body = (await request.json()) as {
       type?: "change" | "email";
       change?: Change;
       competitorId?: string;
@@ -207,7 +216,12 @@ export async function POST(request: Request) {
       }
 
       const fallbackEmail = process.env.ALERT_EMAIL || "";
-      const toList = recipients.length > 0 ? recipients : fallbackEmail ? [fallbackEmail] : [];
+      const toList =
+        recipients.length > 0
+          ? recipients
+          : fallbackEmail
+            ? [fallbackEmail]
+            : [];
 
       for (const to of toList) {
         await sendHighImpactAlertEmail({
@@ -227,12 +241,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true });
     }
 
-    return NextResponse.json({ success: false, error: "Unknown type" }, { status: 400 });
+    return NextResponse.json(
+      { success: false, error: "Unknown type" },
+      { status: 400 },
+    );
   } catch (error) {
     console.error("POST /api/internal/crawler/due-pages error:", error);
     return NextResponse.json(
       { success: false, error: "Internal error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -243,11 +260,14 @@ export async function POST(request: Request) {
  */
 export async function PATCH(request: Request) {
   if (!isAuthorized(request)) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 },
+    );
   }
 
   try {
-    const body = await request.json() as {
+    const body = (await request.json()) as {
       pageId: string;
       currentHash: string;
       hasChange: boolean;
@@ -271,6 +291,9 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("PATCH /api/internal/crawler/due-pages error:", error);
-    return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: "Internal error" },
+      { status: 500 },
+    );
   }
 }

@@ -6,15 +6,22 @@ import { Moon, Sun, Menu, Bell } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { AppSidebar } from "./AppSidebar";
 import { useAppStore } from "@/lib/mock-data/store";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useRouter } from "next/navigation";
 
 export function Topbar() {
   const { setTheme, theme } = useTheme();
   const { logout, alerts } = useAppStore();
   const router = useRouter();
-  
-  const unreadAlerts = alerts.filter(a => !a.read).length;
+
+  const unreadAlerts = alerts.filter((a) => !a.read).length;
 
   const handleLogout = () => {
     logout();
@@ -25,7 +32,9 @@ export function Topbar() {
     <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur sm:px-6">
       <div className="md:hidden">
         <Sheet>
-          <SheetTrigger render={<Button variant="ghost" size="icon" className="-ml-2" />}>
+          <SheetTrigger
+            render={<Button variant="ghost" size="icon" className="-ml-2" />}
+          >
             <Menu className="h-5 w-5" />
             <span className="sr-only">Toggle navigation menu</span>
           </SheetTrigger>
@@ -46,7 +55,12 @@ export function Topbar() {
           <span className="sr-only">Toggle theme</span>
         </Button>
 
-        <Button variant="ghost" size="icon" className="relative" onClick={() => router.push("/app/alerts")}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          onClick={() => router.push("/app/alerts")}
+        >
           <Bell className="h-5 w-5" />
           {unreadAlerts > 0 && (
             <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
@@ -58,7 +72,14 @@ export function Topbar() {
         </Button>
 
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" className="relative h-8 w-8 rounded-full" />}>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                className="relative h-8 w-8 rounded-full"
+              />
+            }
+          >
             <div className="flex h-full w-full items-center justify-center rounded-full bg-primary/10 text-primary font-medium text-xs">
               JD
             </div>
@@ -67,16 +88,16 @@ export function Topbar() {
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
                 <p className="text-sm font-medium leading-none">Jane Doe</p>
-                <p className="text-xs leading-none text-muted-foreground">jane@example.com</p>
+                <p className="text-xs leading-none text-muted-foreground">
+                  jane@example.com
+                </p>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => router.push("/app/settings")}>
               Settings
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={handleLogout}>
-              Log out
-            </DropdownMenuItem>
+            <DropdownMenuItem onClick={handleLogout}>Log out</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

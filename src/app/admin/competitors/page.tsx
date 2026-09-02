@@ -1,7 +1,14 @@
 "use client";
 
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAppStore } from "@/lib/mock-data/store";
@@ -11,8 +18,8 @@ export default function AdminCompetitors() {
 
   return (
     <div className="space-y-6">
-      <PageHeader 
-        title="Global Competitor Directory" 
+      <PageHeader
+        title="Global Competitor Directory"
         description="System-wide view of all tracked domains and their crawler health."
       />
 
@@ -30,28 +37,42 @@ export default function AdminCompetitors() {
           <TableBody>
             {competitors.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
+                <TableCell
+                  colSpan={5}
+                  className="text-center py-12 text-muted-foreground"
+                >
                   No competitors tracked in the system directory yet.
                 </TableCell>
               </TableRow>
             ) : (
-              competitors.map(comp => (
+              competitors.map((comp) => (
                 <TableRow key={comp.id}>
                   <TableCell className="font-medium">{comp.domain}</TableCell>
                   <TableCell>{comp.name}</TableCell>
                   <TableCell>
-                    <Badge variant={comp.status === "active" ? "default" : "secondary"} className="capitalize">
+                    <Badge
+                      variant={
+                        comp.status === "active" ? "default" : "secondary"
+                      }
+                      className="capitalize"
+                    >
                       {comp.status}
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={comp.riskScore > 70 ? "destructive" : "outline"}>
+                    <Badge
+                      variant={comp.riskScore > 70 ? "destructive" : "outline"}
+                    >
                       {comp.riskScore}/100
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right space-x-2">
-                    <Button variant="ghost" size="sm">View Logs</Button>
-                    <Button variant="ghost" size="sm">Force Sync</Button>
+                    <Button variant="ghost" size="sm">
+                      View Logs
+                    </Button>
+                    <Button variant="ghost" size="sm">
+                      Force Sync
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))

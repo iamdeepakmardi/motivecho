@@ -167,7 +167,8 @@ async function writeCrawlRun(params: {
  * Falls back to env var ALERT_EMAIL if DB is unavailable.
  */
 async function getHighImpactAlertRecipients(): Promise<string[]> {
-  const fallback = process.env.ALERT_EMAIL || process.env.RESEND_FROM_EMAIL || "";
+  const fallback =
+    process.env.ALERT_EMAIL || process.env.RESEND_FROM_EMAIL || "";
 
   if (db) {
     try {
@@ -190,7 +191,10 @@ async function getHighImpactAlertRecipients(): Promise<string[]> {
         if (recipients.length > 0) return recipients;
       }
     } catch (err) {
-      console.warn("[Crawl Engine] Could not fetch notification recipients:", err);
+      console.warn(
+        "[Crawl Engine] Could not fetch notification recipients:",
+        err,
+      );
     }
   }
 

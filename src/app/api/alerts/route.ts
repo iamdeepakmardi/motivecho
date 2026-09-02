@@ -7,7 +7,10 @@ export async function GET() {
     return NextResponse.json({ success: true, data: alerts });
   } catch (error) {
     console.error("GET /api/alerts error:", error);
-    return NextResponse.json({ success: false, error: "Failed to fetch alerts" }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: "Failed to fetch alerts" },
+      { status: 500 },
+    );
   }
 }
 
@@ -22,9 +25,15 @@ export async function PATCH(request: Request) {
       await dismissAlert(id);
     }
 
-    return NextResponse.json({ success: true, message: `Alert updated (${action})` });
+    return NextResponse.json({
+      success: true,
+      message: `Alert updated (${action})`,
+    });
   } catch (error) {
     console.error("PATCH /api/alerts error:", error);
-    return NextResponse.json({ success: false, error: "Failed to update alert" }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: "Failed to update alert" },
+      { status: 500 },
+    );
   }
 }

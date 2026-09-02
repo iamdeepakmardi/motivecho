@@ -16,8 +16,8 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
   // 1. Remove non-content & dynamic elements
   $(
     "script, style, noscript, iframe, svg, canvas, link, meta, " +
-    "#onetrust-consent-sdk, .cookie-banner, [id*='cookie'], [class*='cookie'], " +
-    "[id*='drift'], [id*='intercom'], [id*='hubspot'], [class*='modal-overlay']"
+      "#onetrust-consent-sdk, .cookie-banner, [id*='cookie'], [class*='cookie'], " +
+      "[id*='drift'], [id*='intercom'], [id*='hubspot'], [class*='modal-overlay']",
   ).remove();
 
   // 2. Remove dynamic & noise attributes
@@ -48,7 +48,9 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
   });
 
   const pricingBlocks: string[] = [];
-  $("[class*='pricing'], [class*='price'], [id*='pricing'], [class*='plan'], [class*='tier']").each((_, el) => {
+  $(
+    "[class*='pricing'], [class*='price'], [id*='pricing'], [class*='plan'], [class*='tier']",
+  ).each((_, el) => {
     const text = $(el).text().trim().replace(/\s+/g, " ");
     if (text && text.length < 500) pricingBlocks.push(text);
   });
@@ -76,7 +78,7 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
     let hash = 0;
     for (let i = 0; i < cleanText.length; i++) {
       const char = cleanText.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
+      hash = (hash << 5) - hash + char;
       hash |= 0;
     }
     sha256Hash = Math.abs(hash).toString(16).padStart(16, "0");

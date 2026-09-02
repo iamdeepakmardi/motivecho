@@ -8,7 +8,10 @@ export interface DiffResult {
   diffSummary: string;
 }
 
-export function computeTextDiff(previousText: string, currentText: string): DiffResult {
+export function computeTextDiff(
+  previousText: string,
+  currentText: string,
+): DiffResult {
   if (!previousText) {
     return {
       hasChanges: true,
@@ -19,14 +22,22 @@ export function computeTextDiff(previousText: string, currentText: string): Diff
     };
   }
 
-  const patch = diff.createTwoFilesPatch("previous", "current", previousText, currentText);
+  const patch = diff.createTwoFilesPatch(
+    "previous",
+    "current",
+    previousText,
+    currentText,
+  );
   const changes = diff.diffLines(previousText, currentText);
 
   const addedLines: string[] = [];
   const removedLines: string[] = [];
 
   for (const part of changes) {
-    const lines = part.value.split("\n").map(l => l.trim()).filter(Boolean);
+    const lines = part.value
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
     if (part.added) {
       addedLines.push(...lines);
     } else if (part.removed) {

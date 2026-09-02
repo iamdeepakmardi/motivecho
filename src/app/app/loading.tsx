@@ -4,13 +4,13 @@ import { PageHeader } from "@/components/dashboard/PageHeader";
 export default function Loading() {
   return (
     <div className="space-y-6">
-      <PageHeader 
-        title="Loading..." 
+      <PageHeader
+        title="Loading..."
         description="Fetching the latest competitive intelligence."
       />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {[1, 2, 3, 4].map(i => (
+        {[1, 2, 3, 4].map((i) => (
           <div key={i} className="border rounded-lg bg-card p-6">
             <Skeleton className="h-4 w-1/2 mb-4" />
             <Skeleton className="h-8 w-3/4 mb-2" />

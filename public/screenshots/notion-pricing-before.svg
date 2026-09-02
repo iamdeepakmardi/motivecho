@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900" style="background:#191919;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <defs>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#262626"/>
+      <stop offset="100%" stop-color="#1f1f1f"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Top Navbar -->
+  <rect width="1440" height="60" fill="#191919"/>
+  <line x1="0" y1="60" x2="1440" y2="60" stroke="#333333" stroke-width="1"/>
+
+  <!-- Notion Logo -->
+  <g transform="translate(80, 16)">
+    <rect width="28" height="28" rx="4" fill="#ffffff"/>
+    <text x="7" y="21" fill="#000000" font-size="18" font-weight="900">N</text>
+    <text x="38" y="20" fill="#ffffff" font-size="16" font-weight="700">Notion</text>
+  </g>
+
+  <!-- Nav items -->
+  <text x="220" y="36" fill="#999999" font-size="14">Product</text>
+  <text x="300" y="36" fill="#999999" font-size="14">Download</text>
+  <text x="390" y="36" fill="#999999" font-size="14">Solutions</text>
+  <text x="475" y="36" fill="#999999" font-size="14">Resources</text>
+  <text x="565" y="36" fill="#ffffff" font-size="14" font-weight="600">Pricing</text>
+
+  <text x="1240" y="36" fill="#cccccc" font-size="14">Log in</text>
+  <rect x="1300" y="14" width="80" height="32" rx="4" fill="#ffffff"/>
+  <text x="1318" y="35" fill="#000000" font-size="13" font-weight="600">Get Notion</text>
+
+  <!-- Hero Title -->
+  <text x="720" y="135" text-anchor="middle" fill="#999999" font-size="13" font-weight="600" letter-spacing="1.5">BASELINE PRICING SNAPSHOT</text>
+  <text x="720" y="180" text-anchor="middle" fill="#ffffff" font-size="40" font-weight="700">One workspace. Every team.</text>
+  <text x="720" y="215" text-anchor="middle" fill="#aaaaaa" font-size="16">We offer flexible plans tailored to individuals, startups, and enterprise teams.</text>
+
+  <!-- Pricing Cards Grid (Free, Plus, Business) -->
+  <g transform="translate(140, 260)">
+
+    <!-- Free -->
+    <rect x="0" y="0" width="360" height="540" rx="10" fill="url(#cardBg)" stroke="#333333" stroke-width="1"/>
+    <text x="32" y="44" fill="#ffffff" font-size="22" font-weight="700">Free</text>
+    <text x="32" y="70" fill="#888888" font-size="13">For organizing every corner of your work</text>
+    <text x="32" y="125" fill="#ffffff" font-size="40" font-weight="800">$0</text>
+    <text x="80" y="120" fill="#888888" font-size="13">free for everyone</text>
+    <rect x="32" y="155" width="296" height="42" rx="6" fill="#333333"/>
+    <text x="180" y="181" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="600">Get started</text>
+    <line x1="32" y1="220" x2="328" y2="220" stroke="#333333" stroke-width="1"/>
+    <text x="32" y="255" fill="#dddddd" font-size="13">✓ Collaborative workspace</text>
+    <text x="32" y="290" fill="#dddddd" font-size="13">✓ Integrate with Slack, GitHub &amp; more</text>
+    <text x="32" y="325" fill="#dddddd" font-size="13">✓ Basic page analytics</text>
+    <text x="32" y="360" fill="#dddddd" font-size="13">✓ 7-day page history</text>
+    <text x="32" y="395" fill="#dddddd" font-size="13">✓ Invite 10 guests</text>
+
+    <!-- Plus -->
+    <rect x="400" y="0" width="360" height="540" rx="10" fill="url(#cardBg)" stroke="#333333" stroke-width="1"/>
+    <text x="432" y="44" fill="#ffffff" font-size="22" font-weight="700">Plus</text>
+    <text x="432" y="70" fill="#888888" font-size="13">A place for small groups to plan &amp; build</text>
+    <text x="432" y="125" fill="#ffffff" font-size="40" font-weight="800">$10</text>
+    <text x="510" y="120" fill="#888888" font-size="13">per seat / month billed annually</text>
+    <rect x="432" y="155" width="296" height="42" rx="6" fill="#2383e2"/>
+    <text x="580" y="181" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="600">Get Plus</text>
+    <line x1="432" y1="220" x2="728" y2="220" stroke="#333333" stroke-width="1"/>
+    <text x="432" y="255" fill="#dddddd" font-size="13">✓ Unlimited blocks for teams</text>
+    <text x="432" y="290" fill="#dddddd" font-size="13">✓ Unlimited file uploads</text>
+    <text x="432" y="325" fill="#dddddd" font-size="13">✓ 30-day page history</text>
+    <text x="432" y="360" fill="#dddddd" font-size="13">✓ Invite 100 guests</text>
+    <text x="432" y="395" fill="#dddddd" font-size="13">✓ Custom form builder</text>
+
+    <!-- Business (BEFORE: With $8 AI Add-on Surcharge) -->
+    <rect x="800" y="0" width="360" height="540" rx="10" fill="url(#cardBg)" stroke="#333333" stroke-width="1"/>
+    <text x="832" y="44" fill="#ffffff" font-size="22" font-weight="700">Business</text>
+    <text x="832" y="70" fill="#888888" font-size="13">For companies using Notion to connect teams</text>
+    <text x="832" y="125" fill="#ffffff" font-size="40" font-weight="800">$15</text>
+    <text x="910" y="120" fill="#888888" font-size="13">per seat / month billed annually</text>
+    <rect x="832" y="155" width="296" height="42" rx="6" fill="#ffffff"/>
+    <text x="980" y="181" text-anchor="middle" fill="#000000" font-size="13" font-weight="700">Get Business</text>
+    <line x1="832" y1="220" x2="1128" y2="220" stroke="#333333" stroke-width="1"/>
+    
+    <!-- AI Addon Extra Fee Banner -->
+    <rect x="832" y="235" width="296" height="60" rx="6" fill="#2d2214" stroke="#d97706" stroke-width="1"/>
+    <text x="848" y="260" fill="#fbbf24" font-size="13" font-weight="700">⚡ Notion AI Add-on</text>
+    <text x="848" y="280" fill="#fde68a" font-size="12">+$8/seat/mo optional add-on for AI features</text>
+
+    <text x="832" y="325" fill="#dddddd" font-size="13">✓ SAML SSO &amp; SCIM</text>
+    <text x="832" y="360" fill="#dddddd" font-size="13">✓ Private teamspaces</text>
+    <text x="832" y="395" fill="#dddddd" font-size="13">✓ 90-day page history</text>
+    <text x="832" y="430" fill="#dddddd" font-size="13">✓ Advanced analytics &amp; audit log</text>
+  </g>
+
+  <!-- Watermark -->
+  <g transform="translate(80, 835)">
+    <rect width="260" height="28" rx="6" fill="#262626" stroke="#444444" stroke-width="1"/>
+    <circle cx="16" cy="14" r="4" fill="#888888"/>
+    <text x="28" y="18" fill="#aaaaaa" font-size="11" font-family="monospace">NOTION BASELINE: +$8 AI ADDON</text>
+  </g>
+</svg>

@@ -13,22 +13,34 @@ declare global {
 const fullSchema = { ...schema, ...relations };
 
 function createDbClient() {
-  if (!connectionString || (connectionString.includes("localhost:5432/competitor_radar") && !process.env.ENABLE_LOCAL_PG)) {
+  if (
+    !connectionString ||
+    (connectionString.includes("localhost:5432/competitor_radar") &&
+      !process.env.ENABLE_LOCAL_PG)
+  ) {
     return null;
   }
 
   try {
-    const isPooler = connectionString.includes("pooler.supabase.com") || connectionString.includes(":6543") || connectionString.includes("pgbouncer=true");
+    const isPooler =
+      connectionString.includes("pooler.supabase.com") ||
+      connectionString.includes(":6543") ||
+      connectionString.includes("pgbouncer=true");
     const client = postgres(connectionString, {
       prepare: !isPooler, // Disable prepared statements when connecting through Supabase Transaction Pooler / Hyperdrive
       max: isPooler ? 5 : 10,
       idle_timeout: 20,
       connect_timeout: 10,
-      ssl: connectionString.includes("localhost") ? false : { rejectUnauthorized: false },
+      ssl: connectionString.includes("localhost")
+        ? false
+        : { rejectUnauthorized: false },
     });
     return drizzle(client, { schema: fullSchema });
   } catch (error) {
-    console.warn("Could not connect to live PostgreSQL database. Falling back to in-memory store.", error);
+    console.warn(
+      "Could not connect to live PostgreSQL database. Falling back to in-memory store.",
+      error,
+    );
     return null;
   }
 }

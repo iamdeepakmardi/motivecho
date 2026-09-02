@@ -3,8 +3,22 @@
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { useAppStore } from "@/lib/mock-data/store";
-import { Target, Zap, AlertTriangle, Activity, ArrowUpRight, Plus, Sparkles } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Target,
+  Zap,
+  AlertTriangle,
+  Activity,
+  ArrowUpRight,
+  Plus,
+  Sparkles,
+} from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -26,14 +40,21 @@ export default function Overview() {
   useEffect(() => {
     void syncFromBackend();
   }, [syncFromBackend]);
-  
-  const activeCompetitors = competitors.filter(c => c.status === "active").length;
-  const recentChanges = changes.filter(c => new Date(c.detectedAt) > subDays(new Date(), 7)).length;
-  const unreadAlerts = alerts.filter(a => !a.read).length;
+
+  const activeCompetitors = competitors.filter(
+    (c) => c.status === "active",
+  ).length;
+  const recentChanges = changes.filter(
+    (c) => new Date(c.detectedAt) > subDays(new Date(), 7),
+  ).length;
+  const unreadAlerts = alerts.filter((a) => !a.read).length;
 
   const highImpactChanges = changes
-    .filter(c => c.impact === "high")
-    .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+    .filter((c) => c.impact === "high")
+    .sort(
+      (a, b) =>
+        new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
+    )
     .slice(0, 4);
 
   // Compute live chart data from real changes — uses proper Date comparison not fragile string prefix
@@ -62,11 +83,10 @@ export default function Overview() {
     };
   });
 
-
   return (
     <div className="space-y-6">
-      <PageHeader 
-        title="Overview" 
+      <PageHeader
+        title="Overview"
         description="Here's what's happening in your competitive landscape today."
         action={
           <div className="flex items-center gap-2">
@@ -114,27 +134,83 @@ export default function Overview() {
         <Card className="md:col-span-4">
           <CardHeader>
             <CardTitle>Change Activity (Last 7 Days)</CardTitle>
-            <CardDescription>Volume of detected changes by category</CardDescription>
+            <CardDescription>
+              Volume of detected changes by category
+            </CardDescription>
           </CardHeader>
           <CardContent className="px-2">
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <AreaChart
+                  data={chartData}
+                  margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+                >
                   <defs>
-                    <linearGradient id="colorProduct" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} />
+                    <linearGradient
+                      id="colorProduct"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor="var(--color-primary)"
+                        stopOpacity={0.3}
+                      />
+                      <stop
+                        offset="95%"
+                        stopColor="var(--color-primary)"
+                        stopOpacity={0}
+                      />
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
-                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '8px', border: '1px solid hsl(var(--border))' }}
+                  <XAxis
+                    dataKey="date"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
                   />
-                  <Area type="monotone" dataKey="product" stackId="1" stroke="hsl(var(--primary))" fill="url(#colorProduct)" />
-                  <Area type="monotone" dataKey="pricing" stackId="1" stroke="hsl(var(--chart-2))" fill="hsl(var(--chart-2))" fillOpacity={0.2} />
-                  <Area type="monotone" dataKey="messaging" stackId="1" stroke="hsl(var(--chart-3))" fill="hsl(var(--chart-3))" fillOpacity={0.2} />
+                  <YAxis
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    allowDecimals={false}
+                  />
+                  <CartesianGrid
+                    vertical={false}
+                    stroke="hsl(var(--border))"
+                    strokeDasharray="3 3"
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: "8px",
+                      border: "1px solid hsl(var(--border))",
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="product"
+                    stackId="1"
+                    stroke="hsl(var(--primary))"
+                    fill="url(#colorProduct)"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="pricing"
+                    stackId="1"
+                    stroke="hsl(var(--chart-2))"
+                    fill="hsl(var(--chart-2))"
+                    fillOpacity={0.2}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="messaging"
+                    stackId="1"
+                    stroke="hsl(var(--chart-3))"
+                    fill="hsl(var(--chart-3))"
+                    fillOpacity={0.2}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -162,17 +238,31 @@ export default function Overview() {
               </div>
             ) : changes.length === 0 ? (
               <div className="rounded-md bg-muted/40 p-6 text-center text-sm text-muted-foreground space-y-2">
-                <p className="font-medium text-foreground">Monitoring active for {competitors.length} competitors.</p>
-                <p>Gemini AI will synthesize strategic insights and trends once the first website changes are detected.</p>
+                <p className="font-medium text-foreground">
+                  Monitoring active for {competitors.length} competitors.
+                </p>
+                <p>
+                  Gemini AI will synthesize strategic insights and trends once
+                  the first website changes are detected.
+                </p>
               </div>
             ) : (
               <div className="space-y-4">
                 <div className="rounded-md bg-muted/50 p-4 text-sm leading-relaxed text-muted-foreground">
-                  <p className="mb-2"><strong className="text-foreground">Latest Trends:</strong> Actively monitoring {competitors.length} competitors across {changes.length} recorded change events.</p>
+                  <p className="mb-2">
+                    <strong className="text-foreground">Latest Trends:</strong>{" "}
+                    Actively monitoring {competitors.length} competitors across{" "}
+                    {changes.length} recorded change events.
+                  </p>
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold mb-1">Recommended Action</h4>
-                  <p className="text-sm text-muted-foreground">Run a manual crawl scan in the Monitoring tab to verify fresh DOM snapshots.</p>
+                  <h4 className="text-sm font-semibold mb-1">
+                    Recommended Action
+                  </h4>
+                  <p className="text-sm text-muted-foreground">
+                    Run a manual crawl scan in the Monitoring tab to verify
+                    fresh DOM snapshots.
+                  </p>
                 </div>
               </div>
             )}
@@ -184,7 +274,9 @@ export default function Overview() {
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <CardTitle>High Impact Changes</CardTitle>
-            <CardDescription>Recent competitor updates requiring your attention</CardDescription>
+            <CardDescription>
+              Recent competitor updates requiring your attention
+            </CardDescription>
           </div>
           <Button asChild variant="outline" size="sm">
             <Link href="/app/changes">View All</Link>
@@ -194,28 +286,47 @@ export default function Overview() {
           {highImpactChanges.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground border rounded-lg border-dashed">
               <p className="text-sm">No high impact changes recorded yet.</p>
-              <p className="text-xs text-muted-foreground mt-1">Changes detected by automated scans will show up here.</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Changes detected by automated scans will show up here.
+              </p>
             </div>
           ) : (
             <div className="space-y-4">
-              {highImpactChanges.map(change => {
-                const competitor = competitors.find(c => c.id === change.competitorId);
+              {highImpactChanges.map((change) => {
+                const competitor = competitors.find(
+                  (c) => c.id === change.competitorId,
+                );
                 return (
-                  <div key={change.id} className="flex items-start justify-between p-4 border rounded-lg hover:bg-muted/30 transition-colors">
+                  <div
+                    key={change.id}
+                    className="flex items-start justify-between p-4 border rounded-lg hover:bg-muted/30 transition-colors"
+                  >
                     <div className="flex gap-4">
                       <div className="mt-0.5">
-                        <Badge variant="destructive" className="capitalize">{change.impact}</Badge>
+                        <Badge variant="destructive" className="capitalize">
+                          {change.impact}
+                        </Badge>
                       </div>
                       <div>
-                        <Link href={`/app/changes/${change.id}`} className="font-semibold hover:underline">
+                        <Link
+                          href={`/app/changes/${change.id}`}
+                          className="font-semibold hover:underline"
+                        >
                           {change.title}
                         </Link>
                         <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
-                          <span className="font-medium text-foreground">{competitor?.name || "Competitor"}</span>
+                          <span className="font-medium text-foreground">
+                            {competitor?.name || "Competitor"}
+                          </span>
                           <span>•</span>
                           <span className="capitalize">{change.type}</span>
                           <span>•</span>
-                          <span>{format(new Date(change.detectedAt), "MMM d, h:mm a")}</span>
+                          <span>
+                            {format(
+                              new Date(change.detectedAt),
+                              "MMM d, h:mm a",
+                            )}
+                          </span>
                         </div>
                       </div>
                     </div>

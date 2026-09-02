@@ -15,7 +15,7 @@ export async function getReports(): Promise<Report[]> {
         orderBy: [desc(schema.reports.createdAt)],
       });
       if (records.length > 0) {
-        return records.map(r => ({
+        return records.map((r) => ({
           id: r.id,
           title: r.title,
           period: r.period as "weekly" | "monthly" | "custom",
@@ -59,23 +59,25 @@ export async function getReportById(id: string): Promise<Report | null> {
       console.warn("DB query failed, using memory:", err);
     }
   }
-  return memoryReports.find(r => r.id === id) || null;
+  return memoryReports.find((r) => r.id === id) || null;
 }
 
-export async function createReport(period: "weekly" | "monthly" = "weekly"): Promise<Report> {
+export async function createReport(
+  period: "weekly" | "monthly" = "weekly",
+): Promise<Report> {
   const dateRangeLabel = `${format(subDays(new Date(), period === "weekly" ? 7 : 30), "MMM d")} - ${format(new Date(), "MMM d, yyyy")}`;
-  
+
   const allCompetitors = await getCompetitors();
   const allChanges = await getChanges();
 
-  const competitorsList = allCompetitors.map(c => ({
+  const competitorsList = allCompetitors.map((c) => ({
     name: c.name,
     industry: c.industry,
     changesCount: c.changesCount,
   }));
 
-  const changesList = allChanges.slice(0, 10).map(c => {
-    const comp = allCompetitors.find(comp => comp.id === c.competitorId);
+  const changesList = allChanges.slice(0, 10).map((c) => {
+    const comp = allCompetitors.find((comp) => comp.id === c.competitorId);
     return {
       competitorName: comp?.name || "Competitor",
       title: c.title,
@@ -97,7 +99,7 @@ export async function createReport(period: "weekly" | "monthly" = "weekly"): Pro
     dateRangeLabel,
     competitorsCount: competitorsList.length,
     changesCount: changesList.length,
-    highImpactCount: changesList.filter(c => c.impact === "high").length,
+    highImpactCount: changesList.filter((c) => c.impact === "high").length,
     executiveSummary: aiOutput.executiveSummary,
     sections: {
       biggestChanges: aiOutput.biggestChanges,

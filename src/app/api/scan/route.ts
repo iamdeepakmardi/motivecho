@@ -28,8 +28,12 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, data: result });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to execute scan";
+    const message =
+      error instanceof Error ? error.message : "Failed to execute scan";
     console.error("POST /api/scan error:", error);
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500 },
+    );
   }
 }

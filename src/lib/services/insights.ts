@@ -103,11 +103,15 @@ Return a JSON array (raw JSON, no markdown):
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: "application/json" },
           }),
-        }
+        },
       );
 
       if (response.ok) {
-        const json = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+        const json = (await response.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+          }>;
+        };
         const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
         if (text) {
           const parsed = JSON.parse(text.trim()) as Array<{
@@ -168,21 +172,29 @@ Return a JSON array (raw JSON, no markdown):
   // Heuristic fallback insights
   const highImpactChanges = recentChanges.filter((c) => c.impact === "high");
   const pricingChanges = recentChanges.filter((c) => c.type === "pricing");
-  const uniqueCompetitorsWithChanges = [...new Set(recentChanges.map((c) => c.competitorId))];
+  const uniqueCompetitorsWithChanges = [
+    ...new Set(recentChanges.map((c) => c.competitorId)),
+  ];
 
   const fallbackInsights: Insight[] = [];
 
   if (pricingChanges.length > 0) {
-    const comp = competitors.find((c) => c.id === pricingChanges[0].competitorId);
+    const comp = competitors.find(
+      (c) => c.id === pricingChanges[0].competitorId,
+    );
     fallbackInsights.push({
       id: `insight-pricing-${Date.now()}`,
       category: "pricing",
       title: "Pricing Volatility Detected Across Monitored Competitors",
       summary: `${pricingChanges.length} pricing changes detected recently across ${new Set(pricingChanges.map((c) => c.competitorId)).size} competitor(s). ${comp?.name || "A competitor"} made the most significant update.`,
-      whatThisMeans: "Competitors are actively testing pricing elasticity. This may indicate market pressure or a push to expand into enterprise segments.",
-      recommendedAction: "Review your pricing page against competitors and ensure your value proposition at each tier is clearly differentiated.",
+      whatThisMeans:
+        "Competitors are actively testing pricing elasticity. This may indicate market pressure or a push to expand into enterprise segments.",
+      recommendedAction:
+        "Review your pricing page against competitors and ensure your value proposition at each tier is clearly differentiated.",
       confidence: 82,
-      relatedCompetitorIds: [...new Set(pricingChanges.map((c) => c.competitorId))],
+      relatedCompetitorIds: [
+        ...new Set(pricingChanges.map((c) => c.competitorId)),
+      ],
       createdAt: new Date().toISOString(),
     });
   }
@@ -193,8 +205,10 @@ Return a JSON array (raw JSON, no markdown):
       category: "threat",
       title: "Multiple High-Impact Competitive Signals Require Attention",
       summary: `${highImpactChanges.length} high-impact changes detected across ${uniqueCompetitorsWithChanges.length} monitored competitor(s). The pace of competitive movement has increased.`,
-      whatThisMeans: "Competitors are making significant moves across product, pricing, and messaging simultaneously — a sign of increased market competition.",
-      recommendedAction: "Schedule a competitive strategy review with product and marketing leadership. Prioritize updating sales battlecards.",
+      whatThisMeans:
+        "Competitors are making significant moves across product, pricing, and messaging simultaneously — a sign of increased market competition.",
+      recommendedAction:
+        "Schedule a competitive strategy review with product and marketing leadership. Prioritize updating sales battlecards.",
       confidence: 78,
       relatedCompetitorIds: uniqueCompetitorsWithChanges.slice(0, 5),
       createdAt: new Date().toISOString(),
@@ -207,8 +221,10 @@ Return a JSON array (raw JSON, no markdown):
       category: "market",
       title: `Monitoring ${competitors.length} Competitor${competitors.length > 1 ? "s" : ""} Across Your Industry`,
       summary: `Active intelligence collection is underway for ${competitors.map((c) => c.name).join(", ")}. Macro trends will surface as crawl history accumulates.`,
-      whatThisMeans: "With ongoing monitoring, you will detect pricing shifts, product launches, and messaging pivots before they impact your pipeline.",
-      recommendedAction: "Ensure all key competitor pages (pricing, features, homepage) are tracked. Add pages via the competitor detail hub.",
+      whatThisMeans:
+        "With ongoing monitoring, you will detect pricing shifts, product launches, and messaging pivots before they impact your pipeline.",
+      recommendedAction:
+        "Ensure all key competitor pages (pricing, features, homepage) are tracked. Add pages via the competitor detail hub.",
       confidence: 70,
       relatedCompetitorIds: competitors.map((c) => c.id),
       createdAt: new Date().toISOString(),

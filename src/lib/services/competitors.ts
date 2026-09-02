@@ -12,13 +12,16 @@ export async function getCompetitors(): Promise<Competitor[]> {
         orderBy: [desc(schema.competitors.lastChangeAt)],
       });
       if (records.length > 0) {
-        return records.map(r => ({
+        return records.map((r) => ({
           id: r.id,
           name: r.name,
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
-          monitoringFrequency: r.monitoringFrequency as "hourly" | "daily" | "weekly",
+          monitoringFrequency: r.monitoringFrequency as
+            | "hourly"
+            | "daily"
+            | "weekly",
           status: r.status as "active" | "paused" | "error",
           riskScore: r.riskScore,
           changesCount: r.changesCount,
@@ -37,7 +40,9 @@ export async function getCompetitors(): Promise<Competitor[]> {
   return memoryCompetitors;
 }
 
-export async function getCompetitorById(id: string): Promise<Competitor | null> {
+export async function getCompetitorById(
+  id: string,
+): Promise<Competitor | null> {
   if (db) {
     try {
       const r = await db.query.competitors.findFirst({
@@ -50,7 +55,10 @@ export async function getCompetitorById(id: string): Promise<Competitor | null> 
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
-          monitoringFrequency: r.monitoringFrequency as "hourly" | "daily" | "weekly",
+          monitoringFrequency: r.monitoringFrequency as
+            | "hourly"
+            | "daily"
+            | "weekly",
           status: r.status as "active" | "paused" | "error",
           riskScore: r.riskScore,
           changesCount: r.changesCount,
@@ -66,7 +74,7 @@ export async function getCompetitorById(id: string): Promise<Competitor | null> 
       console.warn("DB query failed, falling back to memory:", err);
     }
   }
-  return memoryCompetitors.find(c => c.id === id) || null;
+  return memoryCompetitors.find((c) => c.id === id) || null;
 }
 
 export async function createCompetitor(input: {
@@ -127,11 +135,13 @@ export async function deleteCompetitor(id: string): Promise<boolean> {
       console.warn("DB delete failed:", err);
     }
   }
-  memoryCompetitors = memoryCompetitors.filter(c => c.id !== id);
+  memoryCompetitors = memoryCompetitors.filter((c) => c.id !== id);
   return true;
 }
 
-export async function toggleCompetitorMonitoring(id: string): Promise<Competitor | null> {
+export async function toggleCompetitorMonitoring(
+  id: string,
+): Promise<Competitor | null> {
   const comp = await getCompetitorById(id);
   if (!comp) return null;
 
@@ -140,7 +150,8 @@ export async function toggleCompetitorMonitoring(id: string): Promise<Competitor
 
   if (db) {
     try {
-      await db.update(schema.competitors)
+      await db
+        .update(schema.competitors)
         .set({ status: nextStatus, updatedAt: new Date() })
         .where(eq(schema.competitors.id, id));
     } catch (err) {
@@ -148,6 +159,12 @@ export async function toggleCompetitorMonitoring(id: string): Promise<Competitor
     }
   }
 
-  memoryCompetitors = memoryCompetitors.map(c => c.id === id ? { ...c, status: nextStatus } : c);
+  memoryCompetitors = memoryCompetitors.map((c) =>
+    c.id === id ? { ...c, status: nextStatus } : c,
+  );
   return comp;
+}
+
+export function clearCompetitorsMemory(): void {
+  memoryCompetitors = [];
 }

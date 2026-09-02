@@ -4,7 +4,14 @@ import { inferPageType, normalizeDomain } from "@/lib/utils/url-validator";
 export interface DiscoveredRoute {
   url: string;
   path: string;
-  pageType: "homepage" | "pricing" | "features" | "changelog" | "docs" | "landing-page" | "other";
+  pageType:
+    | "homepage"
+    | "pricing"
+    | "features"
+    | "changelog"
+    | "docs"
+    | "landing-page"
+    | "other";
   discoveredVia: "sitemap" | "navigation" | "manual";
   priority: number;
 }
@@ -32,7 +39,9 @@ async function getSitemapsFromRobotsTxt(domain: string): Promise<string[]> {
   const robotsUrl = `https://${domain}/robots.txt`;
   try {
     const res = await fetch(robotsUrl, {
-      headers: { "User-Agent": "CompetitorRadarBot/1.0 (+https://competitorradar.io)" },
+      headers: {
+        "User-Agent": "CompetitorRadarBot/1.0 (+https://competitorradar.io)",
+      },
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return [];
@@ -82,9 +91,24 @@ function isUsefulRoute(pathname: string): boolean {
   if (p === "/" || p === "") return true;
 
   // Exclude file assets, feeds, auth pages, or spammy tags
-  if (/\.(png|jpg|jpeg|svg|gif|webp|pdf|zip|xml|json|txt|css|js)$/i.test(p)) return false;
-  if (p.includes("/wp-content/") || p.includes("/cdn-cgi/") || p.includes("/tag/") || p.includes("/author/") || p.includes("/category/")) return false;
-  if (p.includes("/login") || p.includes("/signup") || p.includes("/register") || p.includes("/terms") || p.includes("/privacy")) return false;
+  if (/\.(png|jpg|jpeg|svg|gif|webp|pdf|zip|xml|json|txt|css|js)$/i.test(p))
+    return false;
+  if (
+    p.includes("/wp-content/") ||
+    p.includes("/cdn-cgi/") ||
+    p.includes("/tag/") ||
+    p.includes("/author/") ||
+    p.includes("/category/")
+  )
+    return false;
+  if (
+    p.includes("/login") ||
+    p.includes("/signup") ||
+    p.includes("/register") ||
+    p.includes("/terms") ||
+    p.includes("/privacy")
+  )
+    return false;
   if (p.includes("/blog/page/") || p.includes("/news/page/")) return false;
 
   return true;
@@ -93,7 +117,10 @@ function isUsefulRoute(pathname: string): boolean {
 /**
  * Automatically discovers, parses, and prioritizes routes for a target competitor domain
  */
-export async function discoverCompetitorRoutes(domain: string, maxRoutes = 15): Promise<DiscoveredRoute[]> {
+export async function discoverCompetitorRoutes(
+  domain: string,
+  maxRoutes = 15,
+): Promise<DiscoveredRoute[]> {
   const cleanDomain = normalizeDomain(domain);
   const discoveredMap = new Map<string, DiscoveredRoute>();
 
@@ -108,10 +135,10 @@ export async function discoverCompetitorRoutes(domain: string, maxRoutes = 15): 
 
   // 1. Gather sitemap locations
   const sitemapCandidates = new Set<string>();
-  
+
   // From robots.txt
   const robotsSitemaps = await getSitemapsFromRobotsTxt(cleanDomain);
-  robotsSitemaps.forEach(s => sitemapCandidates.add(s));
+  robotsSitemaps.forEach((s) => sitemapCandidates.add(s));
 
   // Standard locations
   sitemapCandidates.add(`https://${cleanDomain}/sitemap.xml`);
@@ -123,8 +150,10 @@ export async function discoverCompetitorRoutes(domain: string, maxRoutes = 15): 
     try {
       const res = await fetch(sitemapUrl, {
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; CompetitorRadarBot/1.0; +https://competitorradar.io)",
-          "Accept": "text/xml,application/xml,application/xhtml+xml,text/html;q=0.9",
+          "User-Agent":
+            "Mozilla/5.0 (compatible; CompetitorRadarBot/1.0; +https://competitorradar.io)",
+          Accept:
+            "text/xml,application/xml,application/xhtml+xml,text/html;q=0.9",
         },
         signal: AbortSignal.timeout(8000),
       });
@@ -134,19 +163,33 @@ export async function discoverCompetitorRoutes(domain: string, maxRoutes = 15): 
       const rawUrls = extractUrlsFromXml(xmlText);
 
       // Check if this sitemap is an index containing sub-sitemaps
-      const subSitemaps = rawUrls.filter(u => u.endsWith(".xml") && u !== sitemapUrl);
-      const pageUrls = rawUrls.filter(u => !u.endsWith(".xml"));
+      const subSitemaps = rawUrls.filter(
+        (u) => u.endsWith(".xml") && u !== sitemapUrl,
+      );
+      const pageUrls = rawUrls.filter((u) => !u.endsWith(".xml"));
 
       for (const pageUrl of pageUrls) {
         try {
           const parsed = new URL(pageUrl);
           const hostname = normalizeDomain(parsed.hostname);
-          if (hostname === cleanDomain || hostname.endsWith(`.${cleanDomain}`)) {
+          if (
+            hostname === cleanDomain ||
+            hostname.endsWith(`.${cleanDomain}`)
+          ) {
             const path = parsed.pathname.replace(/\/$/, "") || "/";
             if (isUsefulRoute(path) && !discoveredMap.has(path)) {
               const pageType = inferPageType(path);
-              const isHighValue = HIGH_VALUE_PATTERNS.some(re => re.test(path));
-              const priority = pageType === "pricing" ? 95 : pageType === "changelog" ? 90 : isHighValue ? 80 : 50;
+              const isHighValue = HIGH_VALUE_PATTERNS.some((re) =>
+                re.test(path),
+              );
+              const priority =
+                pageType === "pricing"
+                  ? 95
+                  : pageType === "changelog"
+                    ? 90
+                    : isHighValue
+                      ? 80
+                      : 50;
 
               discoveredMap.set(path, {
                 url: `${parsed.protocol}//${parsed.hostname}${path}`,
@@ -168,7 +211,9 @@ export async function discoverCompetitorRoutes(domain: string, maxRoutes = 15): 
       // Scan up to 2 sub-sitemaps (e.g. pages-sitemap)
       for (const subSitemapUrl of subSitemaps.slice(0, 2)) {
         try {
-          const subRes = await fetch(subSitemapUrl, { signal: AbortSignal.timeout(6000) });
+          const subRes = await fetch(subSitemapUrl, {
+            signal: AbortSignal.timeout(6000),
+          });
           if (subRes.ok) {
             const subXml = await subRes.text();
             const subUrls = extractUrlsFromXml(subXml);
@@ -177,7 +222,9 @@ export async function discoverCompetitorRoutes(domain: string, maxRoutes = 15): 
               const path = parsed.pathname.replace(/\/$/, "") || "/";
               if (isUsefulRoute(path) && !discoveredMap.has(path)) {
                 const pageType = inferPageType(path);
-                const isHighValue = HIGH_VALUE_PATTERNS.some(re => re.test(path));
+                const isHighValue = HIGH_VALUE_PATTERNS.some((re) =>
+                  re.test(path),
+                );
                 discoveredMap.set(path, {
                   url: `${parsed.protocol}//${parsed.hostname}${path}`,
                   path,
@@ -202,7 +249,8 @@ export async function discoverCompetitorRoutes(domain: string, maxRoutes = 15): 
     try {
       const homeRes = await fetch(`https://${cleanDomain}`, {
         headers: {
-          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
         },
         signal: AbortSignal.timeout(8000),
       });
@@ -222,7 +270,9 @@ export async function discoverCompetitorRoutes(domain: string, maxRoutes = 15): 
               const path = resolved.pathname.replace(/\/$/, "") || "/";
               if (isUsefulRoute(path) && !discoveredMap.has(path)) {
                 const pageType = inferPageType(path);
-                const isHighValue = HIGH_VALUE_PATTERNS.some(re => re.test(path));
+                const isHighValue = HIGH_VALUE_PATTERNS.some((re) =>
+                  re.test(path),
+                );
                 discoveredMap.set(path, {
                   url: `${resolved.protocol}//${resolved.hostname}${path}`,
                   path,

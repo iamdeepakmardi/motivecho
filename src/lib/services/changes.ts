@@ -13,7 +13,9 @@ export interface ChangeFilterParams {
   offset?: number;
 }
 
-export async function getChanges(filters?: ChangeFilterParams): Promise<Change[]> {
+export async function getChanges(
+  filters?: ChangeFilterParams,
+): Promise<Change[]> {
   const limit = filters?.limit ?? 100;
   const offset = filters?.offset ?? 0;
 
@@ -83,7 +85,10 @@ export async function getChanges(filters?: ChangeFilterParams): Promise<Change[]
   }
 
   return results
-    .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+    .sort(
+      (a, b) =>
+        new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
+    )
     .slice(offset, offset + limit);
 }
 
@@ -124,12 +129,17 @@ export async function getChangeById(id: string): Promise<Change | null> {
 export async function markChangeReviewed(id: string): Promise<boolean> {
   if (db) {
     try {
-      await db.update(schema.changes).set({ reviewed: true }).where(eq(schema.changes.id, id));
+      await db
+        .update(schema.changes)
+        .set({ reviewed: true })
+        .where(eq(schema.changes.id, id));
     } catch (err) {
       console.warn("DB update failed:", err);
     }
   }
-  memoryChanges = memoryChanges.map((c) => (c.id === id ? { ...c, reviewed: true } : c));
+  memoryChanges = memoryChanges.map((c) =>
+    c.id === id ? { ...c, reviewed: true } : c,
+  );
   return true;
 }
 
@@ -165,4 +175,8 @@ export async function addChange(change: Change): Promise<Change> {
 
 export function addChangeToMemory(change: Change): void {
   memoryChanges.unshift(change);
+}
+
+export function clearChangesMemory(): void {
+  memoryChanges = [];
 }

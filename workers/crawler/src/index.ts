@@ -38,11 +38,19 @@ const crawlerWorker = {
    * Queries the internal API for pages that are due for a crawl and enqueues
    * each one as a CrawlJobMessage onto the crawl-jobs-queue.
    */
-  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    console.log(`[Cron] Scheduled crawl trigger at ${new Date(event.scheduledTime).toISOString()}`);
+  async scheduled(
+    event: ScheduledEvent,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    console.log(
+      `[Cron] Scheduled crawl trigger at ${new Date(event.scheduledTime).toISOString()}`,
+    );
 
     if (!env.API_BASE_URL) {
-      console.error("[Cron] API_BASE_URL is not configured — cannot fetch due pages.");
+      console.error(
+        "[Cron] API_BASE_URL is not configured — cannot fetch due pages.",
+      );
       return;
     }
 
@@ -59,20 +67,26 @@ const crawlerWorker = {
     }> = [];
 
     try {
-      const res = await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
-        headers: {
-          Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
-          "Content-Type": "application/json",
+      const res = await fetch(
+        `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
+        {
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(10000),
         },
-        signal: AbortSignal.timeout(10000),
-      });
+      );
 
       if (!res.ok) {
         console.error(`[Cron] Failed to fetch due pages: HTTP ${res.status}`);
         return;
       }
 
-      const body = await res.json() as { success: boolean; data: typeof duePages };
+      const body = (await res.json()) as {
+        success: boolean;
+        data: typeof duePages;
+      };
       if (!body.success || !Array.isArray(body.data)) {
         console.error("[Cron] Invalid response from due-pages endpoint.");
         return;
@@ -87,7 +101,9 @@ const crawlerWorker = {
     console.log(`[Cron] Found ${duePages.length} page(s) due for crawl.`);
 
     if (!env.CRAWL_QUEUE) {
-      console.warn("[Cron] CRAWL_QUEUE binding not available — executing crawls directly.");
+      console.warn(
+        "[Cron] CRAWL_QUEUE binding not available — executing crawls directly.",
+      );
     }
 
     let processed = 0;
@@ -110,49 +126,69 @@ const crawlerWorker = {
           processed++;
         } else {
           // Direct synchronous execution fallback
-          console.log(`[Cron Direct] Crawling ${jobMessage.competitorName} — ${jobMessage.url}`);
+          console.log(
+            `[Cron Direct] Crawling ${jobMessage.competitorName} — ${jobMessage.url}`,
+          );
           const crawlResult = await executeCrawl(jobMessage, env);
-          if (jobMessage.previousHash && jobMessage.previousHash === crawlResult.sha256Hash) {
-            console.log(`[Cron Direct] No content change for ${jobMessage.url}.`);
+          if (
+            jobMessage.previousHash &&
+            jobMessage.previousHash === crawlResult.sha256Hash
+          ) {
+            console.log(
+              `[Cron Direct] No content change for ${jobMessage.url}.`,
+            );
             if (env.API_BASE_URL) {
-              await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
-                method: "PATCH",
-                headers: {
-                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
-                  "Content-Type": "application/json",
+              await fetch(
+                `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
+                {
+                  method: "PATCH",
+                  headers: {
+                    Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    pageId: jobMessage.pageId,
+                    currentHash: crawlResult.sha256Hash,
+                    hasChange: false,
+                  }),
                 },
-                body: JSON.stringify({
-                  pageId: jobMessage.pageId,
-                  currentHash: crawlResult.sha256Hash,
-                  hasChange: false,
-                }),
-              }).catch(() => {});
+              ).catch(() => {});
             }
           } else {
-            console.log(`[Cron Direct] Content updated for ${jobMessage.url}, registering snapshot.`);
+            console.log(
+              `[Cron Direct] Content updated for ${jobMessage.url}, registering snapshot.`,
+            );
             if (env.API_BASE_URL) {
-              await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
-                method: "PATCH",
-                headers: {
-                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
-                  "Content-Type": "application/json",
+              await fetch(
+                `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
+                {
+                  method: "PATCH",
+                  headers: {
+                    Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    pageId: jobMessage.pageId,
+                    currentHash: crawlResult.sha256Hash,
+                    hasChange: true,
+                  }),
                 },
-                body: JSON.stringify({
-                  pageId: jobMessage.pageId,
-                  currentHash: crawlResult.sha256Hash,
-                  hasChange: true,
-                }),
-              }).catch(() => {});
+              ).catch(() => {});
             }
           }
           processed++;
         }
       } catch (err) {
-        console.error(`[Cron] Failed to process job for page ${page.pageId}:`, err);
+        console.error(
+          `[Cron] Failed to process job for page ${page.pageId}:`,
+          err,
+        );
       }
     }
 
-    console.log(`[Cron] Completed processing ${processed}/${duePages.length} crawl jobs.`);
+    console.log(
+      `[Cron] Completed processing ${processed}/${duePages.length} crawl jobs.`,
+    );
   },
 
   /**
@@ -160,8 +196,14 @@ const crawlerWorker = {
    *   1. crawl-jobs-queue  — fetches HTML & screenshots, stores in Supabase Storage, forwards to diff queue.
    *   2. diff-ai-queue     — diffs snapshots, runs Gemini AI analysis, writes Change + Alert to DB.
    */
-  async queue(batch: MessageBatch<unknown>, env: Env, ctx: ExecutionContext): Promise<void> {
-    console.log(`[Queue] Processing ${batch.messages.length} message(s) from queue: ${batch.queue}`);
+  async queue(
+    batch: MessageBatch<unknown>,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    console.log(
+      `[Queue] Processing ${batch.messages.length} message(s) from queue: ${batch.queue}`,
+    );
 
     // -----------------------------------------------------------------------
     // QUEUE 1: Crawl Jobs — fetch HTML & screenshots
@@ -169,7 +211,10 @@ const crawlerWorker = {
     if (batch.queue === "crawl-jobs-queue") {
       let supabase: ReturnType<typeof createClient> | null = null;
       if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
-        supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+        supabase = createClient(
+          env.SUPABASE_URL,
+          env.SUPABASE_SERVICE_ROLE_KEY,
+        );
       }
       const bucketName = env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
 
@@ -188,19 +233,22 @@ const crawlerWorker = {
 
             // Update last crawled timestamp via API
             if (env.API_BASE_URL) {
-              await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
-                method: "PATCH",
-                headers: {
-                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
-                  "Content-Type": "application/json",
+              await fetch(
+                `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
+                {
+                  method: "PATCH",
+                  headers: {
+                    Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    pageId: job.pageId,
+                    currentHash: result.sha256Hash,
+                    hasChange: false,
+                    durationMs: Date.now() - startedAt,
+                  }),
                 },
-                body: JSON.stringify({
-                  pageId: job.pageId,
-                  currentHash: result.sha256Hash,
-                  hasChange: false,
-                  durationMs: Date.now() - startedAt,
-                }),
-              }).catch(() => {});
+              ).catch(() => {});
             }
 
             message.ack();
@@ -215,9 +263,14 @@ const crawlerWorker = {
           if (supabase) {
             await supabase.storage
               .from(bucketName)
-              .upload(snapshotKey, result.rawHtml, { contentType: "text/html", upsert: true });
+              .upload(snapshotKey, result.rawHtml, {
+                contentType: "text/html",
+                upsert: true,
+              });
 
-            const { data: urlData } = supabase.storage.from(bucketName).getPublicUrl(snapshotKey);
+            const { data: urlData } = supabase.storage
+              .from(bucketName)
+              .getPublicUrl(snapshotKey);
             snapshotUrl = urlData.publicUrl;
 
             // Store screenshot if available
@@ -225,7 +278,10 @@ const crawlerWorker = {
               const screenshotKey = `screenshots/${job.competitorId}/${job.pageId}/${timestamp}.webp`;
               await supabase.storage
                 .from(bucketName)
-                .upload(screenshotKey, result.screenshotBuffer, { contentType: "image/webp", upsert: true });
+                .upload(screenshotKey, result.screenshotBuffer, {
+                  contentType: "image/webp",
+                  upsert: true,
+                });
             }
           }
 
@@ -258,7 +314,10 @@ const crawlerWorker = {
     else if (batch.queue === "diff-ai-queue") {
       let supabase: ReturnType<typeof createClient> | null = null;
       if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
-        supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+        supabase = createClient(
+          env.SUPABASE_URL,
+          env.SUPABASE_SERVICE_ROLE_KEY,
+        );
       }
       const bucketName = env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
 
@@ -266,7 +325,9 @@ const crawlerWorker = {
         const job = message.body as DiffJobMessage;
 
         try {
-          console.log(`[Diff] Analyzing diff for ${job.competitorName} — ${job.url}`);
+          console.log(
+            `[Diff] Analyzing diff for ${job.competitorName} — ${job.url}`,
+          );
 
           // 1. Fetch current snapshot HTML from Supabase Storage
           let currentText = "";
@@ -296,12 +357,17 @@ const crawlerWorker = {
               const prevRes = await fetch(
                 `${env.API_BASE_URL}/api/internal/crawler/due-pages?previousSnapshot=1&pageId=${encodeURIComponent(job.pageId)}`,
                 {
-                  headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}` },
+                  headers: {
+                    Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                  },
                   signal: AbortSignal.timeout(8000),
-                }
+                },
               );
               if (prevRes.ok) {
-                const prevBody = await prevRes.json() as { success: boolean; data?: { text: string; id: string } };
+                const prevBody = (await prevRes.json()) as {
+                  success: boolean;
+                  data?: { text: string; id: string };
+                };
                 if (prevBody.success && prevBody.data) {
                   previousText = prevBody.data.text || "";
                   previousSnapshotId = prevBody.data.id || null;
@@ -318,11 +384,19 @@ const crawlerWorker = {
 
           if (previousText && currentText) {
             const currWords = new Set(currentText.split(/\s+/).filter(Boolean));
-            const prevWords = new Set(previousText.split(/\s+/).filter(Boolean));
+            const prevWords = new Set(
+              previousText.split(/\s+/).filter(Boolean),
+            );
 
             // Simple line diff
-            const prevLines = previousText.split(". ").map((s) => s.trim()).filter(Boolean);
-            const currLines = currentText.split(". ").map((s) => s.trim()).filter(Boolean);
+            const prevLines = previousText
+              .split(". ")
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const currLines = currentText
+              .split(". ")
+              .map((s) => s.trim())
+              .filter(Boolean);
             const prevSet = new Set(prevLines);
             const currSet = new Set(currLines);
 
@@ -330,14 +404,18 @@ const crawlerWorker = {
               if (!prevSet.has(line) && line.length > 20) addedLines.push(line);
             }
             for (const line of prevLines) {
-              if (!currSet.has(line) && line.length > 20) removedLines.push(line);
+              if (!currSet.has(line) && line.length > 20)
+                removedLines.push(line);
             }
           }
 
-          const hasChange = addedLines.length > 0 || removedLines.length > 0 || !previousText;
+          const hasChange =
+            addedLines.length > 0 || removedLines.length > 0 || !previousText;
 
           if (!hasChange && previousText) {
-            console.log(`[Diff] No meaningful diff for ${job.url} — skipping AI.`);
+            console.log(
+              `[Diff] No meaningful diff for ${job.url} — skipping AI.`,
+            );
             message.ack();
             continue;
           }
@@ -375,24 +453,32 @@ Return JSON only (no markdown):
                     generationConfig: { responseMimeType: "application/json" },
                   }),
                   signal: AbortSignal.timeout(20000),
-                }
+                },
               );
 
               if (response.ok) {
-                const json = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+                const json = (await response.json()) as {
+                  candidates?: Array<{
+                    content?: { parts?: Array<{ text?: string }> };
+                  }>;
+                };
                 const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
                 if (text) {
                   aiOutput = JSON.parse(text.trim());
                 }
               }
             } catch (aiErr) {
-              console.warn("[Diff] Gemini call failed, using heuristic:", aiErr);
+              console.warn(
+                "[Diff] Gemini call failed, using heuristic:",
+                aiErr,
+              );
             }
           }
 
           // Heuristic fallback
           if (!aiOutput) {
-            const isPricing = job.pageType === "pricing" || job.url.includes("pricing");
+            const isPricing =
+              job.pageType === "pricing" || job.url.includes("pricing");
             aiOutput = {
               isMeaningfulChange: true,
               title: `${job.competitorName} updated ${job.pageType} content`,
@@ -400,14 +486,18 @@ Return JSON only (no markdown):
               impact: isPricing ? "high" : "medium",
               aiExplanation: `${job.competitorName} made changes to their ${job.pageType} page on ${job.domain}.`,
               whyItMatters: "Competitor updated key customer-facing content.",
-              competitiveImplication: "Monitor for positioning or pricing shifts.",
-              recommendedAction: "Review changes and update sales battlecards if needed.",
+              competitiveImplication:
+                "Monitor for positioning or pricing shifts.",
+              recommendedAction:
+                "Review changes and update sales battlecards if needed.",
               riskScoreDelta: isPricing ? 8 : 3,
             };
           }
 
           if (!aiOutput.isMeaningfulChange) {
-            console.log(`[Diff] AI determined no meaningful change for ${job.url}.`);
+            console.log(
+              `[Diff] AI determined no meaningful change for ${job.url}.`,
+            );
             message.ack();
             continue;
           }
@@ -429,8 +519,12 @@ Return JSON only (no markdown):
                   competitorPageId: job.pageId,
                   type: aiOutput.type,
                   title: aiOutput.title,
-                  before: removedLines.slice(0, 5).join("\n") || previousText.slice(0, 300),
-                  after: addedLines.slice(0, 5).join("\n") || currentText.slice(0, 300),
+                  before:
+                    removedLines.slice(0, 5).join("\n") ||
+                    previousText.slice(0, 300),
+                  after:
+                    addedLines.slice(0, 5).join("\n") ||
+                    currentText.slice(0, 300),
                   aiExplanation: aiOutput.aiExplanation,
                   whyItMatters: aiOutput.whyItMatters,
                   competitiveImplication: aiOutput.competitiveImplication,
@@ -442,7 +536,9 @@ Return JSON only (no markdown):
                 },
               }),
               signal: AbortSignal.timeout(10000),
-            }).catch((err) => console.warn("[Diff] Failed to persist change:", err));
+            }).catch((err) =>
+              console.warn("[Diff] Failed to persist change:", err),
+            );
 
             // 6. Send high-impact email notification
             if (aiOutput.impact === "high" && env.RESEND_API_KEY) {
@@ -468,7 +564,9 @@ Return JSON only (no markdown):
             }
           }
 
-          console.log(`[Diff] Completed analysis for ${job.url}: ${aiOutput.title} (${aiOutput.impact})`);
+          console.log(
+            `[Diff] Completed analysis for ${job.url}: ${aiOutput.title} (${aiOutput.impact})`,
+          );
           message.ack();
         } catch (error) {
           console.error(`[Diff] Error processing diff for ${job.url}:`, error);
@@ -481,24 +579,35 @@ Return JSON only (no markdown):
   /**
    * HTTP fetch handler — health check and manual crawl trigger.
    */
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/health") {
       return new Response(
-        JSON.stringify({ status: "ok", service: "competitor-radar-crawler", timestamp: new Date().toISOString() }),
-        { headers: { "Content-Type": "application/json" } }
+        JSON.stringify({
+          status: "ok",
+          service: "competitor-radar-crawler",
+          timestamp: new Date().toISOString(),
+        }),
+        { headers: { "Content-Type": "application/json" } },
       );
     }
 
     if (url.pathname === "/api/crawl/trigger" && request.method === "POST") {
-      const payload = await request.json() as CrawlJobMessage;
+      const payload = (await request.json()) as CrawlJobMessage;
 
       if (env.CRAWL_QUEUE) {
         await env.CRAWL_QUEUE.send(payload);
-        return new Response(JSON.stringify({ success: true, message: "Crawl job enqueued." }), {
-          headers: { "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ success: true, message: "Crawl job enqueued." }),
+          {
+            headers: { "Content-Type": "application/json" },
+          },
+        );
       }
 
       // Execute directly if no queue binding
