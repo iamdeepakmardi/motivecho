@@ -70,10 +70,14 @@ interface AppState {
   setReports: (reports: Report[]) => void;
   setInsights: (insights: Insight[]) => void;
   setMonitoringJobs: (jobs: MonitoringJob[]) => void;
-  syncFromBackend: () => Promise<void>;
+  syncFromBackend: (options?: { force?: boolean }) => Promise<void>;
   clearAllData: () => void;
   resetEverything: () => Promise<boolean>;
 }
+
+let activeSyncPromise: Promise<void> | null = null;
+let lastSyncTimestamp = 0;
+const SYNC_THROTTLE_MS = 15000; // 15 seconds throttle
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -370,65 +374,84 @@ export const useAppStore = create<AppState>()(
       setInsights: (insights) => set({ insights }),
       setMonitoringJobs: (monitoringJobs) => set({ monitoringJobs }),
 
-      syncFromBackend: async () => {
-        try {
-          const [
-            compsRes,
-            changesRes,
-            alertsRes,
-            reportsRes,
-            insightsRes,
-            jobsRes,
-          ] = await Promise.allSettled([
-            fetch("/api/competitors").then((r) => r.json()),
-            fetch("/api/changes").then((r) => r.json()),
-            fetch("/api/alerts").then((r) => r.json()),
-            fetch("/api/reports").then((r) => r.json()),
-            fetch("/api/insights").then((r) => r.json()),
-            fetch("/api/monitoring").then((r) => r.json()),
-          ]);
-
-          set((state) => ({
-            competitors:
-              compsRes.status === "fulfilled" &&
-              compsRes.value.success &&
-              Array.isArray(compsRes.value.data)
-                ? compsRes.value.data
-                : state.competitors,
-            changes:
-              changesRes.status === "fulfilled" &&
-              changesRes.value.success &&
-              Array.isArray(changesRes.value.data)
-                ? changesRes.value.data
-                : state.changes,
-            alerts:
-              alertsRes.status === "fulfilled" &&
-              alertsRes.value.success &&
-              Array.isArray(alertsRes.value.data)
-                ? alertsRes.value.data
-                : state.alerts,
-            reports:
-              reportsRes.status === "fulfilled" &&
-              reportsRes.value.success &&
-              Array.isArray(reportsRes.value.data)
-                ? reportsRes.value.data
-                : state.reports,
-            insights:
-              insightsRes.status === "fulfilled" &&
-              insightsRes.value.success &&
-              Array.isArray(insightsRes.value.data)
-                ? insightsRes.value.data
-                : state.insights,
-            monitoringJobs:
-              jobsRes.status === "fulfilled" &&
-              jobsRes.value.success &&
-              Array.isArray(jobsRes.value.data)
-                ? jobsRes.value.data
-                : state.monitoringJobs,
-          }));
-        } catch (err) {
-          console.warn("[Store] Sync error:", err);
+      syncFromBackend: async (options?: { force?: boolean }) => {
+        const now = Date.now();
+        // If synced recently and not forced, return immediately
+        if (!options?.force && now - lastSyncTimestamp < SYNC_THROTTLE_MS) {
+          return;
         }
+
+        // Deduplicate concurrent calls: if a sync is in-flight, return the same promise
+        if (activeSyncPromise) {
+          return activeSyncPromise;
+        }
+
+        activeSyncPromise = (async () => {
+          try {
+            const [
+              compsRes,
+              changesRes,
+              alertsRes,
+              reportsRes,
+              insightsRes,
+              jobsRes,
+            ] = await Promise.allSettled([
+              fetch("/api/competitors").then((r) => r.json()),
+              fetch("/api/changes").then((r) => r.json()),
+              fetch("/api/alerts").then((r) => r.json()),
+              fetch("/api/reports").then((r) => r.json()),
+              fetch("/api/insights").then((r) => r.json()),
+              fetch("/api/monitoring").then((r) => r.json()),
+            ]);
+
+            lastSyncTimestamp = Date.now();
+
+            set((state) => ({
+              competitors:
+                compsRes.status === "fulfilled" &&
+                compsRes.value.success &&
+                Array.isArray(compsRes.value.data)
+                  ? compsRes.value.data
+                  : state.competitors,
+              changes:
+                changesRes.status === "fulfilled" &&
+                changesRes.value.success &&
+                Array.isArray(changesRes.value.data)
+                  ? changesRes.value.data
+                  : state.changes,
+              alerts:
+                alertsRes.status === "fulfilled" &&
+                alertsRes.value.success &&
+                Array.isArray(alertsRes.value.data)
+                  ? alertsRes.value.data
+                  : state.alerts,
+              reports:
+                reportsRes.status === "fulfilled" &&
+                reportsRes.value.success &&
+                Array.isArray(reportsRes.value.data)
+                  ? reportsRes.value.data
+                  : state.reports,
+              insights:
+                insightsRes.status === "fulfilled" &&
+                insightsRes.value.success &&
+                Array.isArray(insightsRes.value.data)
+                  ? insightsRes.value.data
+                  : state.insights,
+              monitoringJobs:
+                jobsRes.status === "fulfilled" &&
+                jobsRes.value.success &&
+                Array.isArray(jobsRes.value.data)
+                  ? jobsRes.value.data
+                  : state.monitoringJobs,
+            }));
+          } catch (err) {
+            console.warn("[Store] Sync error:", err);
+          } finally {
+            activeSyncPromise = null;
+          }
+        })();
+
+        return activeSyncPromise;
       },
 
       clearAllData: () =>

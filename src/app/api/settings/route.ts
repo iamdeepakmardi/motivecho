@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
+import { MemoryCache } from "@/lib/cache/memory-cache";
 
 export interface NotificationSettings {
   highImpactEmail: boolean;
@@ -19,36 +20,43 @@ export async function GET(request: Request) {
     }
 
     const userId = session.user.id;
+    const cacheKey = `user_settings:${userId}`;
 
-    if (db) {
-      const record = await db.query.userNotificationSettings.findFirst({
-        where: eq(schema.userNotificationSettings.userId, userId),
-      });
+    const settingsData = await MemoryCache.getOrSet(
+      cacheKey,
+      async () => {
+        if (db) {
+          const record = await db.query.userNotificationSettings.findFirst({
+            where: eq(schema.userNotificationSettings.userId, userId),
+          });
 
-      if (record) {
-        return NextResponse.json({
-          success: true,
-          data: {
-            highImpactEmail: record.highImpactEmail,
-            weeklyDigestEmail: record.weeklyDigestEmail,
-            competitorAddedEmail: record.competitorAddedEmail,
-            slackWebhookUrl: record.slackWebhookUrl || "",
-            discordWebhookUrl: record.discordWebhookUrl || "",
-          } satisfies NotificationSettings,
-        });
-      }
-    }
+          if (record) {
+            return {
+              highImpactEmail: record.highImpactEmail,
+              weeklyDigestEmail: record.weeklyDigestEmail,
+              competitorAddedEmail: record.competitorAddedEmail,
+              slackWebhookUrl: record.slackWebhookUrl || "",
+              discordWebhookUrl: record.discordWebhookUrl || "",
+            } satisfies NotificationSettings;
+          }
+        }
 
-    // Return defaults if no record exists yet
+        // Return defaults if no record exists yet
+        return {
+          highImpactEmail: true,
+          weeklyDigestEmail: true,
+          competitorAddedEmail: false,
+          slackWebhookUrl: "",
+          discordWebhookUrl: "",
+        } satisfies NotificationSettings;
+      },
+      60, // 60s TTL
+      [`user_settings:${userId}`],
+    );
+
     return NextResponse.json({
       success: true,
-      data: {
-        highImpactEmail: true,
-        weeklyDigestEmail: true,
-        competitorAddedEmail: false,
-        slackWebhookUrl: "",
-        discordWebhookUrl: "",
-      } satisfies NotificationSettings,
+      data: settingsData,
     });
   } catch (error) {
     console.error("GET /api/settings error:", error);
@@ -114,6 +122,8 @@ export async function PATCH(request: Request) {
         console.warn("Settings DB upsert failed:", dbErr);
       }
     }
+
+    MemoryCache.invalidateTag(`user_settings:${userId}`);
 
     return NextResponse.json({ success: true, message: "Settings saved." });
   } catch (error) {

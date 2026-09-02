@@ -75,18 +75,24 @@ interface TeamMember {
 
 export default function Settings() {
   const router = useRouter();
-  const { logout } = useAppStore();
+  const { logout, userName, userEmail } = useAppStore();
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Profile Form State
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  // Profile Form State initialized from store
+  const [name, setName] = useState(userName || "");
+  const [email, setEmail] = useState(userEmail || "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [currentRole, setCurrentRole] = useState("user");
+
+  // Keep name & email updated when store loads
+  useEffect(() => {
+    if (userName && !name) setName(userName);
+    if (userEmail && !email) setEmail(userEmail);
+  }, [userName, userEmail, name, email]);
 
   // Notification & Webhook State
   const [settings, setSettings] = useState<NotificationSettings>({
@@ -99,7 +105,7 @@ export default function Settings() {
 
   // Team Management State
   const [members, setMembers] = useState<TeamMember[]>([]);
-  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [loadingMembers, setLoadingMembers] = useState(true);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [inviteName, setInviteName] = useState("");
@@ -154,7 +160,10 @@ export default function Settings() {
         }
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setLoadingMembers(false);
+      });
   }, []);
 
   const handleProfileSave = async (e: React.FormEvent) => {

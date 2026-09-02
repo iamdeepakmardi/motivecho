@@ -3,6 +3,7 @@ import { getDomainTimeline, getGlobalDomains } from "@/lib/services/vault";
 import { db, schema } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
+import { MemoryCache } from "@/lib/cache/memory-cache";
 
 /**
  * GET /api/vault/timeline?domain=stripe.com&competitorId=...
@@ -18,8 +19,13 @@ export async function GET(request: Request) {
     const domain = searchParams.get("domain");
 
     if (!domain) {
-      // If no specific domain, return list of all tracked vault domains
-      const allDomains = await getGlobalDomains();
+      // If no specific domain, return list of all tracked vault domains from cache
+      const allDomains = await MemoryCache.getOrSet(
+        "vault_global_domains",
+        () => getGlobalDomains(),
+        60, // 60s TTL
+        ["vault_domains"],
+      );
       return NextResponse.json({
         success: true,
         data: allDomains,

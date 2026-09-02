@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/auth/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
+import { MemoryCache } from "@/lib/cache/memory-cache";
 
 export async function GET(request: Request) {
   try {
@@ -14,49 +15,59 @@ export async function GET(request: Request) {
       );
     }
 
-    let orgDetails = null;
-    if (db && session.user.orgId) {
-      try {
-        const org = await db.query.organizations.findFirst({
-          where: eq(schema.organizations.id, session.user.orgId),
-        });
-        if (org) {
-          orgDetails = {
-            id: org.id,
-            name: org.name,
-            tier: org.tier,
-            onboardingCompleted: org.onboardingCompleted ?? false,
-            industry: org.industry ?? undefined,
-          };
+    const cacheKey = `auth_me:${session.user.id}`;
+    const data = await MemoryCache.getOrSet(
+      cacheKey,
+      async () => {
+        let orgDetails = null;
+        if (db && session.user.orgId) {
+          try {
+            const org = await db.query.organizations.findFirst({
+              where: eq(schema.organizations.id, session.user.orgId),
+            });
+            if (org) {
+              orgDetails = {
+                id: org.id,
+                name: org.name,
+                tier: org.tier,
+                onboardingCompleted: org.onboardingCompleted ?? false,
+                industry: org.industry ?? undefined,
+              };
+            }
+          } catch (err) {
+            console.warn("Error loading org details for session:", err);
+          }
         }
-      } catch (err) {
-        console.warn("Error loading org details for session:", err);
-      }
-    }
 
-    let emailVerified = true;
-    if (db) {
-      try {
-        const user = await db.query.users.findFirst({
-          where: eq(schema.users.id, session.user.id),
-          columns: { emailVerified: true },
-        });
-        emailVerified = user?.emailVerified ?? true;
-      } catch {
-        // non-critical
-      }
-    }
+        let emailVerified = true;
+        if (db) {
+          try {
+            const user = await db.query.users.findFirst({
+              where: eq(schema.users.id, session.user.id),
+              columns: { emailVerified: true },
+            });
+            emailVerified = user?.emailVerified ?? true;
+          } catch {
+            // non-critical
+          }
+        }
+
+        return {
+          user: { ...session.user, emailVerified },
+          organization: orgDetails || {
+            id: session.user.orgId,
+            name: "Workspace",
+            tier: "pro",
+          },
+        };
+      },
+      30, // 30s TTL
+      [`user:${session.user.id}`],
+    );
 
     return NextResponse.json({
       success: true,
-      data: {
-        user: { ...session.user, emailVerified },
-        organization: orgDetails || {
-          id: session.user.orgId,
-          name: "Workspace",
-          tier: "pro",
-        },
-      },
+      data,
     });
   } catch (error: unknown) {
     const message =

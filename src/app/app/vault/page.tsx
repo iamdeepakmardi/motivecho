@@ -27,31 +27,33 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PaywallModal } from "@/components/vault/PaywallModal";
-import { GlobalDomainItem } from "@/lib/services/vault";
+import { GlobalDomainItem, SEED_GLOBAL_DOMAINS } from "@/lib/vault/types";
 import { format } from "date-fns";
 
 export default function RadarVaultExplorer() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIndustry, setSelectedIndustry] = useState("All");
-  const [domains, setDomains] = useState<GlobalDomainItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [domains, setDomains] = useState<GlobalDomainItem[]>(SEED_GLOBAL_DOMAINS);
+  const [isLoading, setIsLoading] = useState(false);
   const [isPaywallOpen, setIsPaywallOpen] = useState(false);
 
   useEffect(() => {
+    let active = true;
     async function loadDomains() {
       try {
         const res = await fetch("/api/vault/timeline");
         const data = await res.json();
-        if (data.success && Array.isArray(data.data)) {
+        if (active && data.success && Array.isArray(data.data) && data.data.length > 0) {
           setDomains(data.data);
         }
       } catch (err) {
         console.warn("Failed to load vault domains:", err);
-      } finally {
-        setIsLoading(false);
       }
     }
     loadDomains();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const industries = [

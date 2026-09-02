@@ -41,26 +41,36 @@ const categoryColor: Record<string, string> = {
 };
 
 export default function InsightsList() {
-  const { competitors } = useAppStore();
-  const [insights, setInsights] = useState<Insight[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { competitors, insights: storeInsights, setInsights: setStoreInsights } = useAppStore();
+  const [insights, setInsights] = useState<Insight[]>(storeInsights || []);
+  const [loading, setLoading] = useState(storeInsights.length === 0);
   const [generating, setGenerating] = useState(false);
 
-  // Fetch existing insights on mount and on manual refresh
+  useEffect(() => {
+    if (storeInsights.length > 0 && insights.length === 0) {
+      setInsights(storeInsights);
+      setLoading(false);
+    }
+  }, [storeInsights, insights.length]);
+
+  // Fetch existing insights on mount and on manual refresh in the background
   const fetchInsights = useCallback(async () => {
-    setLoading(true);
+    if (insights.length === 0) {
+      setLoading(true);
+    }
     try {
       const res = await fetch("/api/insights");
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setInsights(data.data);
+        setStoreInsights(data.data);
       }
     } catch {
       // silently fail
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [insights.length, setStoreInsights]);
 
   useEffect(() => {
     let active = true;
@@ -69,6 +79,7 @@ export default function InsightsList() {
       .then((data) => {
         if (active && data.success && Array.isArray(data.data)) {
           setInsights(data.data);
+          setStoreInsights(data.data);
         }
       })
       .catch(() => {})
@@ -79,7 +90,7 @@ export default function InsightsList() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [setStoreInsights]);
 
   const handleGenerate = async () => {
     if (competitors.length === 0) {

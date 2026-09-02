@@ -22,6 +22,8 @@ const updateProfileSchema = z.object({
     .optional(),
 });
 
+import { MemoryCache } from "@/lib/cache/memory-cache";
+
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(request);
@@ -32,37 +34,44 @@ export async function GET(request: Request) {
       );
     }
 
-    if (db) {
-      const user = await db.query.users.findFirst({
-        where: eq(schema.users.id, session.user.id),
-      });
+    const cacheKey = `auth_profile:${session.user.id}`;
+    const profileData = await MemoryCache.getOrSet(
+      cacheKey,
+      async () => {
+        if (db) {
+          const user = await db.query.users.findFirst({
+            where: eq(schema.users.id, session.user.id),
+          });
 
-      if (user) {
-        return NextResponse.json({
-          success: true,
-          data: {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            isSuperAdmin: isSuperAdminUser({
+          if (user) {
+            return {
+              id: user.id,
+              name: user.name,
               email: user.email,
               role: user.role,
-            }),
-            status: user.status,
-            createdAt: user.createdAt,
-            avatarUrl: user.avatarUrl,
-          },
-        });
-      }
-    }
+              isSuperAdmin: isSuperAdminUser({
+                email: user.email,
+                role: user.role,
+              }),
+              status: user.status,
+              createdAt: user.createdAt,
+              avatarUrl: user.avatarUrl,
+            };
+          }
+        }
+
+        return {
+          ...session.user,
+          isSuperAdmin: isSuperAdminUser(session.user),
+        };
+      },
+      30, // 30s TTL
+      [`user:${session.user.id}`],
+    );
 
     return NextResponse.json({
       success: true,
-      data: {
-        ...session.user,
-        isSuperAdmin: isSuperAdminUser(session.user),
-      },
+      data: profileData,
     });
   } catch (error: unknown) {
     const message =
@@ -205,6 +214,8 @@ export async function PATCH(request: Request) {
     };
     const newToken = await createSessionToken(updatedUser);
     const cookieOptions = getSessionCookieOptions();
+
+    MemoryCache.invalidateTag(`user:${session.user.id}`);
 
     const response = NextResponse.json({
       success: true,

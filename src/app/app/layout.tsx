@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { useAppStore } from "@/lib/mock-data/store";
@@ -13,10 +13,11 @@ export default function AppShellLayout({
 }) {
   const { syncFromBackend, setAuthState } = useAppStore();
   const router = useRouter();
-  const pathname = usePathname();
   const [authChecked, setAuthChecked] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
+
     async function checkAuth() {
       try {
         const res = await fetch("/api/auth/me");
@@ -29,6 +30,8 @@ export default function AppShellLayout({
         const user = data.data?.user;
         const org = data.data?.organization;
 
+        if (!isMounted) return;
+
         setAuthState({
           isLoggedIn: true,
           hasCompletedOnboarding: org?.onboardingCompleted ?? false,
@@ -36,20 +39,29 @@ export default function AppShellLayout({
           userEmail: user?.email,
         });
 
-        if (!org?.onboardingCompleted && pathname !== "/onboarding") {
+        if (!org?.onboardingCompleted && window.location.pathname !== "/onboarding") {
           router.push("/onboarding");
           return;
         }
 
-        await syncFromBackend();
+        // Set auth checked immediately so workspace renders with 0ms delay
         setAuthChecked(true);
+
+        // Sync backend data non-blockingly in background
+        void syncFromBackend();
       } catch {
-        router.push("/login");
+        if (isMounted) {
+          router.push("/login");
+        }
       }
     }
 
     checkAuth();
-  }, [router, pathname, syncFromBackend, setAuthState]);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [router, syncFromBackend, setAuthState]);
 
   if (!authChecked) {
     return (

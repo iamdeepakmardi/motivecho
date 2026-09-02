@@ -6,14 +6,19 @@ import * as relations from "./relations";
 
 const connectionString = process.env.DATABASE_URL;
 
-// Global singleton client for serverless / edge reuse
+// Global singleton client for serverless / dev runtime reuse
 declare global {
+  var _pgClient: ReturnType<typeof postgres> | undefined;
   var _db: ReturnType<typeof drizzle<typeof fullSchema>> | undefined;
 }
 
 const fullSchema = { ...schema, ...relations };
 
-function createDbClient() {
+function getOrCreateDbClient() {
+  if (globalThis._db) {
+    return globalThis._db;
+  }
+
   const connStr = process.env.DATABASE_URL;
   if (!connStr || connStr.includes("placeholder") || connStr.length < 10) {
     return null;
@@ -24,16 +29,23 @@ function createDbClient() {
       connStr.includes("pooler.supabase.com") ||
       connStr.includes(":6543") ||
       connStr.includes("pgbouncer=true");
-    const client = postgres(connStr, {
-      prepare: !isPooler, // Disable prepared statements when connecting through Supabase Transaction Pooler / Hyperdrive
-      max: isPooler ? 5 : 10,
-      idle_timeout: 20,
-      connect_timeout: 10,
-      ssl: connStr.includes("localhost")
-        ? false
-        : { rejectUnauthorized: false },
-    });
-    return drizzle(client, { schema: fullSchema });
+
+    const client =
+      globalThis._pgClient ??
+      postgres(connStr, {
+        prepare: !isPooler, // Disable prepared statements when connecting through Supabase Transaction Pooler / Hyperdrive
+        max: isPooler ? 15 : 20,
+        idle_timeout: 120, // Keep connection alive for 2 minutes to eliminate cold handshakes
+        connect_timeout: 10,
+        ssl: connStr.includes("localhost")
+          ? false
+          : { rejectUnauthorized: false },
+      });
+
+    globalThis._pgClient = client;
+    const dbInstance = drizzle(client, { schema: fullSchema });
+    globalThis._db = dbInstance;
+    return dbInstance;
   } catch (error) {
     if (isProduction()) {
       console.error("Fatal: Could not connect to PostgreSQL in production.", error);
@@ -47,10 +59,6 @@ function createDbClient() {
   }
 }
 
-export const db = createDbClient();
-
-if (process.env.NODE_ENV !== "production" && db) {
-  globalThis._db = db;
-}
+export const db = getOrCreateDbClient();
 
 export { fullSchema as schema };

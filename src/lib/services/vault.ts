@@ -2,90 +2,16 @@ import { db, schema } from "@/lib/db";
 import { eq, desc, sql } from "drizzle-orm";
 import { subDays } from "date-fns";
 import { safeIsoString } from "@/lib/utils";
+import { MemoryCache } from "@/lib/cache/memory-cache";
+import {
+  GlobalDomainItem,
+  GlobalTimelineItem,
+  SEED_GLOBAL_DOMAINS,
+  SEED_GLOBAL_TIMELINE,
+} from "@/lib/vault/types";
 
-export interface GlobalDomainItem {
-  id: string;
-  domain: string;
-  name: string;
-  industry: string;
-  logoUrl?: string | null;
-  isAdminTracked: boolean;
-  trackingSince: string;
-  lastScannedAt: string;
-  totalChangesCount: number;
-  status: "active" | "paused";
-}
-
-export interface GlobalTimelineItem {
-  id: string;
-  domain: string;
-  pageType: string;
-  changeType: string; // "pricing" | "product" | "messaging"
-  title: string;
-  beforeSnippet?: string | null;
-  afterSnippet?: string | null;
-  beforeScreenshotUrl?: string | null;
-  afterScreenshotUrl?: string | null;
-  aiExplanation: string;
-  impact: "low" | "medium" | "high";
-  detectedAt: string;
-  isLocked?: boolean;
-}
-
-// Zero fake changes — timeline only populates when real crawl comparisons execute
-export const SEED_GLOBAL_TIMELINE: Record<string, GlobalTimelineItem[]> = {};
-
-// Active domains tracked by the Global Radar (starting with user's live deployment heirviewhq.com)
-export const SEED_GLOBAL_DOMAINS: GlobalDomainItem[] = [
-  {
-    id: "gdom-heirview",
-    domain: "heirviewhq.com",
-    name: "Auto WhatsApp (Heirview)",
-    industry: "AI & Automation",
-    logoUrl: "https://heirviewhq.com/favicon.ico",
-    isAdminTracked: true,
-    trackingSince: new Date().toISOString(),
-    lastScannedAt: new Date().toISOString(),
-    totalChangesCount: 0,
-    status: "active",
-  },
-  {
-    id: "gdom-stripe",
-    domain: "stripe.com",
-    name: "Stripe",
-    industry: "Fintech",
-    logoUrl: "https://stripe.com/favicon.ico",
-    isAdminTracked: true,
-    trackingSince: new Date().toISOString(),
-    lastScannedAt: new Date().toISOString(),
-    totalChangesCount: 0,
-    status: "active",
-  },
-  {
-    id: "gdom-linear",
-    domain: "linear.app",
-    name: "Linear",
-    industry: "Productivity",
-    logoUrl: "https://linear.app/favicon.ico",
-    isAdminTracked: true,
-    trackingSince: new Date().toISOString(),
-    lastScannedAt: new Date().toISOString(),
-    totalChangesCount: 0,
-    status: "active",
-  },
-  {
-    id: "gdom-cloudflare",
-    domain: "cloudflare.com",
-    name: "Cloudflare",
-    industry: "Infrastructure",
-    logoUrl: "https://cloudflare.com/favicon.ico",
-    isAdminTracked: true,
-    trackingSince: new Date().toISOString(),
-    lastScannedAt: new Date().toISOString(),
-    totalChangesCount: 0,
-    status: "active",
-  },
-];
+export type { GlobalDomainItem, GlobalTimelineItem };
+export { SEED_GLOBAL_DOMAINS, SEED_GLOBAL_TIMELINE };
 
 // Global in-memory mutable store for standalone / fallback runtime
 let runtimeDomains = [...SEED_GLOBAL_DOMAINS];
@@ -164,6 +90,8 @@ export async function addGlobalDomain(item: Partial<GlobalDomainItem> & { domain
     }
   }
 
+  MemoryCache.invalidateTag("vault_domains");
+
   // Update in-memory
   const existingIdx = runtimeDomains.findIndex(d => d.domain === cleanDomain);
   if (existingIdx >= 0) {
@@ -202,6 +130,7 @@ export async function deleteGlobalDomain(domain: string): Promise<boolean> {
       console.warn("[VaultService] DB domain delete failed:", err);
     }
   }
+  MemoryCache.invalidateTag("vault_domains");
   runtimeDomains = runtimeDomains.filter(d => d.domain !== domain);
   return true;
 }
