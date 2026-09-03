@@ -27,24 +27,26 @@ export default function ChangeDetail({
 }) {
   const { id } = use(params);
   const router = useRouter();
-  const { changes, competitors, markChangeReviewed, syncFromBackend } =
-    useAppStore();
+  const { changes, competitors, markChangeReviewed } = useAppStore();
 
   const [directChange, setDirectChange] = useState<Change | null>(null);
   const [directComp, setDirectComp] = useState<Competitor | null>(null);
   const [loadingDirect, setLoadingDirect] = useState(true);
 
-  const change = changes.find((c) => c.id === id) || directChange;
-  const comp =
-    competitors.find((c) => c?.id === change?.competitorId) || directComp;
-
-  useEffect(() => {
-    syncFromBackend();
-  }, [syncFromBackend]);
+  const storedChange = changes.find((c) => c.id === id);
+  const change = storedChange || directChange;
+  const storedComp = competitors.find((c) => c?.id === change?.competitorId);
+  const comp = storedComp || directComp;
 
   // If not found in memory store, fetch directly from backend API
   useEffect(() => {
     let active = true;
+    // Navigation from the Changes list already has both records in the shared
+    // workspace store, so avoid repeating authenticated API requests.
+    if (storedChange && storedComp) {
+      return;
+    }
+
     if (id) {
       fetch(`/api/changes/${id}`)
         .then((r) => r.json())
@@ -73,7 +75,7 @@ export default function ChangeDetail({
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, storedChange, storedComp]);
 
   useEffect(() => {
     if (change && !change.reviewed) {

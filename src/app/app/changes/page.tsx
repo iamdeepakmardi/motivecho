@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
@@ -26,18 +26,13 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 
 export default function ChangesList() {
-  const { changes, competitors, markChangeReviewed, syncFromBackend } =
-    useAppStore();
+  const { changes, competitors, markChangeReviewed } = useAppStore();
   const [search, setSearch] = useState("");
   const [impactFilter, setImpactFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-
-  useEffect(() => {
-    void syncFromBackend();
-  }, [syncFromBackend]);
 
   const filtered = changes
     .filter(

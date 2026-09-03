@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,14 +26,9 @@ import {
 } from "@/components/ui/select";
 
 export default function AlertsList() {
-  const { alerts, competitors, markAlertRead, dismissAlert, syncFromBackend } =
-    useAppStore();
+  const { alerts, competitors, markAlertRead, dismissAlert } = useAppStore();
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-
-  useEffect(() => {
-    void syncFromBackend();
-  }, [syncFromBackend]);
 
   const activeAlerts = alerts
     .filter((a) => !a.dismissed)

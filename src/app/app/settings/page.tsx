@@ -88,12 +88,6 @@ export default function Settings() {
   const [newPassword, setNewPassword] = useState("");
   const [currentRole, setCurrentRole] = useState("user");
 
-  // Keep name & email updated when store loads
-  useEffect(() => {
-    if (userName && !name) setName(userName);
-    if (userEmail && !email) setEmail(userEmail);
-  }, [userName, userEmail, name, email]);
-
   // Notification & Webhook State
   const [settings, setSettings] = useState<NotificationSettings>({
     highImpactEmail: true,

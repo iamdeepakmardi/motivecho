@@ -79,7 +79,6 @@ export default function CompetitorDetail({
     togglePageMonitoring,
     updatePageScreenshot,
     setCompetitorPages,
-    syncFromBackend,
   } = useAppStore();
 
   const [isScanning, setIsScanning] = useState(false);
@@ -111,12 +110,19 @@ export default function CompetitorDetail({
   const [directComp, setDirectComp] = useState<Competitor | null>(null);
   const [loadingDirect, setLoadingDirect] = useState(true);
 
-  const comp = competitors.find((c) => c.id === id) || directComp;
+  const storedComp = competitors.find((c) => c.id === id);
+  const comp = storedComp || directComp;
   const currentPages: CompetitorPage[] =
     (comp ? competitorPages[comp.id] : []) || [];
 
   useEffect(() => {
     let active = true;
+    // The list route populates the shared store. Only fetch directly for a
+    // bookmarked/deep-linked competitor that is not already available.
+    if (storedComp) {
+      return;
+    }
+
     if (id) {
       fetch(`/api/competitors/${id}`)
         .then((r) => r.json())
@@ -134,10 +140,9 @@ export default function CompetitorDetail({
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, storedComp]);
 
   useEffect(() => {
-    syncFromBackend();
     if (id) {
       fetch(`/api/competitors/${id}/pages`)
         .then((r) => r.json())
@@ -152,7 +157,7 @@ export default function CompetitorDetail({
         })
         .catch(() => {});
     }
-  }, [id, syncFromBackend, setCompetitorPages]);
+  }, [id, setCompetitorPages]);
 
   useEffect(() => {
     if (comp?.domain) {

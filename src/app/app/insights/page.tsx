@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Insight } from "@/lib/mock-data/types";
 import { useAppStore } from "@/lib/mock-data/store";
 
 const getCategoryIcon = (category: string) => {
@@ -41,28 +40,17 @@ const categoryColor: Record<string, string> = {
 };
 
 export default function InsightsList() {
-  const { competitors, insights: storeInsights, setInsights: setStoreInsights } = useAppStore();
-  const [insights, setInsights] = useState<Insight[]>(storeInsights || []);
-  const [loading, setLoading] = useState(storeInsights.length === 0);
+  const { competitors, insights, setInsights: setStoreInsights } = useAppStore();
+  const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
 
-  useEffect(() => {
-    if (storeInsights.length > 0 && insights.length === 0) {
-      setInsights(storeInsights);
-      setLoading(false);
-    }
-  }, [storeInsights, insights.length]);
-
-  // Fetch existing insights on mount and on manual refresh in the background
+  // Shared workspace data is loaded by AppShell; refresh only on demand.
   const fetchInsights = useCallback(async () => {
-    if (insights.length === 0) {
-      setLoading(true);
-    }
+    setLoading(true);
     try {
       const res = await fetch("/api/insights");
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
-        setInsights(data.data);
         setStoreInsights(data.data);
       }
     } catch {
@@ -70,26 +58,6 @@ export default function InsightsList() {
     } finally {
       setLoading(false);
     }
-  }, [insights.length, setStoreInsights]);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/insights")
-      .then((res) => res.json())
-      .then((data) => {
-        if (active && data.success && Array.isArray(data.data)) {
-          setInsights(data.data);
-          setStoreInsights(data.data);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
   }, [setStoreInsights]);
 
   const handleGenerate = async () => {
@@ -110,7 +78,7 @@ export default function InsightsList() {
       const res = await fetch("/api/insights", { method: "POST" });
       const data = await res.json();
       if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        setInsights((prev) => [...data.data, ...prev]);
+        setStoreInsights([...data.data, ...insights]);
         toast.success("Insights Generated", {
           description: `${data.data.length} new strategic insight${data.data.length > 1 ? "s" : ""} ready.`,
         });

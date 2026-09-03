@@ -32,14 +32,9 @@ import {
   CartesianGrid,
 } from "recharts";
 import { format, subDays } from "date-fns";
-import { useEffect } from "react";
 
 export default function Overview() {
-  const { competitors, changes, alerts, syncFromBackend } = useAppStore();
-
-  useEffect(() => {
-    void syncFromBackend();
-  }, [syncFromBackend]);
+  const { competitors, changes, alerts } = useAppStore();
 
   const activeCompetitors = competitors.filter(
     (c) => c.status === "active",
