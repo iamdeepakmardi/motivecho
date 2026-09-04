@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkRateLimit } from "@/lib/security/rate-limiter";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limiter";
 
 describe("checkRateLimit", () => {
   it("allows requests within limit", () => {
@@ -31,5 +31,32 @@ describe("checkRateLimit", () => {
 
     expect(blocked.success).toBe(false);
     expect(allowed.success).toBe(true);
+  });
+});
+
+describe("getClientIp", () => {
+  it("prioritizes cf-connecting-ip over spoofed x-forwarded-for header", () => {
+    const req = new Request("http://localhost/api/test", {
+      headers: {
+        "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+        "cf-connecting-ip": "203.0.113.195",
+      },
+    });
+    expect(getClientIp(req)).toBe("203.0.113.195");
+  });
+
+  it("falls back to x-real-ip if cf-connecting-ip is missing", () => {
+    const req = new Request("http://localhost/api/test", {
+      headers: {
+        "x-real-ip": "198.51.100.42",
+        "x-forwarded-for": "1.2.3.4",
+      },
+    });
+    expect(getClientIp(req)).toBe("198.51.100.42");
+  });
+
+  it("falls back to 127.0.0.1 if no headers present", () => {
+    const req = new Request("http://localhost/api/test");
+    expect(getClientIp(req)).toBe("127.0.0.1");
   });
 });

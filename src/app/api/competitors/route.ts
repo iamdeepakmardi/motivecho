@@ -4,7 +4,7 @@ import { getServerSession } from "@/lib/auth/server";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { isForbiddenHost, normalizeDomain } from "@/lib/utils/url-validator";
 import { db, schema } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 
 export async function GET(request: Request) {
   try {
@@ -80,6 +80,50 @@ export async function POST(request: Request) {
         },
         { status: 400 },
       );
+    }
+
+    // Check for duplicate competitor domain within workspace
+    try {
+      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      if (supabase) {
+        const { data: duplicate } = await supabase
+          .from("competitors")
+          .select("id, name")
+          .eq("org_id", orgId)
+          .eq("domain", cleanDomain)
+          .maybeSingle();
+
+        if (duplicate) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: "DUPLICATE_COMPETITOR",
+              error: `You are already tracking "${duplicate.name}" (${cleanDomain}) in your workspace.`,
+            },
+            { status: 409 },
+          );
+        }
+      } else if (db) {
+        const duplicate = await db.query.competitors.findFirst({
+          where: and(
+            eq(schema.competitors.orgId, orgId),
+            eq(schema.competitors.domain, cleanDomain),
+          ),
+        });
+
+        if (duplicate) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: "DUPLICATE_COMPETITOR",
+              error: `You are already tracking "${duplicate.name}" (${cleanDomain}) in your workspace.`,
+            },
+            { status: 409 },
+          );
+        }
+      }
+    } catch (dupErr) {
+      console.warn("[POST /api/competitors] Duplicate check warning:", dupErr);
     }
 
     // Enforce tier and plan limits

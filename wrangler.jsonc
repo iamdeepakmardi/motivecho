@@ -43,7 +43,14 @@
     "NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN": "phc_Dk9jDDxkGFcQppYnYA74veMD9thYNYzTCNFA3jc35rYY",
     "NEXT_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com",
     "NEXT_PUBLIC_SENTRY_DSN": "https://22ea32a37b648102f51063ad449bd1a1@o4512028437643264.ingest.us.sentry.io/4512028442820608"
-  }
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "e5a8ff801b924d22b5420460987d870a",
+      "localConnectionString": "postgresql://postgres.ybjlgmncxnnolwlmgpua:oZ9u8WSaNxCSDEG0@aws-0-ap-northeast-2.pooler.supabase.com:6543/postgres?pgbouncer=true"
+    }
+  ]
 }
 
 

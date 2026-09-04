@@ -72,13 +72,32 @@ export async function markAlertRead(
   id: string,
   orgId?: string,
 ): Promise<boolean> {
+  // 1. Primary Edge Path: Supabase PostgREST
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase.from("alerts").update({ read: true }).eq("id", id);
+      if (orgId) {
+        query = query.eq("org_id", orgId);
+      }
+      await query;
+    } catch (sbErr) {
+      console.warn("[Alerts] Supabase markAlertRead notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary Path: Live PostgreSQL via Hyperdrive/Drizzle with timeout
   if (db) {
     try {
       const condition = orgId
         ? and(eq(schema.alerts.id, id), eq(schema.alerts.orgId, orgId))
         : eq(schema.alerts.id, id);
 
-      await db.update(schema.alerts).set({ read: true }).where(condition);
+      await withDbTimeout(
+        () => db!.update(schema.alerts).set({ read: true }).where(condition),
+        1500,
+        null,
+      );
     } catch (err) {
       console.warn("DB update failed:", err);
     }
@@ -93,13 +112,32 @@ export async function dismissAlert(
   id: string,
   orgId?: string,
 ): Promise<boolean> {
+  // 1. Primary Edge Path: Supabase PostgREST
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase.from("alerts").update({ dismissed: true }).eq("id", id);
+      if (orgId) {
+        query = query.eq("org_id", orgId);
+      }
+      await query;
+    } catch (sbErr) {
+      console.warn("[Alerts] Supabase dismissAlert notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary Path: Live PostgreSQL via Hyperdrive/Drizzle with timeout
   if (db) {
     try {
       const condition = orgId
         ? and(eq(schema.alerts.id, id), eq(schema.alerts.orgId, orgId))
         : eq(schema.alerts.id, id);
 
-      await db.update(schema.alerts).set({ dismissed: true }).where(condition);
+      await withDbTimeout(
+        () => db!.update(schema.alerts).set({ dismissed: true }).where(condition),
+        1500,
+        null,
+      );
     } catch (err) {
       console.warn("DB update failed:", err);
     }
@@ -111,20 +149,45 @@ export async function dismissAlert(
 }
 
 export async function markAllAlertsRead(orgId?: string): Promise<boolean> {
+  // 1. Primary Edge Path: Supabase PostgREST
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase.from("alerts").update({ read: true }).eq("read", false);
+      if (orgId) {
+        query = query.eq("org_id", orgId);
+      }
+      await query;
+    } catch (sbErr) {
+      console.warn("[Alerts] Supabase markAllAlertsRead notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary Path: Live PostgreSQL via Hyperdrive/Drizzle with timeout
   if (db) {
     try {
       if (orgId) {
-        await db
-          .update(schema.alerts)
-          .set({ read: true })
-          .where(
-            and(eq(schema.alerts.orgId, orgId), eq(schema.alerts.read, false)),
-          );
+        await withDbTimeout(
+          () =>
+            db!
+              .update(schema.alerts)
+              .set({ read: true })
+              .where(
+                and(eq(schema.alerts.orgId, orgId), eq(schema.alerts.read, false)),
+              ),
+          1500,
+          null,
+        );
       } else {
-        await db
-          .update(schema.alerts)
-          .set({ read: true })
-          .where(eq(schema.alerts.read, false));
+        await withDbTimeout(
+          () =>
+            db!
+              .update(schema.alerts)
+              .set({ read: true })
+              .where(eq(schema.alerts.read, false)),
+          1500,
+          null,
+        );
       }
     } catch (err) {
       console.warn("DB markAllAlertsRead failed:", err);

@@ -9,8 +9,9 @@ export async function GET() {
 
   if (db) {
     try {
-      await db.execute(sql`SELECT 1`);
-      checks.database = "connected";
+      const { withDbTimeout } = await import("@/lib/db");
+      const ok = await withDbTimeout(db.execute(sql`SELECT 1`), 1500, null);
+      checks.database = ok ? "connected" : "timeout";
     } catch {
       checks.database = "error";
     }

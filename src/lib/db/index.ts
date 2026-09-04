@@ -6,23 +6,19 @@ import * as relations from "./relations";
 
 const connectionString = process.env.DATABASE_URL;
 
-// Global singleton client for serverless / dev runtime reuse
 declare global {
   var _pgClient: ReturnType<typeof postgres> | undefined;
   var _db: ReturnType<typeof drizzle<typeof fullSchema>> | undefined;
+  var _isHyperdriveActive: boolean | undefined;
 }
 
 const fullSchema = { ...schema, ...relations };
 
-function getOrCreateDbClient() {
-  if (globalThis._db) {
-    return globalThis._db;
-  }
-
+export function getOrCreateDbClient() {
   let connStr = process.env.DATABASE_URL;
   let isHyperdrive = false;
 
-  // 1. Detect Cloudflare Hyperdrive edge connection pooling if available
+  // 1. Detect Cloudflare Hyperdrive edge connection pooling inside request context
   try {
     const { getCloudflareContext } = require("@opennextjs/cloudflare");
     const cfContext = getCloudflareContext();
@@ -30,10 +26,22 @@ function getOrCreateDbClient() {
     if (hyperdrive?.connectionString) {
       connStr = hyperdrive.connectionString;
       isHyperdrive = true;
-      console.log("[Database] Connected via Cloudflare Hyperdrive Edge Connection Pooler");
     }
   } catch {
     // Standard serverless / local dev runtime fallback
+  }
+
+  // Reconnect if Hyperdrive context is now available but previous client was unpooled
+  if (isHyperdrive && (!globalThis._db || !globalThis._isHyperdriveActive)) {
+    globalThis._db = undefined;
+    try {
+      globalThis._pgClient?.end?.();
+    } catch {}
+    globalThis._pgClient = undefined;
+  }
+
+  if (globalThis._db) {
+    return globalThis._db;
   }
 
   if (!connStr || connStr.includes("placeholder") || connStr.length < 10) {
@@ -50,22 +58,30 @@ function getOrCreateDbClient() {
     const client =
       globalThis._pgClient ??
       postgres(connStr, {
-        prepare: !isPooler, // Disable prepared statements when connecting through Supabase Transaction Pooler / Hyperdrive
-        max: 1, // Single connection per isolate to avoid connection starvation/exhaustion in serverless edge
-        idle_timeout: 1, // Aggressively close idle connections to prevent stale TCP sockets across isolate freezes
-        connect_timeout: isHyperdrive ? 1 : 2, // Hyperdrive connects locally to edge proxy (<1ms)
-        max_lifetime: isHyperdrive ? 60 : 15, // Longer lifetime when pooled by Hyperdrive
+        prepare: !isPooler, // Disable prepared statements for pooled/Hyperdrive connections
+        max: 1, // Single connection per isolate to avoid connection starvation
+        idle_timeout: 1, // Aggressively close idle connections across isolate freezes
+        connect_timeout: isHyperdrive ? 2 : 3,
+        max_lifetime: isHyperdrive ? 60 : 15,
         connection: {
-          statement_timeout: 2500, // 2.5-second server-side timeout to avoid hung queries
+          statement_timeout: 2500, // 2.5-second server-side timeout
         },
-        ssl: connStr.includes("localhost") || isHyperdrive
-          ? false
-          : { rejectUnauthorized: false },
+        ssl:
+          connStr.includes("localhost") || isHyperdrive
+            ? false
+            : { rejectUnauthorized: false },
       });
 
     globalThis._pgClient = client;
+    globalThis._isHyperdriveActive = isHyperdrive;
     const dbInstance = drizzle(client, { schema: fullSchema });
     globalThis._db = dbInstance;
+
+    if (isHyperdrive) {
+      console.log(
+        "[Database] Connected via Cloudflare Hyperdrive Edge Connection Pooler",
+      );
+    }
     return dbInstance;
   } catch (error) {
     console.warn(
@@ -76,7 +92,18 @@ function getOrCreateDbClient() {
   }
 }
 
-export const db = getOrCreateDbClient();
+// Lazy dynamic proxy: allows module-level imports while resolving Hyperdrive inside request context
+export const db = new Proxy(
+  {} as ReturnType<typeof drizzle<typeof fullSchema>>,
+  {
+    get(target, prop, receiver) {
+      const client = getOrCreateDbClient();
+      if (!client) return undefined;
+      const val = Reflect.get(client, prop, receiver);
+      return typeof val === "function" ? val.bind(client) : val;
+    },
+  },
+);
 
 /**
  * Safely executes a database query with a timeout.
@@ -84,13 +111,28 @@ export const db = getOrCreateDbClient();
  */
 export async function withDbTimeout<T>(
   queryPromise: Promise<T>,
+  timeoutMs?: number,
+  fallback?: T | null,
+): Promise<T | null>;
+export async function withDbTimeout<T>(
+  queryFn: () => Promise<T>,
+  timeoutMs?: number,
+  fallback?: T | null,
+): Promise<T | null>;
+export async function withDbTimeout<T>(
+  queryOrFn: Promise<T> | (() => Promise<T>),
   timeoutMs: number = 2000,
   fallback: T | null = null,
 ): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  const promise =
+    typeof queryOrFn === "function"
+      ? Promise.resolve().then(() => queryOrFn())
+      : Promise.resolve(queryOrFn);
+
   // Catch any late unhandled rejections from the underlying query promise
-  const safeQueryPromise = Promise.resolve(queryPromise).catch((err) => {
+  const safeQueryPromise = promise.catch((err) => {
     console.warn("[Database] Safe query execution error:", err);
     return fallback;
   });

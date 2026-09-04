@@ -72,7 +72,7 @@ export async function GET(request: Request) {
             orderBy: [desc(schema.competitors.createdAt)],
           }),
           2000,
-          null,
+          [],
         );
 
         if (allCompetitors && allCompetitors.length > 0) {

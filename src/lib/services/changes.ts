@@ -27,6 +27,19 @@ export async function getChanges(
   const supabase = getSupabaseAdmin();
   if (supabase) {
     try {
+      let allowedCompetitorIds: string[] | null = null;
+      if (orgId) {
+        const { data: orgComps } = await supabase
+          .from("competitors")
+          .select("id")
+          .eq("org_id", orgId);
+
+        allowedCompetitorIds = (orgComps || []).map((c: any) => c.id);
+        if (allowedCompetitorIds.length === 0) {
+          return [];
+        }
+      }
+
       let query = supabase
         .from("changes")
         .select("*")
@@ -34,8 +47,14 @@ export async function getChanges(
         .range(offset, offset + limit - 1);
 
       if (filters?.competitorId) {
+        if (allowedCompetitorIds && !allowedCompetitorIds.includes(filters.competitorId)) {
+          return [];
+        }
         query = query.eq("competitor_id", filters.competitorId);
+      } else if (allowedCompetitorIds) {
+        query = query.in("competitor_id", allowedCompetitorIds);
       }
+
       if (filters?.impact) {
         query = query.eq("impact", filters.impact);
       }
@@ -168,21 +187,79 @@ export async function getChangeById(
   id: string,
   orgId?: string,
 ): Promise<Change | null> {
-  if (db) {
+  // 1. Primary Edge Layer: Supabase PostgREST
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
     try {
-      const r = await db.query.changes.findFirst({
-        where: eq(schema.changes.id, id),
-      });
-      if (r) {
+      const { data: r, error } = await supabase
+        .from("changes")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+
+      if (!error && r) {
         if (orgId) {
-          const comp = await db.query.competitors.findFirst({
-            where: and(
-              eq(schema.competitors.id, r.competitorId),
-              eq(schema.competitors.orgId, orgId),
-            ),
-          });
+          const { data: comp } = await supabase
+            .from("competitors")
+            .select("id")
+            .eq("id", r.competitor_id)
+            .eq("org_id", orgId)
+            .maybeSingle();
+
           if (!comp) {
             return null; // Change belongs to a competitor in another organization
+          }
+        }
+
+        return {
+          id: r.id,
+          competitorId: r.competitor_id,
+          competitorPageId: r.competitor_page_id || undefined,
+          type: r.type as Change["type"],
+          title: r.title,
+          before: r.before_text,
+          after: r.after_text,
+          beforeScreenshotUrl: r.before_screenshot_url || undefined,
+          afterScreenshotUrl: r.after_screenshot_url || undefined,
+          aiExplanation: r.ai_explanation,
+          whyItMatters: r.why_it_matters,
+          competitiveImplication: r.competitive_implication,
+          recommendedAction: r.recommended_action,
+          impact: r.impact as Change["impact"],
+          detectedAt: safeIsoString(r.detected_at),
+          sourceUrl: r.source_url || undefined,
+          reviewed: Boolean(r.reviewed),
+        };
+      }
+    } catch (sbErr) {
+      console.warn("[Changes] Supabase getChangeById notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary Layer: Drizzle with timeout
+  if (db) {
+    try {
+      const r = await withDbTimeout(
+        db.query.changes.findFirst({
+          where: eq(schema.changes.id, id),
+        }),
+        1500,
+        null,
+      );
+      if (r) {
+        if (orgId) {
+          const comp = await withDbTimeout(
+            db.query.competitors.findFirst({
+              where: and(
+                eq(schema.competitors.id, r.competitorId),
+                eq(schema.competitors.orgId, orgId),
+              ),
+            }),
+            1500,
+            null,
+          );
+          if (!comp) {
+            return null;
           }
         }
 
@@ -222,12 +299,25 @@ export async function markChangeReviewed(
     if (!change) return false;
   }
 
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase.from("changes").update({ reviewed: true }).eq("id", id);
+    } catch (sbErr) {
+      console.warn("[Changes] Supabase markChangeReviewed notice:", sbErr);
+    }
+  }
+
   if (db) {
     try {
-      await db
-        .update(schema.changes)
-        .set({ reviewed: true })
-        .where(eq(schema.changes.id, id));
+      await withDbTimeout(
+        db
+          .update(schema.changes)
+          .set({ reviewed: true })
+          .where(eq(schema.changes.id, id)),
+        1500,
+        null,
+      );
     } catch (err) {
       console.warn("DB update failed:", err);
       if (!allowMemoryFallback()) throw err;
@@ -244,36 +334,84 @@ export async function markChangeReviewed(
 }
 
 export async function addChange(change: Change): Promise<Change> {
-  if (db) {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
     try {
-      await db.insert(schema.changes).values({
+      await supabase.from("changes").insert({
         id: change.id,
-        competitorId: change.competitorId,
-        competitorPageId: change.competitorPageId,
+        competitor_id: change.competitorId,
+        competitor_page_id: change.competitorPageId,
         type: change.type,
         title: change.title,
-        beforeText: change.before,
-        afterText: change.after,
-        beforeScreenshotUrl: change.beforeScreenshotUrl,
-        afterScreenshotUrl: change.afterScreenshotUrl,
-        aiExplanation: change.aiExplanation,
-        whyItMatters: change.whyItMatters,
-        competitiveImplication: change.competitiveImplication,
-        recommendedAction: change.recommendedAction,
+        before_text: change.before,
+        after_text: change.after,
+        before_screenshot_url: change.beforeScreenshotUrl,
+        after_screenshot_url: change.afterScreenshotUrl,
+        ai_explanation: change.aiExplanation,
+        why_it_matters: change.whyItMatters,
+        competitive_implication: change.competitiveImplication,
+        recommended_action: change.recommendedAction,
         impact: change.impact,
-        sourceUrl: change.sourceUrl,
+        source_url: change.sourceUrl,
         reviewed: change.reviewed,
-        detectedAt: new Date(change.detectedAt),
+        detected_at: change.detectedAt,
       });
 
-      // Increment competitor changes count in DB
-      await db
-        .update(schema.competitors)
-        .set({
-          changesCount: sql`${schema.competitors.changesCount} + 1`,
-          lastChangeAt: new Date(change.detectedAt),
+      // Update competitor changes count
+      const { data: comp } = await supabase
+        .from("competitors")
+        .select("changes_count")
+        .eq("id", change.competitorId)
+        .maybeSingle();
+
+      const newCount = (comp?.changes_count ?? 0) + 1;
+      await supabase
+        .from("competitors")
+        .update({
+          changes_count: newCount,
+          last_change_at: change.detectedAt,
         })
-        .where(eq(schema.competitors.id, change.competitorId));
+        .eq("id", change.competitorId);
+    } catch (sbErr) {
+      console.warn("[Changes] Supabase addChange notice:", sbErr);
+    }
+  }
+
+  if (db) {
+    try {
+      await withDbTimeout(
+        (async () => {
+          await db.insert(schema.changes).values({
+            id: change.id,
+            competitorId: change.competitorId,
+            competitorPageId: change.competitorPageId,
+            type: change.type,
+            title: change.title,
+            beforeText: change.before,
+            afterText: change.after,
+            beforeScreenshotUrl: change.beforeScreenshotUrl,
+            afterScreenshotUrl: change.afterScreenshotUrl,
+            aiExplanation: change.aiExplanation,
+            whyItMatters: change.whyItMatters,
+            competitiveImplication: change.competitiveImplication,
+            recommendedAction: change.recommendedAction,
+            impact: change.impact,
+            sourceUrl: change.sourceUrl,
+            reviewed: change.reviewed,
+            detectedAt: new Date(change.detectedAt),
+          });
+
+          await db
+            .update(schema.competitors)
+            .set({
+              changesCount: sql`${schema.competitors.changesCount} + 1`,
+              lastChangeAt: new Date(change.detectedAt),
+            })
+            .where(eq(schema.competitors.id, change.competitorId));
+        })(),
+        1500,
+        null,
+      );
     } catch (err) {
       console.warn("DB insert failed:", err);
     }

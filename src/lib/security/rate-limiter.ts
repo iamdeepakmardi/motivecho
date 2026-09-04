@@ -88,19 +88,19 @@ export function checkRateLimit(
   };
 }
 
-/** Extract client IP from Request headers */
+/** Extract client IP from Request headers — prioritizing trusted Cloudflare edge header */
 export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0].trim();
+  const cfConnectingIp = request.headers.get("cf-connecting-ip");
+  if (cfConnectingIp) {
+    return cfConnectingIp.trim();
   }
   const realIp = request.headers.get("x-real-ip");
   if (realIp) {
     return realIp.trim();
   }
-  const cfConnectingIp = request.headers.get("cf-connecting-ip");
-  if (cfConnectingIp) {
-    return cfConnectingIp.trim();
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    return forwarded.split(",")[0].trim();
   }
   return "127.0.0.1";
 }
@@ -119,6 +119,50 @@ export function enforceRateLimit(
     options.customKey || `${options.keyPrefix || "rl"}:${getClientIp(request)}`;
 
   const result = checkRateLimit(clientKey, options.limit, options.windowMs);
+
+  if (!result.success) {
+    const retryAfter = Math.ceil((result.reset - Date.now()) / 1000);
+    const response = NextResponse.json(
+      {
+        success: false,
+        error: "Too many requests. Please slow down and try again.",
+        retryAfter,
+      },
+      { status: 429 },
+    );
+
+    response.headers.set("X-RateLimit-Limit", String(result.limit));
+    response.headers.set("X-RateLimit-Remaining", "0");
+    response.headers.set(
+      "X-RateLimit-Reset",
+      String(Math.ceil(result.reset / 1000)),
+    );
+    response.headers.set("Retry-After", String(Math.max(1, retryAfter)));
+
+    return { limited: true, response };
+  }
+
+  return { limited: false };
+}
+
+/** Async helper to enforce distributed rate limiting via Redis REST if configured, else memory */
+export async function enforceDistributedRateLimit(
+  request: Request,
+  options: {
+    limit: number;
+    windowMs: number;
+    keyPrefix?: string;
+    customKey?: string;
+  },
+): Promise<{ limited: boolean; response?: NextResponse }> {
+  const clientKey =
+    options.customKey || `${options.keyPrefix || "rl"}:${getClientIp(request)}`;
+
+  const result = await checkDistributedRateLimit(
+    clientKey,
+    options.limit,
+    options.windowMs,
+  );
 
   if (!result.success) {
     const retryAfter = Math.ceil((result.reset - Date.now()) / 1000);

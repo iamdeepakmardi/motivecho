@@ -38,21 +38,49 @@ export async function POST(request: Request) {
     }
 
     const { token, password } = parseResult.data;
+    const now = new Date();
+    let user: any = null;
 
-    if (!db) {
-      return NextResponse.json({
-        success: true,
-        message: "Password updated successfully.",
-      });
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from("users")
+          .select("*")
+          .eq("reset_password_token", token)
+          .gt("reset_password_expires", now.toISOString())
+          .maybeSingle();
+
+        if (!error && data) {
+          user = {
+            id: data.id,
+            orgId: data.org_id,
+            email: data.email,
+            tokenVersion: data.token_version,
+          };
+        }
+      } catch (sbErr) {
+        console.warn("[ResetPassword] Supabase lookup notice:", sbErr);
+      }
     }
 
-    const now = new Date();
-    const user = await db.query.users.findFirst({
-      where: and(
-        eq(schema.users.resetPasswordToken, token),
-        gt(schema.users.resetPasswordExpires, now),
-      ),
-    });
+    if (!user && db) {
+      try {
+        const { withDbTimeout } = await import("@/lib/db");
+        user = await withDbTimeout(
+          db.query.users.findFirst({
+            where: and(
+              eq(schema.users.resetPasswordToken, token),
+              gt(schema.users.resetPasswordExpires, now),
+            ),
+          }),
+          1500,
+          null,
+        );
+      } catch (dbErr) {
+        console.warn("[ResetPassword] DB user check notice:", dbErr);
+      }
+    }
 
     if (!user) {
       return NextResponse.json(
@@ -68,15 +96,42 @@ export async function POST(request: Request) {
     const newHashedPassword = await hashPassword(password);
     const nextTokenVersion = (user.tokenVersion ?? 1) + 1;
 
-    await db
-      .update(schema.users)
-      .set({
-        passwordHash: newHashedPassword,
-        resetPasswordToken: null,
-        resetPasswordExpires: null,
-        tokenVersion: nextTokenVersion,
-      })
-      .where(eq(schema.users.id, user.id));
+    if (supabase) {
+      try {
+        await supabase
+          .from("users")
+          .update({
+            password_hash: newHashedPassword,
+            reset_password_token: null,
+            reset_password_expires: null,
+            token_version: nextTokenVersion,
+          })
+          .eq("id", user.id);
+      } catch (sbErr) {
+        console.warn("[ResetPassword] Supabase update notice:", sbErr);
+      }
+    }
+
+    if (db) {
+      try {
+        const { withDbTimeout } = await import("@/lib/db");
+        await withDbTimeout(
+          db
+            .update(schema.users)
+            .set({
+              passwordHash: newHashedPassword,
+              resetPasswordToken: null,
+              resetPasswordExpires: null,
+              tokenVersion: nextTokenVersion,
+            })
+            .where(eq(schema.users.id, user.id)),
+          1500,
+          null,
+        );
+      } catch (dbErr) {
+        console.warn("[ResetPassword] Drizzle update notice:", dbErr);
+      }
+    }
 
     if (user.orgId) {
       await recordAuditLog({

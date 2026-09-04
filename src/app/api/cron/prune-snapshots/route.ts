@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
 import { lt, notInArray, sql } from "drizzle-orm";
+import { storageService } from "@/lib/services/storage";
 
 const CRON_SECRET =
   process.env.CRON_SECRET || process.env.INTERNAL_API_SECRET || "";
@@ -65,18 +66,71 @@ export async function POST(request: Request) {
       .map((r) => r.snapshotId)
       .filter((id): id is string => Boolean(id));
 
-    let deleteResult;
+    // 1. Find stale snapshots to retrieve storage URLs before DB deletion
+    let staleSnapshots: Array<{
+      id: string;
+      storageUrlHtml: string | null;
+      storageUrlScreenshot: string | null;
+    }> = [];
     if (protectedIds.length > 0) {
+      staleSnapshots = await db
+        .select({
+          id: schema.snapshots.id,
+          storageUrlHtml: schema.snapshots.storageUrlHtml,
+          storageUrlScreenshot: schema.snapshots.storageUrlScreenshot,
+        })
+        .from(schema.snapshots)
+        .where(
+          sql`${schema.snapshots.createdAt} < ${cutoffDate} AND ${schema.snapshots.id} NOT IN (${sql.join(
+            protectedIds.map((id) => sql`${id}`),
+            sql`, `,
+          )})`,
+        );
+    } else {
+      staleSnapshots = await db
+        .select({
+          id: schema.snapshots.id,
+          storageUrlHtml: schema.snapshots.storageUrlHtml,
+          storageUrlScreenshot: schema.snapshots.storageUrlScreenshot,
+        })
+        .from(schema.snapshots)
+        .where(lt(schema.snapshots.createdAt, cutoffDate));
+    }
+
+    // Helper to extract storage key from public URL or key
+    const extractStorageKey = (urlOrKey: string | null): string | null => {
+      if (!urlOrKey) return null;
+      if (urlOrKey.startsWith("http")) {
+        const parts = urlOrKey.split("/competitor-snapshots/");
+        if (parts.length > 1) {
+          return decodeURIComponent(parts[1].split("?")[0]);
+        }
+      }
+      return urlOrKey;
+    };
+
+    // 2. Prune storage objects to prevent bucket bloat and leaks
+    const storageKeysToDelete = staleSnapshots
+      .flatMap((s) => [
+        extractStorageKey(s.storageUrlHtml),
+        extractStorageKey(s.storageUrlScreenshot),
+      ])
+      .filter((k): k is string => Boolean(k));
+
+    if (storageKeysToDelete.length > 0) {
+      await storageService.deleteFiles(storageKeysToDelete);
+    }
+
+    // 3. Remove records from database
+    let deleteResult;
+    if (staleSnapshots.length > 0) {
+      const idsToDelete = staleSnapshots.map((s) => s.id);
       deleteResult = await db.delete(schema.snapshots).where(
-        sql`${schema.snapshots.createdAt} < ${cutoffDate} AND ${schema.snapshots.id} NOT IN (${sql.join(
-          protectedIds.map((id) => sql`${id}`),
+        sql`${schema.snapshots.id} IN (${sql.join(
+          idsToDelete.map((id) => sql`${id}`),
           sql`, `,
         )})`,
       );
-    } else {
-      deleteResult = await db
-        .delete(schema.snapshots)
-        .where(lt(schema.snapshots.createdAt, cutoffDate));
     }
 
     const durationMs = Date.now() - startTime;

@@ -20,9 +20,9 @@ export function computeTextDiff(
     };
   }
 
-  // Fast O(N) Edge Line Diff: Clamp to 6,000 chars to guarantee sub-millisecond execution
-  const prevClamped = previousText.slice(0, 6000);
-  const currClamped = currentText.slice(0, 6000);
+  // Fast O(N) Edge Line Diff: Clamp to 30,000 chars to cover full pages while guaranteeing sub-millisecond execution
+  const prevClamped = previousText.slice(0, 30000);
+  const currClamped = currentText.slice(0, 30000);
 
   const prevLines = prevClamped
     .split("\n")

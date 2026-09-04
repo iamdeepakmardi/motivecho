@@ -10,6 +10,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/pricing",
     "/about",
     "/contact",
+    "/changelog",
+    "/careers",
     "/privacy",
     "/terms",
     "/login",

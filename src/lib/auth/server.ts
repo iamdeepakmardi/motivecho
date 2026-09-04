@@ -6,11 +6,70 @@ import {
   SessionUser,
   SessionPayload,
 } from "./session";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export interface ServerSession {
   user: SessionUser;
   token: string;
   exp: number;
+}
+
+// In-memory cache for token versions to avoid excessive DB calls on every request
+const tokenVersionCache = new Map<
+  string,
+  { version: number; suspended: boolean; cachedAt: number }
+>();
+const CACHE_TTL_MS = 30_000; // 30 seconds
+
+async function checkSessionRevocation(
+  userId: string,
+  tokenVersion?: number,
+): Promise<boolean> {
+  const now = Date.now();
+  const cached = tokenVersionCache.get(userId);
+  if (cached && now - cached.cachedAt < CACHE_TTL_MS) {
+    if (cached.suspended) return true;
+    if (tokenVersion !== undefined && tokenVersion < cached.version) return true;
+    return false;
+  }
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return false; // Fail-open to cryptographically verified JWT if Supabase not configured
+  }
+
+  try {
+    const checkPromise = supabase
+      .from("users")
+      .select("token_version, status")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
+      setTimeout(
+        () => resolve({ data: null, error: new Error("Revocation check timeout") }),
+        800,
+      ),
+    );
+
+    const res = await Promise.race([checkPromise, timeoutPromise]);
+    if (res && "data" in res && res.data) {
+      const dbVersion = res.data.token_version ?? 1;
+      const isSuspended = res.data.status === "suspended";
+      tokenVersionCache.set(userId, {
+        version: dbVersion,
+        suspended: isSuspended,
+        cachedAt: now,
+      });
+
+      if (isSuspended) return true;
+      if (tokenVersion !== undefined && tokenVersion < dbVersion) return true;
+    }
+  } catch {
+    // Fail-open on network hiccup
+  }
+
+  return false;
 }
 
 /**
@@ -70,6 +129,14 @@ export async function getServerSession(
 
   const payload = await verifySessionToken(token);
   if (!payload) return null;
+
+  // Check if session has been revoked (e.g. password changed, account suspended)
+  if (payload.id) {
+    const isRevoked = await checkSessionRevocation(payload.id, payload.tokenVersion);
+    if (isRevoked) {
+      return null;
+    }
+  }
 
   return {
     user: {

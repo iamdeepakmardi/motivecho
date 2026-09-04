@@ -53,11 +53,37 @@ export async function POST(request: Request) {
     const { name, email, password, companyName } = parseResult.data;
     const normalizedEmail = email.toLowerCase().trim();
 
-    if (db) {
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    if (supabase) {
       try {
-        const existing = await db.query.users.findFirst({
-          where: eq(schema.users.email, normalizedEmail),
-        });
+        const { data: existingUser } = await supabase
+          .from("users")
+          .select("id")
+          .eq("email", normalizedEmail)
+          .maybeSingle();
+
+        if (existingUser) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "An account with this email address already exists.",
+            },
+            { status: 400 },
+          );
+        }
+      } catch (sbErr) {
+        console.warn("[Signup] Supabase user check notice:", sbErr);
+      }
+    } else if (db) {
+      try {
+        const { withDbTimeout } = await import("@/lib/db");
+        const existing = await withDbTimeout(
+          db.query.users.findFirst({
+            where: eq(schema.users.email, normalizedEmail),
+          }),
+          1500,
+          null,
+        );
 
         if (existing) {
           return NextResponse.json(
@@ -69,7 +95,7 @@ export async function POST(request: Request) {
           );
         }
       } catch (dbErr) {
-        console.warn("DB user check notice:", dbErr);
+        console.warn("[Signup] DB user check notice:", dbErr);
       }
     }
 
@@ -80,48 +106,116 @@ export async function POST(request: Request) {
     const verificationToken = randomBytes(32).toString("hex");
     const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    if (db) {
+    let provisioned = false;
+
+    // 1. Primary Edge Layer: Supabase PostgREST (HTTPS fetch — never hangs TCP sockets on Cloudflare Workers)
+    if (supabase) {
       try {
-        // 1. Provision Organization
-        await db.insert(schema.organizations).values({
+        const { error: orgErr } = await supabase.from("organizations").insert({
           id: orgId,
           name: organizationName,
           tier: "pro",
-        });
-
-        // 2. Provision Workspace User with Hashed Password
-        await db.insert(schema.users).values({
-          id: userId,
-          orgId,
-          email: normalizedEmail,
-          name,
-          passwordHash: hashedPassword,
-          emailVerified: false,
-          emailVerificationToken: verificationToken,
-          emailVerificationExpires: verificationExpires,
-          role: "admin",
           status: "active",
-          lastLoginAt: new Date(),
+          onboarding_completed: false,
         });
 
-        // 3. Provision User Notification Preferences
-        await db.insert(schema.userNotificationSettings).values({
-          userId,
-          highImpactEmail: true,
-          weeklyDigestEmail: true,
-          competitorAddedEmail: true,
-        });
-      } catch (dbErr) {
-        console.error("DB provisioning error during signup:", dbErr);
-        return NextResponse.json(
-          {
-            success: false,
-            error:
-              "Failed to provision account database records. Please try again.",
-          },
-          { status: 500 },
-        );
+        if (!orgErr) {
+          const { error: userErr } = await supabase.from("users").insert({
+            id: userId,
+            org_id: orgId,
+            email: normalizedEmail,
+            name,
+            password_hash: hashedPassword,
+            email_verified: false,
+            email_verification_token: verificationToken,
+            email_verification_expires: verificationExpires.toISOString(),
+            role: "admin",
+            status: "active",
+            token_version: 1,
+            last_login_at: new Date().toISOString(),
+          });
+
+          if (!userErr) {
+            provisioned = true;
+            await supabase
+              .from("user_notification_settings")
+              .insert({
+                user_id: userId,
+                high_impact_email: true,
+                weekly_digest_email: true,
+                competitor_added_email: true,
+              });
+          } else {
+            console.error("[Signup] Supabase user insert error:", userErr);
+          }
+        } else {
+          console.error("[Signup] Supabase org insert error:", orgErr);
+        }
+      } catch (sbErr) {
+        console.error("[Signup] Supabase provisioning error:", sbErr);
       }
+    }
+
+    // 2. Secondary Layer: Drizzle Direct with strict timeout ONLY if Supabase was not used
+    if (!provisioned && db) {
+      try {
+        const { withDbTimeout } = await import("@/lib/db");
+        await withDbTimeout(
+          (async () => {
+            await db
+              .insert(schema.organizations)
+              .values({
+                id: orgId,
+                name: organizationName,
+                tier: "pro",
+              })
+              .onConflictDoNothing();
+
+            await db
+              .insert(schema.users)
+              .values({
+                id: userId,
+                orgId,
+                email: normalizedEmail,
+                name,
+                passwordHash: hashedPassword,
+                emailVerified: false,
+                emailVerificationToken: verificationToken,
+                emailVerificationExpires: verificationExpires,
+                role: "admin",
+                status: "active",
+                lastLoginAt: new Date(),
+              })
+              .onConflictDoNothing();
+
+            await db
+              .insert(schema.userNotificationSettings)
+              .values({
+                userId,
+                highImpactEmail: true,
+                weeklyDigestEmail: true,
+                competitorAddedEmail: true,
+              })
+              .onConflictDoNothing();
+
+            provisioned = true;
+          })(),
+          1500,
+          null,
+        );
+      } catch (dbErr) {
+        console.warn("[Signup] Drizzle provisioning notice:", dbErr);
+      }
+    }
+
+    if (!provisioned && process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Failed to provision account database records. Please try again.",
+        },
+        { status: 500 },
+      );
     }
 
     // Send verification email (non-blocking)

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth/server";
-import { db, schema } from "@/lib/db";
+import { getServerSession, isSuperAdminUser } from "@/lib/auth/server";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 const updateRoleSchema = z.object({
   role: z.enum(["admin", "user", "viewer"]),
@@ -21,7 +22,8 @@ export async function PATCH(
       );
     }
 
-    if (session.user.role !== "admin") {
+    const isSuperAdmin = isSuperAdminUser(session.user);
+    if (session.user.role !== "admin" && !isSuperAdmin) {
       return NextResponse.json(
         {
           success: false,
@@ -53,10 +55,15 @@ export async function PATCH(
 
     const { role } = parseResult.data;
 
-    if (db) {
-      const targetUser = await db.query.users.findFirst({
-        where: and(eq(schema.users.id, id), eq(schema.users.orgId, orgId)),
-      });
+    // 1. Primary: Supabase PostgREST
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      const { data: targetUser } = await supabase
+        .from("users")
+        .select("id, org_id, role")
+        .eq("id", id)
+        .eq("org_id", orgId)
+        .maybeSingle();
 
       if (!targetUser) {
         return NextResponse.json(
@@ -65,24 +72,66 @@ export async function PATCH(
         );
       }
 
-      await db
-        .update(schema.users)
-        .set({ role })
-        .where(eq(schema.users.id, id));
+      const { data: updated, error } = await supabase
+        .from("users")
+        .update({ role })
+        .eq("id", id)
+        .select("id, name, email, role")
+        .maybeSingle();
+
+      if (!error && updated) {
+        return NextResponse.json({
+          success: true,
+          message: `Role updated to ${role}`,
+          data: updated,
+        });
+      }
+    }
+
+    // 2. Secondary: Drizzle fallback
+    if (db) {
+      const targetUser = await withDbTimeout(
+        () =>
+          db!.query.users.findFirst({
+            where: and(eq(schema.users.id, id), eq(schema.users.orgId, orgId)),
+          }),
+        1500,
+        null,
+      );
+
+      if (!targetUser) {
+        return NextResponse.json(
+          { success: false, error: "Member not found in your workspace" },
+          { status: 404 },
+        );
+      }
+
+      const updatedRows = await withDbTimeout(
+        () =>
+          db!
+            .update(schema.users)
+            .set({ role })
+            .where(eq(schema.users.id, id))
+            .returning(),
+        1500,
+        [],
+      );
+      const updated = updatedRows?.[0];
 
       return NextResponse.json({
         success: true,
-        message: `Member role updated to ${role}`,
+        message: `Role updated to ${role}`,
+        data: updated,
       });
     }
 
     return NextResponse.json({
       success: true,
-      message: `Member role updated to ${role}`,
+      message: `Role updated to ${role} (simulated)`,
     });
   } catch (error: unknown) {
     const message =
-      error instanceof Error ? error.message : "Failed to update member";
+      error instanceof Error ? error.message : "Failed to update member role";
     return NextResponse.json(
       { success: false, error: message },
       { status: 500 },
@@ -103,7 +152,8 @@ export async function DELETE(
       );
     }
 
-    if (session.user.role !== "admin") {
+    const isSuperAdmin = isSuperAdminUser(session.user);
+    if (session.user.role !== "admin" && !isSuperAdmin) {
       return NextResponse.json(
         { success: false, error: "Only workspace admins can remove members" },
         { status: 403 },
@@ -123,10 +173,15 @@ export async function DELETE(
       );
     }
 
-    if (db) {
-      const targetUser = await db.query.users.findFirst({
-        where: and(eq(schema.users.id, id), eq(schema.users.orgId, orgId)),
-      });
+    // 1. Primary: Supabase PostgREST
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      const { data: targetUser } = await supabase
+        .from("users")
+        .select("id, org_id")
+        .eq("id", id)
+        .eq("org_id", orgId)
+        .maybeSingle();
 
       if (!targetUser) {
         return NextResponse.json(
@@ -135,7 +190,37 @@ export async function DELETE(
         );
       }
 
-      await db.delete(schema.users).where(eq(schema.users.id, id));
+      await supabase.from("users").delete().eq("id", id);
+
+      return NextResponse.json({
+        success: true,
+        message: "Member removed from workspace",
+      });
+    }
+
+    // 2. Secondary: Drizzle fallback
+    if (db) {
+      const targetUser = await withDbTimeout(
+        () =>
+          db!.query.users.findFirst({
+            where: and(eq(schema.users.id, id), eq(schema.users.orgId, orgId)),
+          }),
+        1500,
+        null,
+      );
+
+      if (!targetUser) {
+        return NextResponse.json(
+          { success: false, error: "Member not found in your workspace" },
+          { status: 404 },
+        );
+      }
+
+      await withDbTimeout(
+        () => db!.delete(schema.users).where(eq(schema.users.id, id)),
+        1500,
+        null,
+      );
 
       return NextResponse.json({
         success: true,
@@ -145,7 +230,7 @@ export async function DELETE(
 
     return NextResponse.json({
       success: true,
-      message: "Member removed from workspace",
+      message: "Member removed from workspace (simulated)",
     });
   } catch (error: unknown) {
     const message =

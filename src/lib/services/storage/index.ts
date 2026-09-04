@@ -29,6 +29,7 @@ export interface StorageService {
     pdfBuffer: Buffer,
   ): Promise<StorageUploadResult>;
   getSnapshotContent(key: string): Promise<string | null>;
+  deleteFiles(keys: string[]): Promise<void>;
 }
 
 const globalForStorage = globalThis as unknown as {
@@ -280,6 +281,22 @@ class StorageServiceImpl implements StorageService {
     return typeof item.content === "string"
       ? item.content
       : item.content.toString("utf8");
+  }
+
+  async deleteFiles(keys: string[]): Promise<void> {
+    if (!keys || keys.length === 0) return;
+
+    if (this.supabase) {
+      try {
+        await this.supabase.storage.from(this.bucketName).remove(keys);
+      } catch (err) {
+        console.warn("Supabase storage delete files failed:", err);
+      }
+    }
+
+    for (const key of keys) {
+      this.memoryStore.delete(key);
+    }
   }
 }
 

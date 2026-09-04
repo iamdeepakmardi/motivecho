@@ -25,8 +25,16 @@ export default function Signup() {
       toast.error("Please fill in all required fields.");
       return;
     }
-    if (password.length < 6) {
-      toast.error("Password must be at least 6 characters.");
+    if (password.length < 8) {
+      toast.error("Password must be at least 8 characters.");
+      return;
+    }
+    if (!/[A-Z]/.test(password)) {
+      toast.error("Password must contain at least one uppercase letter.");
+      return;
+    }
+    if (!/[0-9]/.test(password)) {
+      toast.error("Password must contain at least one number.");
       return;
     }
 
@@ -110,7 +118,7 @@ export default function Signup() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="password">Password (min. 6 characters)</Label>
+          <Label htmlFor="password">Password (min. 8 characters)</Label>
           <Input
             id="password"
             type="password"
@@ -120,6 +128,9 @@ export default function Signup() {
             onChange={(e) => setPassword(e.target.value)}
             disabled={loading}
           />
+          <p className="text-xs text-muted-foreground">
+            Must contain at least 8 characters, 1 uppercase letter, and 1 number.
+          </p>
         </div>
         <Button type="submit" className="w-full" disabled={loading}>
           {loading ? (
