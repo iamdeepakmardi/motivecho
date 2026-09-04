@@ -81,56 +81,91 @@ export async function POST(request: Request) {
 
       const normalizedEmail = email.toLowerCase().trim();
 
+      let foundUser: any = null;
       if (db) {
-        const foundUser = await db.query.users.findFirst({
-          where: eq(schema.users.email, normalizedEmail),
-        });
-
-        if (!foundUser) {
-          return NextResponse.json(
-            { success: false, error: "Invalid email or password" },
-            { status: 401 },
-          );
+        try {
+          foundUser = await db.query.users.findFirst({
+            where: eq(schema.users.email, normalizedEmail),
+          });
+        } catch (dbErr) {
+          console.warn("[Login] Drizzle user lookup fallback:", dbErr);
         }
+      }
 
-        if (foundUser.status === "suspended") {
-          return NextResponse.json(
-            { success: false, error: "This account has been suspended. Please contact support." },
-            { status: 403 },
-          );
+      if (!foundUser) {
+        const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+        if (supabase) {
+          try {
+            const { data } = await supabase
+              .from("users")
+              .select("*")
+              .eq("email", normalizedEmail)
+              .maybeSingle();
+            if (data) {
+              foundUser = {
+                id: data.id,
+                orgId: data.org_id,
+                email: data.email,
+                name: data.name,
+                passwordHash: data.password_hash,
+                emailVerified: data.email_verified,
+                role: data.role,
+                status: data.status,
+                tokenVersion: data.token_version,
+              };
+            }
+          } catch (sbErr) {
+            console.warn("[Login] Supabase user lookup fallback:", sbErr);
+          }
         }
+      }
 
-        // Verify password hash
-        const isMatch = foundUser.passwordHash
-          ? await verifyPassword(password, foundUser.passwordHash)
-          : false;
+      if (!foundUser) {
+        return NextResponse.json(
+          { success: false, error: "Invalid email or password" },
+          { status: 401 },
+        );
+      }
 
-        if (!isMatch) {
-          return NextResponse.json(
-            { success: false, error: "Invalid email or password" },
-            { status: 401 },
-          );
-        }
+      if (foundUser.status === "suspended") {
+        return NextResponse.json(
+          { success: false, error: "This account has been suspended. Please contact support." },
+          { status: 403 },
+        );
+      }
 
-        if (!foundUser.emailVerified && process.env.NODE_ENV === "production") {
-          return NextResponse.json(
-            {
-              success: false,
-              error: "Please verify your email before logging in",
-              code: "EMAIL_NOT_VERIFIED",
-            },
-            { status: 403 },
-          );
-        }
+      // Verify password hash
+      const isMatch = foundUser.passwordHash
+        ? await verifyPassword(password, foundUser.passwordHash)
+        : false;
 
-        userToAuth = {
-          id: foundUser.id,
-          orgId: foundUser.orgId || `org-${foundUser.id}`,
-          email: foundUser.email,
-          name: foundUser.name,
-          role: (foundUser.role as "admin" | "user" | "viewer") || "user",
-        };
+      if (!isMatch) {
+        return NextResponse.json(
+          { success: false, error: "Invalid email or password" },
+          { status: 401 },
+        );
+      }
 
+      if (!foundUser.emailVerified && process.env.NODE_ENV === "production") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Please verify your email before logging in",
+            code: "EMAIL_NOT_VERIFIED",
+          },
+          { status: 403 },
+        );
+      }
+
+      userToAuth = {
+        id: foundUser.id,
+        orgId: foundUser.orgId || `org-${foundUser.id}`,
+        email: foundUser.email,
+        name: foundUser.name,
+        role: (foundUser.role as "admin" | "user" | "viewer") || "user",
+      };
+
+      if (db) {
         try {
           await db
             .update(schema.users)
@@ -138,22 +173,6 @@ export async function POST(request: Request) {
             .where(eq(schema.users.id, foundUser.id));
         } catch (updateErr) {
           console.warn("Update lastLoginAt notice:", updateErr);
-        }
-      } else {
-        // Fallback for isolated development mock mode without database
-        if (process.env.NODE_ENV !== "production") {
-          userToAuth = {
-            id: `user-${Date.now()}`,
-            orgId: `org-${Date.now()}`,
-            email: normalizedEmail,
-            name: normalizedEmail.split("@")[0] || "User",
-            role: normalizedEmail.includes("admin") ? "admin" : "user",
-          };
-        } else {
-          return NextResponse.json(
-            { success: false, error: "Database connection unavailable" },
-            { status: 503 },
-          );
         }
       }
     }

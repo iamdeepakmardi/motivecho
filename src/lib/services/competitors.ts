@@ -2,18 +2,59 @@ import { db, schema } from "@/lib/db";
 import { eq, desc, and } from "drizzle-orm";
 import { Competitor } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 // Runtime cache for live queries
 let memoryCompetitors: Competitor[] = [];
 
 export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
+  // 1. Try Supabase PostgREST (primary edge persistence)
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase
+        .from("competitors")
+        .select("*")
+        .order("last_change_at", { ascending: false });
+
+      if (orgId) {
+        query = query.eq("org_id", orgId);
+      }
+
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) {
+        return data.map((r: any) => ({
+          id: r.id,
+          name: r.name,
+          domain: r.domain,
+          logoUrl: r.logo_url || undefined,
+          industry: r.industry,
+          monitoringFrequency:
+            (r.monitoring_frequency as "hourly" | "daily" | "weekly") || "daily",
+          status: (r.status as "active" | "paused" | "error") || "active",
+          riskScore: r.risk_score ?? 0,
+          changesCount: r.changes_count ?? 0,
+          highImpactChangesCount: r.high_impact_changes_count ?? 0,
+          lastChangeAt: safeIsoString(r.last_change_at),
+          currentHeadline: r.current_headline || "",
+          currentPositioning: r.current_positioning || "",
+          currentPricingSummary: r.current_pricing_summary || "",
+          featureCategories: (r.feature_categories as string[]) || [],
+        }));
+      }
+    } catch (err) {
+      console.warn("[Competitors] Supabase query notice:", err);
+    }
+  }
+
+  // 2. Try Drizzle
   if (db) {
     try {
       const records = await db.query.competitors.findMany({
         where: orgId ? eq(schema.competitors.orgId, orgId) : undefined,
         orderBy: [desc(schema.competitors.lastChangeAt)],
       });
-      if (records) {
+      if (records && records.length > 0) {
         return records.map((r) => ({
           id: r.id,
           name: r.name,
@@ -44,6 +85,41 @@ export async function getCompetitorById(
   id: string,
   orgId?: string,
 ): Promise<Competitor | null> {
+  // 1. Try Supabase PostgREST
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase.from("competitors").select("*").eq("id", id);
+      if (orgId) {
+        query = query.eq("org_id", orgId);
+      }
+      const { data, error } = await query.maybeSingle();
+      if (!error && data) {
+        return {
+          id: data.id,
+          name: data.name,
+          domain: data.domain,
+          logoUrl: data.logo_url || undefined,
+          industry: data.industry,
+          monitoringFrequency:
+            (data.monitoring_frequency as "hourly" | "daily" | "weekly") || "daily",
+          status: (data.status as "active" | "paused" | "error") || "active",
+          riskScore: data.risk_score ?? 0,
+          changesCount: data.changes_count ?? 0,
+          highImpactChangesCount: data.high_impact_changes_count ?? 0,
+          lastChangeAt: safeIsoString(data.last_change_at),
+          currentHeadline: data.current_headline || "",
+          currentPositioning: data.current_positioning || "",
+          currentPricingSummary: data.current_pricing_summary || "",
+          featureCategories: (data.feature_categories as string[]) || [],
+        };
+      }
+    } catch (err) {
+      console.warn("[CompetitorById] Supabase query notice:", err);
+    }
+  }
+
+  // 2. Try Drizzle
   if (db) {
     try {
       const condition = orgId
@@ -109,9 +185,55 @@ export async function createCompetitor(
     featureCategories: [],
   };
 
+  // 1. Supabase PostgREST (primary edge persistence)
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase.from("competitors").insert({
+        id: newComp.id,
+        org_id: orgId,
+        name: newComp.name,
+        domain: newComp.domain,
+        industry: newComp.industry,
+        monitoring_frequency: newComp.monitoringFrequency,
+        status: newComp.status,
+        risk_score: newComp.riskScore,
+        changes_count: newComp.changesCount,
+        high_impact_changes_count: newComp.highImpactChangesCount,
+        last_change_at: newComp.lastChangeAt,
+        current_headline: newComp.currentHeadline,
+        current_positioning: newComp.currentPositioning,
+        current_pricing_summary: newComp.currentPricingSummary,
+        feature_categories: newComp.featureCategories,
+      });
+
+      const rootPageId = `page-${newComp.id}-root`;
+      await supabase.from("competitor_pages").insert({
+        id: rootPageId,
+        competitor_id: newComp.id,
+        page_type: "homepage",
+        url: `https://${newComp.domain}`,
+        path: "/",
+        status: "active",
+        discovered_via: "manual",
+      });
+
+      await supabase.from("monitoring_jobs").insert({
+        id: `job-${newComp.id}`,
+        competitor_id: newComp.id,
+        pages_monitored: 1,
+        last_scan_at: new Date().toISOString(),
+        next_scan_at: new Date().toISOString(),
+        status: "active",
+      });
+    } catch (sbErr) {
+      console.warn("[Competitor Create] Supabase notice:", sbErr);
+    }
+  }
+
+  // 2. Drizzle (direct DB fallback)
   if (db) {
     try {
-      // 1. Insert Competitor Record
       await db.insert(schema.competitors).values({
         id: newComp.id,
         orgId,
@@ -130,7 +252,6 @@ export async function createCompetitor(
         featureCategories: newComp.featureCategories,
       });
 
-      // 2. Insert Default Homepage Competitor Page
       const rootPageId = `page-${newComp.id}-root`;
       await db
         .insert(schema.competitorPages)
@@ -146,7 +267,6 @@ export async function createCompetitor(
         })
         .onConflictDoNothing();
 
-      // 3. Insert Monitoring Job so automated background cron picks it up immediately
       await db
         .insert(schema.monitoringJobs)
         .values({
@@ -154,7 +274,7 @@ export async function createCompetitor(
           competitorId: newComp.id,
           pagesMonitored: 1,
           lastScanAt: new Date(),
-          nextScanAt: new Date(), // Due immediately for initial baseline
+          nextScanAt: new Date(),
           status: "active",
         })
         .onConflictDoNothing();
@@ -171,6 +291,19 @@ export async function deleteCompetitor(
   id: string,
   orgId?: string,
 ): Promise<boolean> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase.from("competitors").delete().eq("id", id);
+      if (orgId) {
+        query = query.eq("org_id", orgId);
+      }
+      await query;
+    } catch (sbErr) {
+      console.warn("[Competitor Delete] Supabase notice:", sbErr);
+    }
+  }
+
   if (db) {
     try {
       const condition = orgId
@@ -198,6 +331,22 @@ export async function toggleCompetitorMonitoring(
 
   const nextStatus = comp.status === "active" ? "paused" : "active";
   comp.status = nextStatus;
+
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase
+        .from("competitors")
+        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .eq("id", id);
+      if (orgId) {
+        query = query.eq("org_id", orgId);
+      }
+      await query;
+    } catch (sbErr) {
+      console.warn("[Competitor Toggle] Supabase notice:", sbErr);
+    }
+  }
 
   if (db) {
     try {

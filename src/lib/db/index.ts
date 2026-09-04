@@ -36,7 +36,7 @@ function getOrCreateDbClient() {
         prepare: !isPooler, // Disable prepared statements when connecting through Supabase Transaction Pooler / Hyperdrive
         max: isPooler ? 15 : 20,
         idle_timeout: 120, // Keep connection alive for 2 minutes to eliminate cold handshakes
-        connect_timeout: 10,
+        connect_timeout: 3,
         ssl: connStr.includes("localhost")
           ? false
           : { rejectUnauthorized: false },
@@ -47,12 +47,8 @@ function getOrCreateDbClient() {
     globalThis._db = dbInstance;
     return dbInstance;
   } catch (error) {
-    if (isProduction()) {
-      console.error("Fatal: Could not connect to PostgreSQL in production.", error);
-      throw error;
-    }
     console.warn(
-      "Could not connect to live PostgreSQL database. Falling back to in-memory store.",
+      "[Database] Could not establish live PostgreSQL connection, operating with fallback store:",
       error,
     );
     return null;

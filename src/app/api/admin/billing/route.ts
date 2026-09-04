@@ -9,7 +9,25 @@ export async function GET(request: Request) {
 
     let orgs: any[] = [];
     if (db) {
-      orgs = await db.query.organizations.findMany();
+      try {
+        orgs = await db.query.organizations.findMany();
+      } catch (dbErr) {
+        console.warn("[Admin Billing] Database query fallback:", dbErr);
+      }
+    }
+
+    if (orgs.length === 0) {
+      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      if (supabase) {
+        try {
+          const { data } = await supabase.from("organizations").select("*");
+          if (data && data.length > 0) {
+            orgs = data;
+          }
+        } catch (sbErr) {
+          console.warn("[Admin Billing] Supabase organizations read fallback:", sbErr);
+        }
+      }
     }
 
     // Calculate real MRR from organizations

@@ -109,6 +109,21 @@ export async function middleware(request: NextRequest) {
 
   // 1. If user navigates to /admin/* on the main domain, redirect to the Admin Subdomain
   if (pathname.startsWith("/admin")) {
+    const isLocalOrDev =
+      host.includes("localhost") ||
+      host.includes("127.0.0.1") ||
+      host.includes("workers.dev") ||
+      process.env.NODE_ENV !== "production";
+
+    if (isLocalOrDev) {
+      if (!session) {
+        const redirectUrl = new URL("/login", request.url);
+        redirectUrl.searchParams.set("redirect", `${pathname}${search}`);
+        return NextResponse.redirect(redirectUrl);
+      }
+      return NextResponse.next();
+    }
+
     const adminHost = `admin.${host}`;
     const protocol = request.nextUrl.protocol || "http:";
     return NextResponse.redirect(

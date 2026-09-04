@@ -70,7 +70,7 @@ export async function captureAndStoreScreenshot(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
           Accept: "image/png,image/webp,image/*",
         },
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(6000),
       });
 
       if (response.ok) {
@@ -103,7 +103,7 @@ export async function captureAndStoreScreenshot(
         "User-Agent": "CompetitorRadarScreenshotEngine/1.0",
         Accept: "image/png,image/webp,image/*",
       },
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(6000),
     });
 
     if (response.ok) {

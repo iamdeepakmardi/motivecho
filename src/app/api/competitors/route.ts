@@ -83,22 +83,42 @@ export async function POST(request: Request) {
     }
 
     // Enforce tier and plan limits
-    if (db) {
-      const org = await db.query.organizations.findFirst({
-        where: eq(schema.organizations.id, orgId),
-        columns: { tier: true },
-      });
+    try {
+      let tier = "pro";
+      let existingCount = 0;
 
-      const tier = org?.tier || "pro";
+      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      if (supabase) {
+        const { data: org } = await supabase
+          .from("organizations")
+          .select("tier")
+          .eq("id", orgId)
+          .maybeSingle();
+        if (org?.tier) tier = org.tier;
+
+        const { count } = await supabase
+          .from("competitors")
+          .select("id", { count: "exact", head: true })
+          .eq("org_id", orgId);
+        existingCount = count ?? 0;
+      } else if (db) {
+        const org = await db.query.organizations.findFirst({
+          where: eq(schema.organizations.id, orgId),
+          columns: { tier: true },
+        });
+        if (org?.tier) tier = org.tier;
+
+        const existingCompetitors = await db.query.competitors.findMany({
+          where: eq(schema.competitors.orgId, orgId),
+          columns: { id: true },
+        });
+        existingCount = existingCompetitors.length;
+      }
+
       const maxAllowed =
         tier === "starter" ? 3 : tier === "pro" ? 15 : Infinity;
 
-      const existingCompetitors = await db.query.competitors.findMany({
-        where: eq(schema.competitors.orgId, orgId),
-        columns: { id: true },
-      });
-
-      if (existingCompetitors.length >= maxAllowed) {
+      if (existingCount >= maxAllowed) {
         return NextResponse.json(
           {
             success: false,
@@ -108,6 +128,8 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
+    } catch (tierErr) {
+      console.warn("[POST /api/competitors] Tier limit check notice:", tierErr);
     }
 
     const competitor = await createCompetitor(

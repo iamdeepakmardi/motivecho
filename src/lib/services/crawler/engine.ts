@@ -270,6 +270,56 @@ export async function runCompetitorCrawl(
     params.pageId ||
     `page-${params.competitorId}-${path.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
 
+  // Ensure competitor and competitorPage records exist in DB before snapshot/crawl_run insertion
+  if (db) {
+    try {
+      const existingPage = await db.query.competitorPages.findFirst({
+        where: eq(schema.competitorPages.id, pageId),
+      });
+      if (!existingPage) {
+        await db
+          .insert(schema.organizations)
+          .values({
+            id: competitorOrgId || "demo-org",
+            name: "Demo Workspace",
+            tier: "pro",
+          })
+          .onConflictDoNothing();
+
+        let cleanDom = "example.com";
+        try {
+          cleanDom = new URL(targetUrl).hostname;
+        } catch {
+          // fallback
+        }
+
+        await db
+          .insert(schema.competitors)
+          .values({
+            id: params.competitorId,
+            orgId: competitorOrgId || "demo-org",
+            name: competitorName || params.competitorId,
+            domain: cleanDom,
+            industry: "Technology",
+          })
+          .onConflictDoNothing();
+
+        await db
+          .insert(schema.competitorPages)
+          .values({
+            id: pageId,
+            competitorId: params.competitorId,
+            url: targetUrl,
+            path: path || "/",
+            pageType: path.includes("pricing") ? "pricing" : "homepage",
+          })
+          .onConflictDoNothing();
+      }
+    } catch (e) {
+      console.warn("[Crawl Engine] ensureCompetitorPageExists notice:", e);
+    }
+  }
+
   logger.info(
     `[Crawl Engine] Starting crawl for ${competitorName} (${targetUrl})`,
     {

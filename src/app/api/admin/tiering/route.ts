@@ -64,6 +64,8 @@ export async function GET(request: Request) {
     await requireAdmin(request);
 
     let tiers = DEFAULT_TIERS;
+    let loaded = false;
+
     if (db) {
       try {
         const row = await db.query.platformSettings.findFirst({
@@ -71,9 +73,28 @@ export async function GET(request: Request) {
         });
         if (row && row.value && typeof row.value === "object") {
           tiers = { ...DEFAULT_TIERS, ...(row.value as Record<string, PlanTierConfig>) };
+          loaded = true;
         }
       } catch (err) {
         console.warn("[Admin Tiering GET] Settings read fallback:", err);
+      }
+    }
+
+    if (!loaded) {
+      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      if (supabase) {
+        try {
+          const { data } = await supabase
+            .from("platform_settings")
+            .select("value")
+            .eq("key", "plan_tiers")
+            .maybeSingle();
+          if (data && data.value && typeof data.value === "object") {
+            tiers = { ...DEFAULT_TIERS, ...(data.value as Record<string, PlanTierConfig>) };
+          }
+        } catch (sbErr) {
+          console.warn("[Admin Tiering GET] Supabase read fallback:", sbErr);
+        }
       }
     }
 
@@ -98,41 +119,63 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Invalid tiers payload" }, { status: 400 });
     }
 
-    if (db) {
-      // Upsert into platformSettings
-      await db
-        .insert(schema.platformSettings)
-        .values({
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    let saved = false;
+
+    if (supabase) {
+      try {
+        const { error } = await supabase.from("platform_settings").upsert({
           key: "plan_tiers",
           value: tiers,
-          updatedAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: schema.platformSettings.key,
-          set: {
+          updated_at: new Date().toISOString(),
+        });
+        if (!error) saved = true;
+      } catch (err) {
+        console.warn("[Admin Tiering POST] Supabase upsert fallback:", err);
+      }
+    }
+
+    if (!saved && db) {
+      try {
+        await db
+          .insert(schema.platformSettings)
+          .values({
+            key: "plan_tiers",
             value: tiers,
             updatedAt: new Date(),
-          },
-        });
+          })
+          .onConflictDoUpdate({
+            target: schema.platformSettings.key,
+            set: {
+              value: tiers,
+              updatedAt: new Date(),
+            },
+          });
+        saved = true;
+      } catch (dbErr) {
+        console.warn("[Admin Tiering POST] Drizzle fallback:", dbErr);
+      }
+    }
 
       // Audit log the tier rules change
       try {
-        await db.insert(schema.auditLogs).values({
-          id: `audit-tier-${Date.now()}`,
-          orgId: "platform",
-          userId: session.user.id,
-          action: "tiering.matrix_updated",
-          actorEmail: session.user.email,
-          targetType: "platform_settings",
-          targetId: "plan_tiers",
-          details: { updatedTiers: Object.keys(tiers) },
-          ipAddress: request.headers.get("cf-connecting-ip") || "127.0.0.1",
-          userAgent: request.headers.get("user-agent") || "Admin Console",
-        });
+        if (db) {
+          await db.insert(schema.auditLogs).values({
+            id: `audit-tier-${Date.now()}`,
+            orgId: "platform",
+            userId: session.user.id,
+            action: "tiering.matrix_updated",
+            actorEmail: session.user.email,
+            targetType: "platform_settings",
+            targetId: "plan_tiers",
+            details: { updatedTiers: Object.keys(tiers) },
+            ipAddress: request.headers.get("cf-connecting-ip") || "127.0.0.1",
+            userAgent: request.headers.get("user-agent") || "Admin Console",
+          });
+        }
       } catch (logErr) {
         console.warn("[Admin Tiering POST] Audit log write fallback:", logErr);
       }
-    }
 
     return NextResponse.json({
       success: true,

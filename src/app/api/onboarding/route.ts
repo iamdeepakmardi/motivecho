@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
 import { createCompetitor } from "@/lib/services/competitors";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 const onboardingSchema = z.object({
   companyName: z.string().min(2, "Company name is required"),
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const parsed = onboardingSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -48,26 +49,65 @@ export async function POST(request: Request) {
     }
 
     const { companyName, industry, competitors } = parsed.data;
+    const orgId = session.user.orgId || "demo-org";
 
-    if (!db) {
-      return NextResponse.json(
-        { success: false, error: "Database unavailable" },
-        { status: 503 },
-      );
+    // 1. Update/Upsert organization profile via Supabase PostgREST (primary edge persistence)
+    const supabase = getSupabaseAdmin();
+    let orgUpdated = false;
+
+    if (supabase) {
+      try {
+        const { error: sbErr } = await supabase
+          .from("organizations")
+          .upsert(
+            {
+              id: orgId,
+              name: companyName,
+              industry,
+              onboarding_completed: true,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "id" },
+          );
+
+        if (!sbErr) {
+          orgUpdated = true;
+        } else {
+          console.warn("[Onboarding] Supabase organization upsert warning:", sbErr);
+        }
+      } catch (err) {
+        console.warn("[Onboarding] Supabase update notice:", err);
+      }
     }
 
-    // Update organization profile
-    await db
-      .update(schema.organizations)
-      .set({
-        name: companyName,
-        industry,
-        onboardingCompleted: true,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.organizations.id, session.user.orgId));
+    // 2. Fallback to direct Drizzle if Supabase was unavailable or didn't execute
+    if (!orgUpdated && db) {
+      try {
+        await db
+          .insert(schema.organizations)
+          .values({
+            id: orgId,
+            name: companyName,
+            industry,
+            onboardingCompleted: true,
+            updatedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: schema.organizations.id,
+            set: {
+              name: companyName,
+              industry,
+              onboardingCompleted: true,
+              updatedAt: new Date(),
+            },
+          });
+        orgUpdated = true;
+      } catch (dbErr) {
+        console.warn("[Onboarding] Drizzle organization update notice:", dbErr);
+      }
+    }
 
-    // Add selected competitors
+    // 3. Add selected competitors
     const createdCompetitors = [];
     for (const comp of competitors) {
       const domain = comp.domain
@@ -75,16 +115,20 @@ export async function POST(request: Request) {
         .replace(/\/.*$/, "")
         .toLowerCase();
 
-      const created = await createCompetitor(
-        {
-          name: comp.name,
-          domain,
-          industry,
-          monitoringFrequency: "daily",
-        },
-        session.user.orgId,
-      );
-      createdCompetitors.push(created);
+      try {
+        const created = await createCompetitor(
+          {
+            name: comp.name,
+            domain,
+            industry,
+            monitoringFrequency: "daily",
+          },
+          orgId,
+        );
+        createdCompetitors.push(created);
+      } catch (compErr) {
+        console.warn("[Onboarding] Failed creating competitor:", comp.name, compErr);
+      }
     }
 
     return NextResponse.json({
@@ -94,8 +138,8 @@ export async function POST(request: Request) {
         competitors: createdCompetitors,
       },
     });
-  } catch (error) {
-    console.error("POST /api/onboarding error:", error);
+  } catch (error: any) {
+    console.error("POST /api/onboarding error:", error?.message, "cause:", error?.cause);
     return NextResponse.json(
       { success: false, error: "Failed to complete onboarding" },
       { status: 500 },
@@ -113,24 +157,62 @@ export async function GET(request: Request) {
       );
     }
 
-    if (!db) {
-      return NextResponse.json({
-        success: true,
-        data: { onboardingCompleted: true },
-      });
+    const orgId = session.user.orgId || "demo-org";
+
+    // 1. Try Supabase PostgREST
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      try {
+        const { data: org, error } = await supabase
+          .from("organizations")
+          .select("onboarding_completed, name, industry")
+          .eq("id", orgId)
+          .maybeSingle();
+
+        if (!error && org) {
+          return NextResponse.json({
+            success: true,
+            data: {
+              onboardingCompleted: org.onboarding_completed ?? false,
+              companyName: org.name,
+              industry: org.industry,
+            },
+          });
+        }
+      } catch (sbErr) {
+        console.warn("[GET /api/onboarding] Supabase fetch fallback:", sbErr);
+      }
     }
 
-    const org = await db.query.organizations.findFirst({
-      where: eq(schema.organizations.id, session.user.orgId),
-      columns: { onboardingCompleted: true, name: true, industry: true },
-    });
+    // 2. Try Drizzle
+    if (db) {
+      try {
+        const org = await db.query.organizations.findFirst({
+          where: eq(schema.organizations.id, orgId),
+          columns: { onboardingCompleted: true, name: true, industry: true },
+        });
+
+        if (org) {
+          return NextResponse.json({
+            success: true,
+            data: {
+              onboardingCompleted: org.onboardingCompleted ?? false,
+              companyName: org.name,
+              industry: org.industry,
+            },
+          });
+        }
+      } catch (dbErr) {
+        console.warn("[GET /api/onboarding] Drizzle fetch fallback:", dbErr);
+      }
+    }
 
     return NextResponse.json({
       success: true,
       data: {
-        onboardingCompleted: org?.onboardingCompleted ?? false,
-        companyName: org?.name,
-        industry: org?.industry,
+        onboardingCompleted: false,
+        companyName: undefined,
+        industry: undefined,
       },
     });
   } catch (error) {

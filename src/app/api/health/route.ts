@@ -18,6 +18,20 @@ export async function GET() {
     checks.database = isProduction() ? "disconnected" : "in-memory";
   }
 
+  if (checks.database !== "connected") {
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    if (supabase) {
+      try {
+        const { error } = await supabase.from("organizations").select("id").limit(1);
+        if (!error) {
+          checks.database = "connected";
+        }
+      } catch {
+        // keep previous status
+      }
+    }
+  }
+
   checks.gemini = process.env.GEMINI_API_KEY ? "configured" : "missing";
   checks.email =
     process.env.RESEND_API_KEY &&

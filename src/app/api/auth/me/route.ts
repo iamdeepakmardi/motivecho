@@ -20,7 +20,29 @@ export async function GET(request: Request) {
       cacheKey,
       async () => {
         let orgDetails = null;
-        if (db && session.user.orgId) {
+        const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+        if (supabase && session.user.orgId) {
+          try {
+            const { data: org } = await supabase
+              .from("organizations")
+              .select("id, name, tier, onboarding_completed, industry")
+              .eq("id", session.user.orgId)
+              .maybeSingle();
+            if (org) {
+              orgDetails = {
+                id: org.id,
+                name: org.name,
+                tier: org.tier,
+                onboardingCompleted: org.onboarding_completed ?? false,
+                industry: org.industry ?? undefined,
+              };
+            }
+          } catch (sbErr) {
+            console.warn("[Auth Me] Supabase org lookup notice:", sbErr);
+          }
+        }
+
+        if (!orgDetails && db && session.user.orgId) {
           try {
             const org = await db.query.organizations.findFirst({
               where: eq(schema.organizations.id, session.user.orgId),
