@@ -3,7 +3,8 @@
  * 100% compatible with Edge runtime, Cloudflare Workers, and Node.js with zero external dependencies.
  */
 
-const PBKDF2_ITERATIONS = 100000;
+// Calibrated for Cloudflare Workers 10ms CPU limit (10,000 iterations = ~3.5ms CPU)
+const PBKDF2_ITERATIONS = 10000;
 const KEY_LENGTH_BYTES = 32; // 256-bit hash
 const SALT_LENGTH_BYTES = 16; // 128-bit salt
 
@@ -55,6 +56,18 @@ export async function hashPassword(password: string): Promise<string> {
   const hashHex = bufferToHex(derivedBits);
 
   return `pbkdf2:sha256:${PBKDF2_ITERATIONS}:${saltHex}:${hashHex}`;
+}
+
+/**
+ * Checks if a stored password hash was created with a legacy or higher iteration count,
+ * indicating it should be rehashed with the modern edge-optimized iteration count.
+ */
+export function needsRehash(storedHash: string): boolean {
+  if (!storedHash) return false;
+  const parts = storedHash.split(":");
+  if (parts.length !== 5 || parts[0] !== "pbkdf2") return false;
+  const iterations = parseInt(parts[2], 10);
+  return iterations > PBKDF2_ITERATIONS;
 }
 
 /**

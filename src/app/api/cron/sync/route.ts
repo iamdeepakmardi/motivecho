@@ -54,13 +54,13 @@ export async function POST(request: Request) {
 
     const now = new Date();
 
-    // Query active monitoring jobs due for scan
+    // Query active monitoring jobs due for scan (clamped to 2 for Cloudflare 50-subrequest limit)
     const dueJobs = await db.query.monitoringJobs.findMany({
       where: and(
         eq(schema.monitoringJobs.status, "active"),
         lte(schema.monitoringJobs.nextScanAt, now),
       ),
-      limit: 25,
+      limit: 2,
     });
 
     if (dueJobs.length === 0) {
@@ -72,8 +72,8 @@ export async function POST(request: Request) {
       });
     }
 
-    const MAX_EXECUTION_TIME_MS = 24000; // Keep safely within 25s for serverless execution
-    const CHUNK_SIZE = 3;
+    const MAX_EXECUTION_TIME_MS = 20000; // Keep safely within 20s for serverless execution
+    const CHUNK_SIZE = 2;
 
     const results: Array<{
       competitorId: string;
@@ -83,7 +83,9 @@ export async function POST(request: Request) {
     }> = [];
 
     // Filter valid active competitors
+    const compIds = dueJobs.map((j) => j.competitorId);
     const targetCompetitors: Array<{ id: string; name: string; domain: string; monitoringFrequency: string }> = [];
+
     for (const job of dueJobs) {
       const comp = await db.query.competitors.findFirst({
         where: eq(schema.competitors.id, job.competitorId),

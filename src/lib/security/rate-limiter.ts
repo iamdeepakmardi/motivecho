@@ -8,21 +8,6 @@ interface RateLimitRecord {
 
 const rateLimitStore = new Map<string, RateLimitRecord>();
 
-/** Clean up stale entries every 5 minutes */
-if (typeof setInterval !== "undefined") {
-  setInterval(
-    () => {
-      const now = Date.now();
-      for (const [key, record] of rateLimitStore.entries()) {
-        if (now - record.lastReset > 60 * 60 * 1000) {
-          rateLimitStore.delete(key);
-        }
-      }
-    },
-    5 * 60 * 1000,
-  );
-}
-
 export interface RateLimitResult {
   success: boolean;
   limit: number;
@@ -44,6 +29,22 @@ export function checkRateLimit(
 ): RateLimitResult {
   const now = Date.now();
   const windowStart = now - windowMs;
+
+  // Lazy edge-safe cleanup: 1-in-50 requests prune stale entries without top-level timers
+  if (Math.random() < 0.02 && rateLimitStore.size > 100) {
+    const cutoff = now - 60 * 60 * 1000;
+    for (const [k, r] of rateLimitStore.entries()) {
+      if (r.lastReset < cutoff) {
+        rateLimitStore.delete(k);
+      }
+    }
+  }
+
+  // Memory ceiling guard: clamp store size to 500 entries max to preserve 128MB RAM limit
+  if (rateLimitStore.size > 500) {
+    const oldestKey = rateLimitStore.keys().next().value;
+    if (oldestKey) rateLimitStore.delete(oldestKey);
+  }
 
   let record = rateLimitStore.get(key);
   if (!record) {

@@ -4,6 +4,7 @@ import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { getOrSetEdgeCache } from "@/lib/cache/edge-cache";
 
 /**
  * GET /api/vault/timeline?domain=stripe.com&competitorId=...
@@ -14,23 +15,24 @@ import { MemoryCache } from "@/lib/cache/memory-cache";
  * - Vault Pro users (vaultUnlockedUntil > now): see full 1-year history.
  */
 export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const domain = searchParams.get("domain");
+  return getOrSetEdgeCache(request, async () => {
+    try {
+      const { searchParams } = new URL(request.url);
+      const domain = searchParams.get("domain");
 
-    if (!domain) {
-      // If no specific domain, return list of all tracked vault domains from cache
-      const allDomains = await MemoryCache.getOrSet(
-        "vault_global_domains",
-        () => getGlobalDomains(),
-        60, // 60s TTL
-        ["vault_domains"],
-      );
-      return NextResponse.json({
-        success: true,
-        data: allDomains,
-      });
-    }
+      if (!domain) {
+        // If no specific domain, return list of all tracked vault domains from cache
+        const allDomains = await MemoryCache.getOrSet(
+          "vault_global_domains",
+          () => getGlobalDomains(),
+          60, // 60s TTL
+          ["vault_domains"],
+        );
+        return NextResponse.json({
+          success: true,
+          data: allDomains,
+        });
+      }
 
     const cleanDomain = domain
       .replace(/^https?:\/\//, "")
@@ -96,11 +98,12 @@ export async function GET(request: Request) {
       success: true,
       data: timelineData,
     });
-  } catch (error) {
-    console.error("GET /api/vault/timeline error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch domain timeline" },
-      { status: 500 },
-    );
-  }
+    } catch (error) {
+      console.error("GET /api/vault/timeline error:", error);
+      return NextResponse.json(
+        { success: false, error: "Failed to fetch domain timeline" },
+        { status: 500 },
+      );
+    }
+  }, 60);
 }

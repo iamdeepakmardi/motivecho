@@ -18,35 +18,36 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useRouter, usePathname } from "next/navigation";
+import { getClientProfile } from "@/lib/auth/client";
 
 interface UserProfile {
   name: string;
   email: string;
   role: string;
+  isSuperAdmin?: boolean;
 }
 
 export function Topbar() {
-  const { setTheme, theme } = useTheme();
-  const { logout, alerts } = useAppStore();
+  const { theme, setTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
+  const alerts = useAppStore((state) => state.alerts);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const logout = useAppStore((state) => state.logout);
 
   const isAdmin =
     pathname.startsWith("/admin") ||
+    Boolean(profile?.isSuperAdmin) ||
     (typeof window !== "undefined" &&
       (window.location.hostname.startsWith("admin.") ||
         window.location.hostname.startsWith("admin-")));
 
   useEffect(() => {
-    fetch("/api/auth/profile")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.data) {
-          setProfile(data.data);
-        }
-      })
-      .catch(() => {});
+    getClientProfile().then((data) => {
+      if (data) {
+        setProfile(data);
+      }
+    });
   }, []);
 
   const unreadAlerts = alerts.filter((a) => !a.read).length;

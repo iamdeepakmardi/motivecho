@@ -1,8 +1,9 @@
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, desc, and, sql, inArray, type SQL } from "drizzle-orm";
 import { Change } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 import { allowMemoryFallback } from "@/lib/production";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 let memoryChanges: Change[] = [];
 
@@ -22,6 +23,57 @@ export async function getChanges(
   const limit = filters?.limit ?? 100;
   const offset = filters?.offset ?? 0;
 
+  // 1. Primary Edge Path: Supabase PostgREST (HTTPS fetch - fast and non-blocking in Cloudflare Workers)
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase
+        .from("changes")
+        .select("*")
+        .order("detected_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+
+      if (filters?.competitorId) {
+        query = query.eq("competitor_id", filters.competitorId);
+      }
+      if (filters?.impact) {
+        query = query.eq("impact", filters.impact);
+      }
+      if (filters?.type) {
+        query = query.eq("type", filters.type);
+      }
+      if (filters?.reviewed !== undefined) {
+        query = query.eq("reviewed", filters.reviewed);
+      }
+
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) {
+        return data.map((r: any) => ({
+          id: r.id,
+          competitorId: r.competitor_id,
+          competitorPageId: r.competitor_page_id || undefined,
+          type: r.type as Change["type"],
+          title: r.title,
+          before: r.before_text,
+          after: r.after_text,
+          beforeScreenshotUrl: r.before_screenshot_url || undefined,
+          afterScreenshotUrl: r.after_screenshot_url || undefined,
+          aiExplanation: r.ai_explanation,
+          whyItMatters: r.why_it_matters,
+          competitiveImplication: r.competitive_implication,
+          recommendedAction: r.recommended_action,
+          impact: r.impact as Change["impact"],
+          detectedAt: safeIsoString(r.detected_at),
+          sourceUrl: r.source_url || undefined,
+          reviewed: Boolean(r.reviewed),
+        }));
+      }
+    } catch (sbErr) {
+      console.warn("[Changes] Supabase PostgREST notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary Path: Live PostgreSQL via Hyperdrive/Drizzle with fail-fast timeout
   if (db) {
     try {
       const conditions: SQL[] = [];
@@ -52,12 +104,16 @@ export async function getChanges(
         conditions.push(eq(schema.changes.reviewed, filters.reviewed));
       }
 
-      const records = await db.query.changes.findMany({
-        where: conditions.length > 0 ? and(...conditions) : undefined,
-        orderBy: [desc(schema.changes.detectedAt)],
-        limit,
-        offset,
-      });
+      const records = await withDbTimeout(
+        db.query.changes.findMany({
+          where: conditions.length > 0 ? and(...conditions) : undefined,
+          orderBy: [desc(schema.changes.detectedAt)],
+          limit,
+          offset,
+        }),
+        2500,
+        null,
+      );
 
       if (records) {
         return records.map((r) => ({

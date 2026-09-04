@@ -19,6 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Badge } from "@/components/ui/badge";
+import { getClientProfile } from "@/lib/auth/client";
 
 const navItems = [
   { href: "/app/overview", label: "Overview", icon: LayoutDashboard },
@@ -41,10 +42,9 @@ export function AppSidebar() {
   const unreadAlerts = alerts.filter((a) => !a.read).length;
 
   useEffect(() => {
-    fetch("/api/auth/profile")
-      .then((res) => res.json())
+    getClientProfile()
       .then((data) => {
-        if (data.success && data.data?.isSuperAdmin) {
+        if (data?.isSuperAdmin) {
           setIsAdmin(true);
         }
       })

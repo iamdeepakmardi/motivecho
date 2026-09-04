@@ -26,15 +26,15 @@ binding = "EMAIL_QUEUE"
 
 [[queues.consumers]]
 queue = "crawl-jobs-queue"
-max_batch_size = 10
-max_batch_timeout = 30
+max_batch_size = 3
+max_batch_timeout = 20
 max_retries = 3
 dead_letter_queue = "crawl-jobs-dlq"
 
 [[queues.consumers]]
 queue = "diff-ai-queue"
-max_batch_size = 5
-max_batch_timeout = 20
+max_batch_size = 2
+max_batch_timeout = 15
 max_retries = 2
 
 [vars]

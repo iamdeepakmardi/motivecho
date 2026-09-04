@@ -1,4 +1,5 @@
 import { storageService, StorageUploadResult } from "../storage";
+import { BrowserBudgetManager } from "./browser-budget";
 
 export interface ScreenshotCaptureOptions {
   url: string;
@@ -23,12 +24,15 @@ export async function captureAndStoreScreenshot(
   parsed.searchParams.set("_radar_ts", Date.now().toString());
   const freshTargetUrl = parsed.toString();
 
-  // 0. Primary: Internal Cloudflare Browser Rendering Worker if configured
+  // 0. Primary: Internal Cloudflare Browser Rendering Worker (if configured & within 10 min daily budget)
   const internalWorkerUrl =
     process.env.INTERNAL_CRAWLER_URL ||
     process.env.INTERNAL_SCREENSHOT_WORKER_URL;
 
-  if (internalWorkerUrl) {
+  const browserBudget = BrowserBudgetManager.canUseBrowser();
+
+  if (internalWorkerUrl && browserBudget.allowed) {
+    const sessionStart = Date.now();
     try {
       const response = await fetch(`${internalWorkerUrl}/api/screenshot`, {
         method: "POST",
@@ -44,6 +48,7 @@ export async function captureAndStoreScreenshot(
         const arrayBuffer = await response.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
         if (buffer.length > 5000) {
+          BrowserBudgetManager.recordUsage((Date.now() - sessionStart) / 1000);
           const result = await storageService.uploadScreenshot(
             competitorId,
             pageId,

@@ -388,6 +388,32 @@ export const useAppStore = create<AppState>()(
 
         activeSyncPromise = (async () => {
           try {
+            // Fast path: fetch all initial dashboard state in 1 consolidated request
+            const bootRes = await fetch("/api/bootstrap")
+              .then((r) => r.json())
+              .catch(() => null);
+
+            if (bootRes?.success && bootRes.data) {
+              lastSyncTimestamp = Date.now();
+              const { competitors, changes, alerts, reports, insights, jobs } =
+                bootRes.data;
+
+              set((state) => ({
+                competitors: Array.isArray(competitors)
+                  ? competitors
+                  : state.competitors,
+                changes: Array.isArray(changes) ? changes : state.changes,
+                alerts: Array.isArray(alerts) ? alerts : state.alerts,
+                reports: Array.isArray(reports) ? reports : state.reports,
+                insights: Array.isArray(insights) ? insights : state.insights,
+                monitoringJobs: Array.isArray(jobs)
+                  ? jobs
+                  : state.monitoringJobs,
+              }));
+              return;
+            }
+
+            // Fallback to legacy individual fetches only if bootstrap failed
             const [
               compsRes,
               changesRes,
@@ -471,6 +497,26 @@ export const useAppStore = create<AppState>()(
           const data = await res.json();
           if (data.success) {
             // Force fetch fresh data
+            // Fast path: rehydrate using consolidated /api/bootstrap
+            const bootRes = await fetch("/api/bootstrap")
+              .then((r) => r.json())
+              .catch(() => null);
+
+            if (bootRes?.success && bootRes.data) {
+              const { competitors, changes, alerts, reports, insights, jobs } =
+                bootRes.data;
+              set({
+                competitors: Array.isArray(competitors) ? competitors : [],
+                changes: Array.isArray(changes) ? changes : [],
+                alerts: Array.isArray(alerts) ? alerts : [],
+                reports: Array.isArray(reports) ? reports : [],
+                insights: Array.isArray(insights) ? insights : [],
+                monitoringJobs: Array.isArray(jobs) ? jobs : [],
+              });
+              return true;
+            }
+
+            // Fallback to legacy fetches
             const [
               compsRes,
               changesRes,

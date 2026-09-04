@@ -1,17 +1,54 @@
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, desc, and } from "drizzle-orm";
 import { Alert } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 let memoryAlerts: Alert[] = [];
 
 export async function getAlerts(orgId?: string): Promise<Alert[]> {
+  // 1. Primary Edge Path: Supabase PostgREST (HTTPS fetch - non-blocking in Cloudflare Workers)
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase
+        .from("alerts")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (orgId) {
+        query = query.eq("org_id", orgId);
+      }
+
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) {
+        return data.map((r: any) => ({
+          id: r.id,
+          changeId: r.change_id || "",
+          competitorId: r.competitor_id,
+          title: r.title,
+          impact: (r.impact as Alert["impact"]) || "medium",
+          read: Boolean(r.read),
+          dismissed: Boolean(r.dismissed),
+          createdAt: safeIsoString(r.created_at),
+        }));
+      }
+    } catch (sbErr) {
+      console.warn("[Alerts] Supabase PostgREST query notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary Path: Live PostgreSQL via Hyperdrive/Drizzle with fail-fast timeout
   if (db) {
     try {
-      const records = await db.query.alerts.findMany({
-        where: orgId ? eq(schema.alerts.orgId, orgId) : undefined,
-        orderBy: [desc(schema.alerts.createdAt)],
-      });
+      const records = await withDbTimeout(
+        db.query.alerts.findMany({
+          where: orgId ? eq(schema.alerts.orgId, orgId) : undefined,
+          orderBy: [desc(schema.alerts.createdAt)],
+        }),
+        2500,
+        null,
+      );
       if (records) {
         return records.map((r) => ({
           id: r.id,

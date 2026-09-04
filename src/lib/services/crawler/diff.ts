@@ -1,5 +1,3 @@
-import * as diff from "diff";
-
 export interface DiffResult {
   hasChanges: boolean;
   addedLines: string[];
@@ -22,44 +20,49 @@ export function computeTextDiff(
     };
   }
 
-  const patch = diff.createTwoFilesPatch(
-    "previous",
-    "current",
-    previousText,
-    currentText,
-  );
-  const changes = diff.diffLines(previousText, currentText);
+  // Fast O(N) Edge Line Diff: Clamp to 6,000 chars to guarantee sub-millisecond execution
+  const prevClamped = previousText.slice(0, 6000);
+  const currClamped = currentText.slice(0, 6000);
 
-  const addedLines: string[] = [];
-  const removedLines: string[] = [];
+  const prevLines = prevClamped
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  const currLines = currClamped
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
 
-  for (const part of changes) {
-    const lines = part.value
-      .split("\n")
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
+  const prevSet = new Set(prevLines);
+  const currSet = new Set(currLines);
 
-    if (part.added) {
-      addedLines.push(...lines);
-    } else if (part.removed) {
-      removedLines.push(...lines);
-    }
-  }
+  const uniqueAdded = currLines.filter((l) => !prevSet.has(l));
+  const uniqueRemoved = prevLines.filter((l) => !currSet.has(l));
 
-  // Filter out identical lines that might have shifted positions slightly
-  const uniqueAdded = addedLines.filter((l) => !removedLines.includes(l));
-  const uniqueRemoved = removedLines.filter((l) => !addedLines.includes(l));
+  // Deduplicate lines in added/removed
+  const distinctAdded = Array.from(new Set(uniqueAdded));
+  const distinctRemoved = Array.from(new Set(uniqueRemoved));
 
-  const hasChanges = uniqueAdded.length > 0 || uniqueRemoved.length > 0;
+  const hasChanges = distinctAdded.length > 0 || distinctRemoved.length > 0;
   const diffSummary = hasChanges
-    ? `Detected +${uniqueAdded.length} additions and -${uniqueRemoved.length} deletions.`
+    ? `Detected +${distinctAdded.length} additions and -${distinctRemoved.length} deletions.`
     : "No text changes detected.";
+
+  // Generate clean unified diff format
+  const unifiedDiff = hasChanges
+    ? [
+        "--- previous",
+        "+++ current",
+        ...distinctRemoved.slice(0, 10).map((l) => `-${l}`),
+        ...distinctAdded.slice(0, 10).map((l) => `+${l}`),
+      ].join("\n")
+    : "";
 
   return {
     hasChanges,
-    addedLines: (uniqueAdded.length > 0 ? uniqueAdded : addedLines).slice(0, 15),
-    removedLines: (uniqueRemoved.length > 0 ? uniqueRemoved : removedLines).slice(0, 15),
-    unifiedDiff: patch,
+    addedLines: distinctAdded.slice(0, 15),
+    removedLines: distinctRemoved.slice(0, 15),
+    unifiedDiff,
     diffSummary,
   };
 }

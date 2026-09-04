@@ -142,8 +142,8 @@ export async function POST(request: Request) {
       orgId,
     );
 
-    // Asynchronously trigger initial baseline crawl (non-blocking)
-    void (async () => {
+    // Asynchronously trigger initial baseline crawl (pinned with Cloudflare waitUntil to avoid isolate freeze)
+    const baselineCrawlPromise = (async () => {
       try {
         const { runCompetitorCrawl } =
           await import("@/lib/services/crawler/engine");
@@ -162,6 +162,17 @@ export async function POST(request: Request) {
         );
       }
     })();
+
+    try {
+      const { getCloudflareContext } = require("@opennextjs/cloudflare");
+      const cf = getCloudflareContext();
+      if (cf?.ctx?.waitUntil) {
+        cf.ctx.waitUntil(baselineCrawlPromise);
+      }
+    } catch {
+      // Non-Cloudflare or dev environment
+      void baselineCrawlPromise;
+    }
 
     return NextResponse.json(
       { success: true, data: competitor },

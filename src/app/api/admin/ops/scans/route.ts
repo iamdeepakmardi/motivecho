@@ -121,6 +121,16 @@ export async function POST(request: Request) {
           forceScreenshot: false,
         });
 
+        try {
+          const { getCloudflareContext } = require("@opennextjs/cloudflare");
+          const cf = getCloudflareContext();
+          if (cf?.ctx?.waitUntil) {
+            cf.ctx.waitUntil(crawlPromise);
+          }
+        } catch {
+          // Dev / non-CF runtime
+        }
+
         const crawlResult = await Promise.race([
           crawlPromise,
           new Promise((resolve) =>

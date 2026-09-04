@@ -19,13 +19,30 @@ function getOrCreateDbClient() {
     return globalThis._db;
   }
 
-  const connStr = process.env.DATABASE_URL;
+  let connStr = process.env.DATABASE_URL;
+  let isHyperdrive = false;
+
+  // 1. Detect Cloudflare Hyperdrive edge connection pooling if available
+  try {
+    const { getCloudflareContext } = require("@opennextjs/cloudflare");
+    const cfContext = getCloudflareContext();
+    const hyperdrive = cfContext?.env?.HYPERDRIVE;
+    if (hyperdrive?.connectionString) {
+      connStr = hyperdrive.connectionString;
+      isHyperdrive = true;
+      console.log("[Database] Connected via Cloudflare Hyperdrive Edge Connection Pooler");
+    }
+  } catch {
+    // Standard serverless / local dev runtime fallback
+  }
+
   if (!connStr || connStr.includes("placeholder") || connStr.length < 10) {
     return null;
   }
 
   try {
     const isPooler =
+      isHyperdrive ||
       connStr.includes("pooler.supabase.com") ||
       connStr.includes(":6543") ||
       connStr.includes("pgbouncer=true");
@@ -36,12 +53,12 @@ function getOrCreateDbClient() {
         prepare: !isPooler, // Disable prepared statements when connecting through Supabase Transaction Pooler / Hyperdrive
         max: 1, // Single connection per isolate to avoid connection starvation/exhaustion in serverless edge
         idle_timeout: 1, // Aggressively close idle connections to prevent stale TCP sockets across isolate freezes
-        connect_timeout: 2, // Fail fast on connection attempts (2 seconds max)
-        max_lifetime: 15, // Cycle connections frequently to keep sockets healthy
+        connect_timeout: isHyperdrive ? 1 : 2, // Hyperdrive connects locally to edge proxy (<1ms)
+        max_lifetime: isHyperdrive ? 60 : 15, // Longer lifetime when pooled by Hyperdrive
         connection: {
           statement_timeout: 2500, // 2.5-second server-side timeout to avoid hung queries
         },
-        ssl: connStr.includes("localhost")
+        ssl: connStr.includes("localhost") || isHyperdrive
           ? false
           : { rejectUnauthorized: false },
       });

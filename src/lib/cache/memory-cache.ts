@@ -31,6 +31,12 @@ export const MemoryCache = {
   },
 
   set<T>(key: string, value: T, ttlSeconds: number = 30, tags: string[] = []): void {
+    // Strictly cap cache size to 300 entries max to preserve 128MB RAM limit
+    if (cache.size > 300) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey) cache.delete(oldestKey);
+    }
+
     cache.set(key, {
       value,
       expiresAt: Date.now() + ttlSeconds * 1000,
