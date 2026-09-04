@@ -69,14 +69,17 @@ export async function middleware(request: NextRequest) {
       return NextResponse.rewrite(url);
     }
 
-    // 4. Admin user navigating clean paths like /users, /vault, /monitoring
+    // 4. Admin user navigating clean paths like /users, /vault, /monitoring, /ops, /audit
     const adminDirectRoutes = [
       "/users",
       "/monitoring",
       "/settings",
       "/vault",
       "/billing",
+      "/tiering",
       "/competitors",
+      "/ops",
+      "/audit",
     ];
     if (
       adminDirectRoutes.some(

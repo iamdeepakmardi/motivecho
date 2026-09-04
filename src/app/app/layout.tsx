@@ -14,6 +14,8 @@ export default function AppShellLayout({
   const { syncFromBackend, setAuthState } = useAppStore();
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
+  const [isImpersonated, setIsImpersonated] = useState(false);
+  const [impersonatedEmail, setImpersonatedEmail] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -31,6 +33,11 @@ export default function AppShellLayout({
         const org = data.data?.organization;
 
         if (!isMounted) return;
+
+        if (user?.name?.includes("[Impersonated]")) {
+          setIsImpersonated(true);
+          setImpersonatedEmail(user?.email || "");
+        }
 
         setAuthState({
           isLoggedIn: true,
@@ -79,6 +86,25 @@ export default function AppShellLayout({
         <AppSidebar />
       </aside>
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        {isImpersonated && (
+          <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-300 px-4 py-1.5 text-xs flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+              <span>
+                <strong>Support Impersonation Active:</strong> Viewing tenant as{" "}
+                <code className="bg-black/40 px-1 py-0.5 rounded font-mono">{impersonatedEmail}</code>
+              </span>
+            </div>
+            <button
+              onClick={() => {
+                window.location.href = "/admin/audit";
+              }}
+              className="underline hover:text-white font-medium cursor-pointer"
+            >
+              Exit Impersonation &amp; Return to Admin
+            </button>
+          </div>
+        )}
         <Topbar />
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
           <div className="mx-auto max-w-6xl">{children}</div>

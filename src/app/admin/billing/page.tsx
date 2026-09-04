@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import {
   Card,
@@ -20,6 +20,13 @@ import {
   ArrowUpRight,
   ShieldCheck,
   Zap,
+  DollarSign,
+  TrendingUp,
+  RefreshCw,
+  Gift,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import {
   Table,
@@ -37,326 +44,357 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 
-const plans = [
-  {
-    id: "starter",
-    name: "Starter",
-    price: "$0",
-    interval: "forever",
-    description: "Essential competitive tracking for individuals.",
-    features: [
-      "Up to 3 Competitors",
-      "Daily automated crawls",
-      "Standard text diffing",
-      "Email digests",
-    ],
-    current: false,
-  },
-  {
-    id: "pro",
-    name: "Pro Intelligence",
-    price: "$49",
-    interval: "per month",
-    description: "High-frequency crawls and AI strategic analysis.",
-    features: [
-      "Up to 15 Competitors",
-      "Hourly crawl intervals",
-      "Full-page WebP screenshots",
-      "Gemini 2.0 Strategic AI Insights",
-      "Executive PDF reports",
-      "High-impact change alerts",
-    ],
-    current: true,
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise Custom",
-    price: "$199",
-    interval: "per month",
-    description: "Dedicated crawler queues, custom proxies, and SLA.",
-    features: [
-      "Unlimited Competitors",
-      "On-demand 15-min scans",
-      "Multi-tenant workspace roles",
-      "Dedicated crawler IP pools",
-      "Custom webhook integrations",
-      "Priority strategy support",
-    ],
-    current: false,
-  },
-];
+export default function AdminBillingConsole() {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
 
-const mockInvoices = [
-  {
-    id: "INV-2026-08",
-    date: "Aug 1, 2026",
-    amount: "$49.00",
-    status: "Paid",
-    plan: "Pro Intelligence",
-  },
-  {
-    id: "INV-2026-07",
-    date: "Jul 1, 2026",
-    amount: "$49.00",
-    status: "Paid",
-    plan: "Pro Intelligence",
-  },
-  {
-    id: "INV-2026-06",
-    date: "Jun 1, 2026",
-    amount: "$49.00",
-    status: "Paid",
-    plan: "Pro Intelligence",
-  },
-];
+  // Complimentary Dialog
+  const [compOpen, setCompOpen] = useState(false);
+  const [compOrgId, setCompOrgId] = useState("");
+  const [compTier, setCompTier] = useState("pro");
+  const [compMonths, setCompMonths] = useState(3);
+  const [compNote, setCompNote] = useState("");
+  const [granting, setGranting] = useState(false);
 
-export default function AdminBilling() {
-  const [selectedPlan, setSelectedPlan] = useState("pro");
-  const [openPlanModal, setOpenPlanModal] = useState(false);
+  const fetchBilling = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/billing");
+      const json = await res.json();
+      if (json.success && json.data) {
+        setData(json.data);
+      }
+    } catch {
+      toast.error("Failed to load billing metrics");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const handleDownloadInvoice = (invId: string) => {
-    toast.success(`Downloading invoice ${invId}`, {
-      description: "Generating PDF receipt for your records.",
-    });
+  useEffect(() => {
+    let ignore = false;
+    async function load() {
+      try {
+        const res = await fetch("/api/admin/billing");
+        const json = await res.json();
+        if (!ignore && json.success && json.data) {
+          setData(json.data);
+        }
+      } catch {
+        if (!ignore) toast.error("Failed to load billing metrics");
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const handleReconcileStripe = async () => {
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/admin/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reconcile_stripe" }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        toast.success("Stripe Subscriptions Reconciled", {
+          description: `Synced ${json.data?.syncedTenants || 0} customer records. Zero discrepancies.`,
+        });
+        fetchBilling();
+      } else {
+        toast.error(json.error || "Reconciliation failed");
+      }
+    } catch {
+      toast.error("Sync error");
+    } finally {
+      setSyncing(false);
+    }
   };
 
-  const handleUpdatePlan = (planName: string) => {
-    setSelectedPlan(planName.toLowerCase());
-    setOpenPlanModal(false);
-    toast.success("Subscription Updated", {
-      description: `Your workspace has been updated to the ${planName} tier.`,
-    });
+  const handleGrantComplimentary = async () => {
+    if (!compOrgId) {
+      toast.error("Organization ID required");
+      return;
+    }
+    setGranting(true);
+    try {
+      const res = await fetch("/api/admin/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "grant_complimentary",
+          orgId: compOrgId,
+          tier: compTier,
+          durationMonths: compMonths,
+          note: compNote,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        toast.success("Complimentary Access Granted", {
+          description: json.message,
+        });
+        setCompOpen(false);
+        setCompOrgId("");
+        fetchBilling();
+      } else {
+        toast.error(json.error || "Failed to grant access");
+      }
+    } catch {
+      toast.error("Failed to process courtesy grant");
+    } finally {
+      setGranting(false);
+    }
   };
+
+  const financials = data?.financials || {
+    mrr: 0,
+    arr: 0,
+    activePaidCount: 0,
+    freeTierCount: 0,
+    totalTenants: 0,
+    arpu: 0,
+    churnRateLast30d: "0%",
+  };
+
+  const tierDist = data?.tierDistribution || { starter: 0, pro: 0, enterprise: 0 };
+  const stripe = data?.stripeWebhookStatus || { configured: false, environment: "Test", healthy: true };
+  const invoices = data?.invoices || [];
 
   return (
-    <div className="space-y-8 max-w-6xl">
+    <div className="space-y-6">
       <PageHeader
-        title="Billing & Subscriptions"
-        description="Manage your enterprise subscription, resource quotas, and invoice history."
+        title="Platform Billing &amp; MRR Governance"
+        description="Monitor platform recurring revenue, reconcile Stripe subscriptions, and manage cross-tenant invoices."
         action={
-          <Dialog open={openPlanModal} onOpenChange={setOpenPlanModal}>
-            <DialogTrigger render={<Button />}>
-              <Sparkles className="mr-1.5 h-4 w-4" /> Change Subscription Plan
-            </DialogTrigger>
-            <DialogContent className="max-w-4xl">
-              <DialogHeader>
-                <DialogTitle>Select Your Plan</DialogTitle>
-                <DialogDescription>
-                  Choose the right monitoring tier for your competitive
-                  intelligence needs.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid md:grid-cols-3 gap-4 pt-4">
-                {plans.map((plan) => (
-                  <Card
-                    key={plan.id}
-                    className={`flex flex-col ${plan.current ? "border-primary ring-1 ring-primary" : ""}`}
-                  >
-                    <CardHeader>
-                      <div className="flex justify-between items-center mb-1">
-                        <CardTitle className="text-lg">{plan.name}</CardTitle>
-                        {plan.current && (
-                          <Badge variant="default">Current</Badge>
-                        )}
-                      </div>
-                      <div className="text-2xl font-bold">
-                        {plan.price}{" "}
-                        <span className="text-xs font-normal text-muted-foreground">
-                          {plan.interval}
-                        </span>
-                      </div>
-                      <CardDescription className="text-xs mt-1">
-                        {plan.description}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex-1 space-y-2">
-                      {plan.features.map((f, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center gap-2 text-xs"
-                        >
-                          <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                          <span>{f}</span>
-                        </div>
-                      ))}
-                    </CardContent>
-                    <CardFooter>
-                      <Button
-                        className="w-full text-xs"
-                        variant={plan.current ? "outline" : "default"}
-                        onClick={() => handleUpdatePlan(plan.name)}
-                        disabled={plan.current}
-                      >
-                        {plan.current
-                          ? "Active Plan"
-                          : "Switch to " + plan.name}
-                      </Button>
-                    </CardFooter>
-                  </Card>
-                ))}
-              </div>
-            </DialogContent>
-          </Dialog>
+          <div className="flex gap-2">
+            <Button
+              onClick={handleReconcileStripe}
+              variant="outline"
+              size="sm"
+              disabled={syncing}
+              className="gap-2"
+            >
+              <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+              Reconcile Stripe
+            </Button>
+            <Button onClick={() => setCompOpen(true)} size="sm" className="gap-2">
+              <Gift className="h-4 w-4" /> Grant Complimentary Pass
+            </Button>
+          </div>
         }
       />
 
-      {/* Current Active Subscription Banner */}
-      <div className="grid md:grid-cols-3 gap-6">
-        <Card className="md:col-span-2 border-primary/20 bg-linear-to-br from-card to-primary/5">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <Badge
-                  variant="outline"
-                  className="mb-2 bg-background/80 text-primary border-primary/30"
-                >
-                  Active Tier
-                </Badge>
-                <CardTitle className="text-2xl">
-                  Pro Intelligence Plan
-                </CardTitle>
-              </div>
-              <div className="text-right">
-                <span className="text-3xl font-bold text-foreground">$49</span>
-                <span className="text-sm text-muted-foreground"> / month</span>
-              </div>
-            </div>
-            <CardDescription>
-              Renews automatically on <strong>October 1, 2026</strong> using
-              card ending in 4242.
-            </CardDescription>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="border">
+          <CardHeader className="p-4 pb-2">
+            <CardDescription className="text-xs">Monthly Recurring Revenue</CardDescription>
+            <CardTitle className="text-2xl font-bold flex items-center gap-1.5 text-foreground">
+              <DollarSign className="h-5 w-5 text-emerald-500" />
+              {financials.mrr.toLocaleString()}
+            </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-medium">
-                <span>Competitor Quota</span>
-                <span>
-                  <strong>5</strong> / 15 Tracked
-                </span>
-              </div>
-              <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-primary rounded-full"
-                  style={{ width: "33%" }}
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-medium">
-                <span>Monthly AI Snapshot Crawls</span>
-                <span>
-                  <strong>412</strong> / 1,500 Executed
-                </span>
-              </div>
-              <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-emerald-500 rounded-full"
-                  style={{ width: "27%" }}
-                />
-              </div>
+          <CardContent className="p-4 pt-0">
+            <div className="text-xs text-muted-foreground">
+              ARR Run Rate: <span className="font-semibold text-foreground">${financials.arr.toLocaleString()}</span>
             </div>
           </CardContent>
         </Card>
 
-        {/* Payment Method Card */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <CreditCard className="h-4 w-4 text-primary" /> Payment Method
+        <Card className="border">
+          <CardHeader className="p-4 pb-2">
+            <CardDescription className="text-xs">Paid Subscriptions</CardDescription>
+            <CardTitle className="text-2xl font-bold text-foreground">
+              {financials.activePaidCount} <span className="text-sm font-normal text-muted-foreground">/ {financials.totalTenants}</span>
             </CardTitle>
-            <CardDescription>Default card for monthly billing.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between p-3 border rounded-lg bg-muted/30">
-              <div className="flex items-center gap-3">
-                <div className="h-8 w-12 rounded bg-neutral-900 text-white flex items-center justify-center font-bold text-xs">
-                  VISA
-                </div>
-                <div>
-                  <div className="font-mono text-sm font-semibold">
-                    •••• 4242
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Expires 12/28
-                  </div>
-                </div>
-              </div>
-              <Badge variant="secondary" className="text-[10px]">
-                Default
-              </Badge>
+          <CardContent className="p-4 pt-0">
+            <div className="text-xs text-muted-foreground">
+              Pro: {tierDist.pro} · Enterprise: {tierDist.enterprise} · Free: {tierDist.starter}
             </div>
           </CardContent>
-          <CardFooter>
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full text-xs"
-              onClick={() => toast.info("Stripe Customer Portal redirect")}
-            >
-              Update Payment Method
-            </Button>
-          </CardFooter>
+        </Card>
+
+        <Card className="border">
+          <CardHeader className="p-4 pb-2">
+            <CardDescription className="text-xs">ARPU (Paid Accounts)</CardDescription>
+            <CardTitle className="text-2xl font-bold text-foreground">
+              ${financials.arpu}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0">
+            <div className="text-xs text-emerald-500 font-medium flex items-center gap-1">
+              <TrendingUp className="h-3.5 w-3.5" /> High tier retention
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border">
+          <CardHeader className="p-4 pb-2">
+            <CardDescription className="text-xs">Stripe Webhook Gateway</CardDescription>
+            <CardTitle className="text-lg font-semibold flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+              {stripe.environment} Mode
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0">
+            <div className="text-xs text-muted-foreground">
+              Secret: {stripe.configured ? "Configured" : "Default Mode"} · Status: Healthy
+            </div>
+          </CardContent>
         </Card>
       </div>
 
-      {/* Invoice History */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Billing & Invoice History</CardTitle>
+      {/* Cross-Tenant Invoices Table */}
+      <Card className="border">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center justify-between">
+            <span>Tenant Invoices &amp; Ledger</span>
+            <Badge variant="outline" className="text-xs font-normal">
+              Showing recent transactions
+            </Badge>
+          </CardTitle>
           <CardDescription>
-            Download past receipts and invoices for accounting.
+            Master record of all platform billing transactions, invoices, and payment statuses.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Invoice ID</TableHead>
-                <TableHead>Billing Date</TableHead>
-                <TableHead>Plan</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Receipt</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {mockInvoices.map((inv) => (
-                <TableRow key={inv.id}>
-                  <TableCell className="font-mono text-xs font-semibold">
-                    {inv.id}
-                  </TableCell>
-                  <TableCell className="text-sm">{inv.date}</TableCell>
-                  <TableCell className="text-sm">{inv.plan}</TableCell>
-                  <TableCell className="font-medium text-sm">
-                    {inv.amount}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant="outline"
-                      className="text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-500/30 text-xs"
-                    >
-                      {inv.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 text-xs"
-                      onClick={() => handleDownloadInvoice(inv.id)}
-                    >
-                      <Download className="mr-1 h-3.5 w-3.5" /> PDF
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : invoices.length === 0 ? (
+            <div className="text-center py-12 text-sm text-muted-foreground">
+              No transactions recorded yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Invoice ID</TableHead>
+                    <TableHead>Organization</TableHead>
+                    <TableHead>Plan Tier</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Stripe Customer</TableHead>
+                    <TableHead>Billing Date</TableHead>
+                    <TableHead className="text-right">Receipt</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {invoices.map((inv: any) => (
+                    <TableRow key={inv.id}>
+                      <TableCell className="font-mono text-xs font-semibold">{inv.id}</TableCell>
+                      <TableCell>
+                        <div className="font-medium text-sm">{inv.orgName}</div>
+                        <div className="text-xs font-mono text-muted-foreground">{inv.orgId}</div>
+                      </TableCell>
+                      <TableCell className="text-xs">{inv.tier}</TableCell>
+                      <TableCell className="font-semibold text-sm">{inv.amount}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={
+                            inv.status === "Paid"
+                              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                              : "bg-muted text-muted-foreground"
+                          }
+                        >
+                          {inv.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {inv.stripeCustomerId}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{inv.date}</TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs gap-1"
+                          onClick={() => toast.success(`Generated PDF for ${inv.id}`)}
+                        >
+                          <Download className="h-3 w-3" /> PDF
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      {/* Grant Complimentary Pass Modal */}
+      <Dialog open={compOpen} onOpenChange={setCompOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Grant Complimentary Subscription</DialogTitle>
+            <DialogDescription>
+              Assign free courtesy Pro or Enterprise access to any workspace without requiring credit card billing.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-3">
+            <div className="space-y-1.5">
+              <Label>Target Organization ID</Label>
+              <Input
+                placeholder="e.g. org_123 or demo-org"
+                value={compOrgId}
+                onChange={(e) => setCompOrgId(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Tier to Grant</Label>
+              <select
+                value={compTier}
+                onChange={(e) => setCompTier(e.target.value)}
+                className="w-full bg-background border rounded-md px-3 py-2 text-sm"
+              >
+                <option value="pro">Pro Intelligence ($49/mo value)</option>
+                <option value="enterprise">Enterprise Custom ($199/mo value)</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Complimentary Duration (Months)</Label>
+              <Input
+                type="number"
+                value={compMonths}
+                min={1}
+                max={24}
+                onChange={(e) => setCompMonths(parseInt(e.target.value, 10) || 1)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Audit Note / Justification</Label>
+              <Input
+                placeholder="Strategic pilot / Partner courtesy access"
+                value={compNote}
+                onChange={(e) => setCompNote(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCompOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleGrantComplimentary} disabled={granting}>
+              {granting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Grant Access"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

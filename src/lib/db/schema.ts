@@ -15,6 +15,8 @@ export const organizations = pgTable("organizations", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   tier: varchar("tier", { length: 32 }).notNull().default("pro"),
+  status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "suspended"
+  maxCompetitorsLimit: integer("max_competitors_limit"),
   vaultUnlockedUntil: timestamp("vault_unlocked_until", { withTimezone: true }),
   industry: text("industry"),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
@@ -451,3 +453,14 @@ export const auditLogs = pgTable(
     index("audit_logs_created_idx").on(table.createdAt),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Platform Settings & Runtime Controls
+// ---------------------------------------------------------------------------
+export const platformSettings = pgTable("platform_settings", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
