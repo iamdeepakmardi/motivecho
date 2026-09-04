@@ -52,7 +52,7 @@ describe("Platform Superadmin RBAC & Secret Resolution", () => {
   });
 
   it("denies access to tenant owner who is not in superadmin list in production", () => {
-    process.env.NODE_ENV = "production";
+    (process.env as any).NODE_ENV = "production";
     process.env.SUPERADMIN_EMAIL = "root@motivecho.com";
 
     // Tenant owner has role "admin" in database, but is not a platform superadmin

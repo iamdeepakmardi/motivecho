@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { addDays } from "date-fns";
 import { safeIsoStringOrNull } from "@/lib/utils";
 import { requireAdmin } from "@/lib/auth/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export interface AdminUserVaultItem {
   id: string;
@@ -34,13 +35,75 @@ export async function GET(request: Request) {
   try {
     await requireAdmin(request);
 
+    // 1. Primary: Supabase PostgREST (HTTPS fetch - fast and non-blocking in Cloudflare Workers)
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      try {
+        const [{ data: orgs, error: oErr }, { data: users, error: uErr }] =
+          await Promise.all([
+            supabase.from("organizations").select("*"),
+            supabase.from("users").select("*"),
+          ]);
+
+        if (!oErr && orgs && orgs.length > 0) {
+          const orgUsersMap = new Map<string, any[]>();
+          (users || []).forEach((u: any) => {
+            const list = orgUsersMap.get(u.org_id) || [];
+            list.push(u);
+            orgUsersMap.set(u.org_id, list);
+          });
+
+          const list: AdminUserVaultItem[] = [];
+          for (const org of orgs) {
+            const isUnlocked = Boolean(
+              org.vault_unlocked_until && new Date(org.vault_unlocked_until) > new Date()
+            );
+            const orgUsers = orgUsersMap.get(org.id) || [];
+            if (orgUsers.length > 0) {
+              for (const u of orgUsers) {
+                list.push({
+                  id: u.id,
+                  name: u.name,
+                  email: u.email,
+                  orgId: org.id,
+                  orgName: org.name,
+                  tier: org.tier,
+                  isVaultUnlocked: isUnlocked,
+                  vaultUnlockedUntil: safeIsoStringOrNull(org.vault_unlocked_until),
+                });
+              }
+            } else {
+              list.push({
+                id: `org-user-${org.id}`,
+                name: org.name,
+                email: "admin@" + org.name.toLowerCase().replace(/\s+/g, "") + ".com",
+                orgId: org.id,
+                orgName: org.name,
+                tier: org.tier,
+                isVaultUnlocked: isUnlocked,
+                vaultUnlockedUntil: safeIsoStringOrNull(org.vault_unlocked_until),
+              });
+            }
+          }
+          return NextResponse.json({ success: true, data: list });
+        }
+      } catch (sbErr) {
+        console.warn("[AdminUsers] Supabase query notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Drizzle live query with fail-fast timeout
     if (db) {
       try {
-        const orgs = await db.query.organizations.findMany({
-          with: {
-            users: true,
-          },
-        });
+        const orgs = await withDbTimeout(
+          db.query.organizations.findMany({
+            with: {
+              users: true,
+            },
+          }),
+          2000,
+          null,
+        );
 
         if (orgs && orgs.length > 0) {
           const list: AdminUserVaultItem[] = [];
@@ -104,14 +167,34 @@ export async function POST(request: Request) {
 
     const expiryDate = action === "grant" ? addDays(new Date(), durationDays) : null;
 
+    // 1. Update in Supabase PostgREST
+    const supabase = getSupabaseAdmin();
+    if (supabase && orgId) {
+      try {
+        await supabase
+          .from("organizations")
+          .update({
+            vault_unlocked_until: expiryDate ? expiryDate.toISOString() : null,
+          })
+          .eq("id", orgId);
+      } catch (sbErr) {
+        console.warn("[AdminUsers POST] Supabase update notice:", sbErr);
+      }
+    }
+
+    // 2. Update in Drizzle if available
     if (db && orgId) {
       try {
-        await db
-          .update(schema.organizations)
-          .set({
-            vaultUnlockedUntil: expiryDate,
-          })
-          .where(eq(schema.organizations.id, orgId));
+        await withDbTimeout(
+          db
+            .update(schema.organizations)
+            .set({
+              vaultUnlockedUntil: expiryDate,
+            })
+            .where(eq(schema.organizations.id, orgId)),
+          2000,
+          null,
+        );
       } catch (err) {
         console.warn("[AdminUsers] DB update fallback:", err);
       }

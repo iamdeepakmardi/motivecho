@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, desc, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth/server";
 
@@ -7,98 +7,52 @@ export async function GET(request: Request) {
   try {
     await requireAdmin(request);
 
-    if (db) {
-      try {
-        // Fetch organizations
-        const orgs = await db.query.organizations.findMany({
-          orderBy: [desc(schema.organizations.createdAt)],
-        });
-
-        // Aggregate counts: competitors, members, pages
-        const [allCompetitors, allUsers, allPages] = await Promise.all([
-          db.query.competitors.findMany({
-            columns: { id: true, orgId: true },
-          }),
-          db.query.users.findMany({
-            columns: { id: true, orgId: true, email: true },
-          }),
-          db.query.competitorPages.findMany({
-            columns: { id: true, competitorId: true },
-          }),
-        ]);
-
-        // Map competitorId to orgId
-        const compOrgMap = new Map<string, string>();
-        allCompetitors.forEach((c) => {
-          if (c.orgId) compOrgMap.set(c.id, c.orgId);
-        });
-
-        // Aggregate metrics per org
-        const data = orgs.map((org) => {
-          const compCount = allCompetitors.filter((c) => c.orgId === org.id).length;
-          const userCount = allUsers.filter((u) => u.orgId === org.id).length;
-          const pageCount = allPages.filter((p) => compOrgMap.get(p.competitorId) === org.id).length;
-
-          // Find primary owner
-          const owner = allUsers.find((u) => u.orgId === org.id);
-
-          return {
-            id: org.id,
-            name: org.name,
-            tier: org.tier,
-            status: org.status || "active",
-            industry: org.industry || "General",
-            maxCompetitorsLimit: org.maxCompetitorsLimit || (org.tier === "starter" ? 3 : org.tier === "pro" ? 15 : 999),
-            vaultUnlockedUntil: org.vaultUnlockedUntil,
-            onboardingCompleted: org.onboardingCompleted,
-            createdAt: org.createdAt,
-            metrics: {
-              competitorsCount: compCount,
-              membersCount: userCount,
-              monitoredPagesCount: pageCount,
-              estimatedMonthlySpend: org.tier === "starter" ? 0 : org.tier === "pro" ? 49 : 199,
-            },
-            ownerEmail: owner?.email || "owner@motivecho.com",
-          };
-        });
-
-        return NextResponse.json({
-          success: true,
-          data,
-        });
-      } catch (dbErr) {
-        console.warn("[Admin Tenants] Database query fallback:", dbErr);
-      }
-    }
-
-    // Attempt Supabase PostgREST query if Drizzle didn't return
+    // 1. Primary: Supabase PostgREST (HTTPS fetch - fast and non-blocking in Cloudflare Workers)
     const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
     if (supabase) {
       try {
-        const { data: orgs } = await supabase
-          .from("organizations")
-          .select("*")
-          .order("created_at", { ascending: false });
+        const [{ data: orgs, error: oErr }, { data: allCompetitors }, { data: allUsers }, { data: allPages }] =
+          await Promise.all([
+            supabase
+              .from("organizations")
+              .select("*")
+              .order("created_at", { ascending: false }),
+            supabase.from("competitors").select("id, org_id"),
+            supabase.from("users").select("id, org_id, email"),
+            supabase.from("competitor_pages").select("id, competitor_id"),
+          ]);
 
-        if (orgs && orgs.length > 0) {
-          const data = orgs.map((org: any) => ({
-            id: org.id,
-            name: org.name,
-            tier: org.tier || "pro",
-            status: org.status || "active",
-            industry: org.industry || "General",
-            maxCompetitorsLimit: org.max_competitors_limit || (org.tier === "starter" ? 3 : org.tier === "pro" ? 15 : 999),
-            vaultUnlockedUntil: org.vault_unlocked_until,
-            onboardingCompleted: org.onboarding_completed,
-            createdAt: org.created_at,
-            metrics: {
-              competitorsCount: 1,
-              membersCount: 1,
-              monitoredPagesCount: 2,
-              estimatedMonthlySpend: org.tier === "starter" ? 0 : org.tier === "pro" ? 49 : 199,
-            },
-            ownerEmail: "owner@motivecho.com",
-          }));
+        if (!oErr && orgs && orgs.length > 0) {
+          const compOrgMap = new Map<string, string>();
+          (allCompetitors || []).forEach((c: any) => {
+            if (c.org_id) compOrgMap.set(c.id, c.org_id);
+          });
+
+          const data = orgs.map((org: any) => {
+            const compCount = (allCompetitors || []).filter((c: any) => c.org_id === org.id).length;
+            const userCount = (allUsers || []).filter((u: any) => u.org_id === org.id).length;
+            const pageCount = (allPages || []).filter((p: any) => compOrgMap.get(p.competitor_id) === org.id).length;
+            const owner = (allUsers || []).find((u: any) => u.org_id === org.id);
+
+            return {
+              id: org.id,
+              name: org.name,
+              tier: org.tier || "pro",
+              status: org.status || "active",
+              industry: org.industry || "General",
+              maxCompetitorsLimit: org.max_competitors_limit || (org.tier === "starter" ? 3 : org.tier === "pro" ? 15 : 999),
+              vaultUnlockedUntil: org.vault_unlocked_until,
+              onboardingCompleted: org.onboarding_completed,
+              createdAt: org.created_at,
+              metrics: {
+                competitorsCount: compCount,
+                membersCount: userCount,
+                monitoredPagesCount: pageCount,
+                estimatedMonthlySpend: org.tier === "starter" ? 0 : org.tier === "pro" ? 49 : 199,
+              },
+              ownerEmail: owner?.email || "owner@motivecho.com",
+            };
+          });
 
           return NextResponse.json({
             success: true,
@@ -106,7 +60,78 @@ export async function GET(request: Request) {
           });
         }
       } catch (sbErr) {
-        console.warn("[Admin Tenants] Supabase fallback error:", sbErr);
+        console.warn("[Admin Tenants] Supabase query notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Drizzle live query with fail-fast timeout
+    if (db) {
+      try {
+        const orgs = await withDbTimeout(
+          db.query.organizations.findMany({
+            orderBy: [desc(schema.organizations.createdAt)],
+          }),
+          2000,
+          null,
+        );
+
+        if (orgs && orgs.length > 0) {
+          const [allCompetitors, allUsers, allPages] = await Promise.all([
+            withDbTimeout(
+              db.query.competitors.findMany({ columns: { id: true, orgId: true } }),
+              1500,
+              [],
+            ),
+            withDbTimeout(
+              db.query.users.findMany({ columns: { id: true, orgId: true, email: true } }),
+              1500,
+              [],
+            ),
+            withDbTimeout(
+              db.query.competitorPages.findMany({ columns: { id: true, competitorId: true } }),
+              1500,
+              [],
+            ),
+          ]);
+
+          const compOrgMap = new Map<string, string>();
+          (allCompetitors || []).forEach((c) => {
+            if (c.orgId) compOrgMap.set(c.id, c.orgId);
+          });
+
+          const data = orgs.map((org) => {
+            const compCount = (allCompetitors || []).filter((c) => c.orgId === org.id).length;
+            const userCount = (allUsers || []).filter((u) => u.orgId === org.id).length;
+            const pageCount = (allPages || []).filter((p) => compOrgMap.get(p.competitorId) === org.id).length;
+            const owner = (allUsers || []).find((u) => u.orgId === org.id);
+
+            return {
+              id: org.id,
+              name: org.name,
+              tier: org.tier,
+              status: org.status || "active",
+              industry: org.industry || "General",
+              maxCompetitorsLimit: org.maxCompetitorsLimit || (org.tier === "starter" ? 3 : org.tier === "pro" ? 15 : 999),
+              vaultUnlockedUntil: org.vaultUnlockedUntil,
+              onboardingCompleted: org.onboardingCompleted,
+              createdAt: org.createdAt,
+              metrics: {
+                competitorsCount: compCount,
+                membersCount: userCount,
+                monitoredPagesCount: pageCount,
+                estimatedMonthlySpend: org.tier === "starter" ? 0 : org.tier === "pro" ? 49 : 199,
+              },
+              ownerEmail: owner?.email || "owner@motivecho.com",
+            };
+          });
+
+          return NextResponse.json({
+            success: true,
+            data,
+          });
+        }
+      } catch (dbErr) {
+        console.warn("[Admin Tenants] Database query fallback:", dbErr);
       }
     }
 

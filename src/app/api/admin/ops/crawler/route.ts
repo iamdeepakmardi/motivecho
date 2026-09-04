@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { desc, count, sql, eq } from "drizzle-orm";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export async function GET(request: Request) {
   try {
@@ -14,22 +15,68 @@ export async function GET(request: Request) {
     let averageDurationMs = 1240;
     let recentRuns: any[] = [];
 
-    if (db) {
+    // 1. Primary: Supabase PostgREST (HTTPS fetch - fast and non-blocking in Cloudflare Workers)
+    const supabase = getSupabaseAdmin();
+    let loadedFromSupabase = false;
+
+    if (supabase) {
       try {
-        const runs = await db.query.crawlRuns.findMany({
-          limit: 30,
-          orderBy: [desc(schema.crawlRuns.startedAt)],
-        });
-        recentRuns = runs;
-        totalCrawlRuns = runs.length;
-        successfulCrawls = runs.filter(
-          (r) => r.status === "completed" || r.status === "no_change",
-        ).length;
-        failedCrawls = runs.filter((r) => r.status === "failed").length;
-        activeCrawlerSessions = runs.filter(
-          (r) => r.status === "crawling" || r.status === "pending",
-        ).length;
-        if (runs.length > 0) {
+        const { data: sbRuns, error: sbErr } = await supabase
+          .from("crawl_runs")
+          .select("*")
+          .order("started_at", { ascending: false })
+          .limit(30);
+
+        if (!sbErr && sbRuns) {
+          recentRuns = sbRuns;
+          totalCrawlRuns = sbRuns.length;
+          successfulCrawls = sbRuns.filter(
+            (r: any) => r.status === "completed" || r.status === "no_change",
+          ).length;
+          failedCrawls = sbRuns.filter((r: any) => r.status === "failed").length;
+          activeCrawlerSessions = sbRuns.filter(
+            (r: any) => r.status === "crawling" || r.status === "pending",
+          ).length;
+          const finished = sbRuns.filter(
+            (r: any) => (r.execution_duration_ms || r.executionDurationMs || 0) > 0,
+          );
+          if (finished.length > 0) {
+            averageDurationMs = Math.round(
+              finished.reduce(
+                (acc: number, r: any) =>
+                  acc + (r.execution_duration_ms || r.executionDurationMs || 0),
+                0,
+              ) / finished.length,
+            );
+          }
+          loadedFromSupabase = true;
+        }
+      } catch (sbErr) {
+        console.warn("[Ops Crawler] Supabase runs query notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Drizzle live connection with fail-fast timeout
+    if (!loadedFromSupabase && db) {
+      try {
+        const runs = await withDbTimeout(
+          db.query.crawlRuns.findMany({
+            limit: 30,
+            orderBy: [desc(schema.crawlRuns.startedAt)],
+          }),
+          2000,
+          [],
+        );
+        if (runs && runs.length > 0) {
+          recentRuns = runs;
+          totalCrawlRuns = runs.length;
+          successfulCrawls = runs.filter(
+            (r) => r.status === "completed" || r.status === "no_change",
+          ).length;
+          failedCrawls = runs.filter((r) => r.status === "failed").length;
+          activeCrawlerSessions = runs.filter(
+            (r) => r.status === "crawling" || r.status === "pending",
+          ).length;
           const finished = runs.filter((r) => (r.executionDurationMs || 0) > 0);
           if (finished.length > 0) {
             averageDurationMs = Math.round(

@@ -1,23 +1,64 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { desc, eq } from "drizzle-orm";
 import { runCompetitorCrawl } from "@/lib/services/crawler/engine";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { safeIsoString } from "@/lib/utils";
 
 export async function GET(request: Request) {
   try {
     await requireAdmin(request);
 
     let failedScans: any[] = [];
+    let loadedFromSupabase = false;
 
-    if (db) {
+    // 1. Primary: Supabase PostgREST (HTTPS fetch - fast and non-blocking in Cloudflare Workers)
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
       try {
-        const runs = await db.query.crawlRuns.findMany({
-          where: eq(schema.crawlRuns.status, "failed"),
-          limit: 50,
-          orderBy: [desc(schema.crawlRuns.startedAt)],
-        });
-        failedScans = runs;
+        const { data: sbFailedRuns, error: sbErr } = await supabase
+          .from("crawl_runs")
+          .select("*")
+          .eq("status", "failed")
+          .order("started_at", { ascending: false })
+          .limit(50);
+
+        if (!sbErr && sbFailedRuns && sbFailedRuns.length > 0) {
+          failedScans = sbFailedRuns.map((r: any) => ({
+            id: r.id,
+            competitorId: r.competitor_id || r.competitorId,
+            competitorName: r.competitor_name || r.competitorName,
+            pageId: r.page_id || r.pageId,
+            url: r.url,
+            status: r.status,
+            httpStatus: r.http_status || r.httpStatus || 500,
+            errorMessage: r.error_message || r.errorMessage,
+            executionDurationMs: r.execution_duration_ms || r.executionDurationMs,
+            startedAt: safeIsoString(r.started_at || r.startedAt),
+          }));
+          loadedFromSupabase = true;
+        }
+      } catch (sbErr) {
+        console.warn("[Ops Scans] Supabase query notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Drizzle live connection with fail-fast timeout
+    if (!loadedFromSupabase && db) {
+      try {
+        const runs = await withDbTimeout(
+          db.query.crawlRuns.findMany({
+            where: eq(schema.crawlRuns.status, "failed"),
+            limit: 50,
+            orderBy: [desc(schema.crawlRuns.startedAt)],
+          }),
+          2000,
+          [],
+        );
+        if (runs && runs.length > 0) {
+          failedScans = runs;
+        }
       } catch (err) {
         console.warn("[Ops Scans] Failed scans query fallback:", err);
       }

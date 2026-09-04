@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { desc, eq, and, sql } from "drizzle-orm";
 import { createSessionToken } from "@/lib/auth/session";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { safeIsoString } from "@/lib/utils";
 
 export async function GET(request: Request) {
   try {
@@ -13,18 +15,59 @@ export async function GET(request: Request) {
     const limit = parseInt(url.searchParams.get("limit") || "50", 10);
 
     let logs: any[] = [];
+    let loadedFromSupabase = false;
 
-    if (db) {
+    // 1. Primary: Supabase PostgREST (HTTPS fetch - fast and non-blocking in Cloudflare Workers)
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      try {
+        let query = supabase
+          .from("audit_logs")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(limit);
+
+        if (actor) query = query.eq("actor_email", actor);
+        if (action) query = query.eq("action", action);
+
+        const { data: sbLogs, error: sbErr } = await query;
+        if (!sbErr && sbLogs && sbLogs.length > 0) {
+          logs = sbLogs.map((l: any) => ({
+            id: l.id,
+            action: l.action,
+            actorEmail: l.actor_email || l.actorEmail,
+            targetType: l.target_type || l.targetType,
+            targetId: l.target_id || l.targetId,
+            details: l.details,
+            ipAddress: l.ip_address || l.ipAddress,
+            createdAt: safeIsoString(l.created_at || l.createdAt),
+          }));
+          loadedFromSupabase = true;
+        }
+      } catch (sbErr) {
+        console.warn("[Admin Audit] Supabase query notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Drizzle live query with fail-fast timeout
+    if (!loadedFromSupabase && db) {
       try {
         const queryConditions = [];
         if (actor) queryConditions.push(eq(schema.auditLogs.actorEmail, actor));
         if (action) queryConditions.push(eq(schema.auditLogs.action, action));
 
-        logs = await db.query.auditLogs.findMany({
-          where: queryConditions.length > 0 ? and(...queryConditions) : undefined,
-          limit,
-          orderBy: [desc(schema.auditLogs.createdAt)],
-        });
+        const drizzleLogs = await withDbTimeout(
+          db.query.auditLogs.findMany({
+            where: queryConditions.length > 0 ? and(...queryConditions) : undefined,
+            limit,
+            orderBy: [desc(schema.auditLogs.createdAt)],
+          }),
+          2000,
+          [],
+        );
+        if (drizzleLogs && drizzleLogs.length > 0) {
+          logs = drizzleLogs;
+        }
       } catch (err) {
         console.warn("[Admin Audit] Query fallback:", err);
       }
@@ -92,22 +135,45 @@ export async function POST(request: Request) {
 
     const token = await createSessionToken(impersonationUser, 3600);
 
-    // Audit log this sensitive action
+    // Audit log this sensitive action in Supabase PostgREST
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      try {
+        await supabase.from("audit_logs").insert({
+          id: `audit-imp-${Date.now()}`,
+          org_id: targetOrgId || "demo-org",
+          user_id: session.user.id,
+          action: "auth.impersonation_started",
+          actor_email: session.user.email,
+          target_type: "member",
+          target_id: targetUserId,
+          details: { impersonatedEmail: targetEmail },
+          created_at: new Date().toISOString(),
+        });
+      } catch (sbErr) {
+        console.warn("[Audit Impersonation] Supabase notice:", sbErr);
+      }
+    }
+
     if (db) {
       try {
-        await db.insert(schema.auditLogs).values({
-          id: `audit-imp-${Date.now()}`,
-          orgId: targetOrgId || "demo-org",
-          userId: session.user.id,
-          action: "auth.impersonation_started",
-          actorEmail: session.user.email,
-          targetType: "member",
-          targetId: targetUserId,
-          details: { impersonatedEmail: targetEmail },
-          createdAt: new Date(),
-        });
+        await withDbTimeout(
+          db.insert(schema.auditLogs).values({
+            id: `audit-imp-${Date.now()}`,
+            orgId: targetOrgId || "demo-org",
+            userId: session.user.id,
+            action: "auth.impersonation_started",
+            actorEmail: session.user.email,
+            targetType: "member",
+            targetId: targetUserId,
+            details: { impersonatedEmail: targetEmail },
+            createdAt: new Date(),
+          }),
+          2000,
+          null,
+        );
       } catch (err) {
-        console.warn("[Audit Impersonation] Failed to record:", err);
+        console.warn("[Audit Impersonation] Failed to record in Drizzle:", err);
       }
     }
 

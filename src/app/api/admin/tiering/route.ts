@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth/server";
 
@@ -66,35 +66,41 @@ export async function GET(request: Request) {
     let tiers = DEFAULT_TIERS;
     let loaded = false;
 
-    if (db) {
+    // 1. Primary: Supabase PostgREST (HTTPS fetch - fast and non-blocking in Cloudflare Workers)
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    if (supabase) {
       try {
-        const row = await db.query.platformSettings.findFirst({
-          where: eq(schema.platformSettings.key, "plan_tiers"),
-        });
+        const { data, error: sbErr } = await supabase
+          .from("platform_settings")
+          .select("value")
+          .eq("key", "plan_tiers")
+          .maybeSingle();
+
+        if (!sbErr && data && data.value && typeof data.value === "object") {
+          tiers = { ...DEFAULT_TIERS, ...(data.value as Record<string, PlanTierConfig>) };
+          loaded = true;
+        }
+      } catch (sbErr) {
+        console.warn("[Admin Tiering GET] Supabase read notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Drizzle live query with fail-fast timeout
+    if (!loaded && db) {
+      try {
+        const row = await withDbTimeout(
+          db.query.platformSettings.findFirst({
+            where: eq(schema.platformSettings.key, "plan_tiers"),
+          }),
+          2000,
+          null,
+        );
         if (row && row.value && typeof row.value === "object") {
           tiers = { ...DEFAULT_TIERS, ...(row.value as Record<string, PlanTierConfig>) };
           loaded = true;
         }
       } catch (err) {
         console.warn("[Admin Tiering GET] Settings read fallback:", err);
-      }
-    }
-
-    if (!loaded) {
-      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
-      if (supabase) {
-        try {
-          const { data } = await supabase
-            .from("platform_settings")
-            .select("value")
-            .eq("key", "plan_tiers")
-            .maybeSingle();
-          if (data && data.value && typeof data.value === "object") {
-            tiers = { ...DEFAULT_TIERS, ...(data.value as Record<string, PlanTierConfig>) };
-          }
-        } catch (sbErr) {
-          console.warn("[Admin Tiering GET] Supabase read fallback:", sbErr);
-        }
       }
     }
 

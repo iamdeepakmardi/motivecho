@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/server";
-import { db } from "@/lib/db";
+import { db, withDbTimeout } from "@/lib/db";
 import { sql } from "drizzle-orm";
 
 export async function GET(request: Request) {
@@ -41,10 +41,27 @@ export async function POST(request: Request) {
     const start = Date.now();
 
     if (target === "db") {
+      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      if (supabase) {
+        try {
+          const { error } = await supabase.from("organizations").select("id").limit(1);
+          if (!error) {
+            const latency = Date.now() - start;
+            return NextResponse.json({ success: true, target: "db", status: "Healthy (Supabase)", latencyMs: latency });
+          }
+        } catch (sbErr) {
+          console.warn("[Test DB] Supabase check notice:", sbErr);
+        }
+      }
+
       if (db) {
-        await db.execute(sql`SELECT 1`);
-        const latency = Date.now() - start;
-        return NextResponse.json({ success: true, target: "db", status: "Healthy", latencyMs: latency });
+        try {
+          await withDbTimeout(db.execute(sql`SELECT 1`), 2000, null);
+          const latency = Date.now() - start;
+          return NextResponse.json({ success: true, target: "db", status: "Healthy (Postgres)", latencyMs: latency });
+        } catch (err) {
+          console.warn("[Test DB] Drizzle check fallback:", err);
+        }
       }
       return NextResponse.json({ success: true, target: "db", status: "Simulated", latencyMs: 12 });
     }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth/server";
 
@@ -8,25 +8,33 @@ export async function GET(request: Request) {
     await requireAdmin(request);
 
     let orgs: any[] = [];
-    if (db) {
+
+    // 1. Primary: Supabase PostgREST (HTTPS fetch - fast & non-blocking)
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    if (supabase) {
       try {
-        orgs = await db.query.organizations.findMany();
-      } catch (dbErr) {
-        console.warn("[Admin Billing] Database query fallback:", dbErr);
+        const { data, error: sbErr } = await supabase.from("organizations").select("*");
+        if (!sbErr && data && data.length > 0) {
+          orgs = data;
+        }
+      } catch (sbErr) {
+        console.warn("[Admin Billing] Supabase organizations read notice:", sbErr);
       }
     }
 
-    if (orgs.length === 0) {
-      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
-      if (supabase) {
-        try {
-          const { data } = await supabase.from("organizations").select("*");
-          if (data && data.length > 0) {
-            orgs = data;
-          }
-        } catch (sbErr) {
-          console.warn("[Admin Billing] Supabase organizations read fallback:", sbErr);
+    // 2. Secondary: Drizzle live query with fail-fast timeout
+    if (orgs.length === 0 && db) {
+      try {
+        const drizzleOrgs = await withDbTimeout(
+          db.query.organizations.findMany(),
+          2000,
+          [],
+        );
+        if (drizzleOrgs && drizzleOrgs.length > 0) {
+          orgs = drizzleOrgs;
         }
+      } catch (dbErr) {
+        console.warn("[Admin Billing] Database query fallback:", dbErr);
       }
     }
 
@@ -140,34 +148,62 @@ export async function POST(request: Request) {
       const unlockDate = new Date();
       unlockDate.setMonth(unlockDate.getMonth() + months);
 
-      if (db) {
-        await db
-          .update(schema.organizations)
-          .set({
-            tier: tier || "pro",
-            vaultUnlockedUntil: unlockDate,
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.organizations.id, orgId));
+      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      if (supabase) {
+        try {
+          await supabase
+            .from("organizations")
+            .update({
+              tier: tier || "pro",
+              vault_unlocked_until: unlockDate.toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", orgId);
+        } catch (sbErr) {
+          console.warn("[Admin Billing POST] Supabase update notice:", sbErr);
+        }
+      }
 
-        // Audit log complimentary grant
-        await db.insert(schema.auditLogs).values({
-          id: `audit-bill-${Date.now()}`,
-          orgId,
-          userId: session.user.id,
-          action: "billing.complimentary_grant",
-          actorEmail: session.user.email,
-          targetType: "organization",
-          targetId: orgId,
-          details: {
-            grantedTier: tier || "pro",
-            durationMonths: months,
-            unlockedUntil: unlockDate.toISOString(),
-            note: note || "Superadmin manual courtesy override",
-          },
-          ipAddress: request.headers.get("cf-connecting-ip") || "127.0.0.1",
-          userAgent: request.headers.get("user-agent") || "Admin Console",
-        });
+      if (db) {
+        try {
+          await withDbTimeout(
+            db
+              .update(schema.organizations)
+              .set({
+                tier: tier || "pro",
+                vaultUnlockedUntil: unlockDate,
+                updatedAt: new Date(),
+              })
+              .where(eq(schema.organizations.id, orgId)),
+            2000,
+            null,
+          );
+
+          // Audit log complimentary grant
+          await withDbTimeout(
+            db.insert(schema.auditLogs).values({
+              id: `audit-bill-${Date.now()}`,
+              orgId,
+              userId: session.user.id,
+              action: "billing.complimentary_grant",
+              actorEmail: session.user.email,
+              targetType: "organization",
+              targetId: orgId,
+              details: {
+                grantedTier: tier || "pro",
+                durationMonths: months,
+                unlockedUntil: unlockDate.toISOString(),
+                note: note || "Superadmin manual courtesy override",
+              },
+              ipAddress: request.headers.get("cf-connecting-ip") || "127.0.0.1",
+              userAgent: request.headers.get("user-agent") || "Admin Console",
+            }),
+            2000,
+            null,
+          );
+        } catch (dbErr) {
+          console.warn("[Admin Billing POST] Drizzle update fallback:", dbErr);
+        }
       }
 
       return NextResponse.json({

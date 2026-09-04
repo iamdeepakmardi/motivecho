@@ -3,6 +3,7 @@ import { eq, desc, sql } from "drizzle-orm";
 import { subDays } from "date-fns";
 import { safeIsoString } from "@/lib/utils";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   GlobalDomainItem,
   GlobalTimelineItem,
@@ -18,13 +19,42 @@ let runtimeDomains = [...SEED_GLOBAL_DOMAINS];
 let runtimeTimeline: Record<string, GlobalTimelineItem[]> = { ...SEED_GLOBAL_TIMELINE };
 
 export async function getGlobalDomains(): Promise<GlobalDomainItem[]> {
+  // 1. Primary: Supabase PostgREST (HTTPS fetch - fast and non-blocking in Cloudflare Workers)
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      const { data: rows, error: sbErr } = await supabase
+        .from("global_domains")
+        .select("*")
+        .order("total_changes_count", { ascending: false });
+
+      if (!sbErr && rows && rows.length > 0) {
+        return rows.map((r: any) => ({
+          id: r.id,
+          domain: r.domain,
+          name: r.name,
+          industry: r.industry,
+          logoUrl: r.logo_url,
+          isAdminTracked: r.is_admin_tracked,
+          trackingSince: safeIsoString(r.tracking_since),
+          lastScannedAt: safeIsoString(r.last_scanned_at),
+          totalChangesCount: r.total_changes_count ?? 0,
+          status: (r.status as "active" | "paused") || "active",
+        }));
+      }
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase global domains query notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary: Drizzle live query with fail-fast timeout
   if (db) {
     try {
       const rows = await withDbTimeout(
         db.query.globalDomains.findMany({
           orderBy: [desc(schema.globalDomains.totalChangesCount)],
         }),
-        2500,
+        2000,
         null,
       );
       if (rows && rows.length > 0) {
@@ -68,27 +98,56 @@ export async function addGlobalDomain(item: Partial<GlobalDomainItem> & { domain
     status: item.status || "active",
   };
 
-  if (db) {
+  // 1. Primary: Supabase PostgREST
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
     try {
-      await db.insert(schema.globalDomains).values({
-        id: newDomain.id,
-        domain: newDomain.domain,
-        name: newDomain.name,
-        industry: newDomain.industry,
-        logoUrl: newDomain.logoUrl,
-        isAdminTracked: newDomain.isAdminTracked,
-        trackingSince: new Date(newDomain.trackingSince),
-        lastScannedAt: new Date(newDomain.lastScannedAt),
-        totalChangesCount: newDomain.totalChangesCount,
-        status: newDomain.status,
-      }).onConflictDoUpdate({
-        target: schema.globalDomains.domain,
-        set: {
+      await supabase.from("global_domains").upsert(
+        {
+          id: newDomain.id,
+          domain: newDomain.domain,
           name: newDomain.name,
           industry: newDomain.industry,
+          logo_url: newDomain.logoUrl,
+          is_admin_tracked: newDomain.isAdminTracked,
+          tracking_since: newDomain.trackingSince,
+          last_scanned_at: newDomain.lastScannedAt,
+          total_changes_count: newDomain.totalChangesCount,
           status: newDomain.status,
         },
-      });
+        { onConflict: "domain" },
+      );
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase domain upsert notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary: Drizzle live insert
+  if (db) {
+    try {
+      await withDbTimeout(
+        db.insert(schema.globalDomains).values({
+          id: newDomain.id,
+          domain: newDomain.domain,
+          name: newDomain.name,
+          industry: newDomain.industry,
+          logoUrl: newDomain.logoUrl,
+          isAdminTracked: newDomain.isAdminTracked,
+          trackingSince: new Date(newDomain.trackingSince),
+          lastScannedAt: new Date(newDomain.lastScannedAt),
+          totalChangesCount: newDomain.totalChangesCount,
+          status: newDomain.status,
+        }).onConflictDoUpdate({
+          target: schema.globalDomains.domain,
+          set: {
+            name: newDomain.name,
+            industry: newDomain.industry,
+            status: newDomain.status,
+          },
+        }),
+        2000,
+        null,
+      );
     } catch (err) {
       console.warn("[VaultService] DB domain insert failed:", err);
     }
@@ -108,11 +167,24 @@ export async function addGlobalDomain(item: Partial<GlobalDomainItem> & { domain
 }
 
 export async function updateGlobalDomainStatus(domain: string, status: "active" | "paused"): Promise<boolean> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase.from("global_domains").update({ status }).eq("domain", domain);
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase domain status update notice:", sbErr);
+    }
+  }
+
   if (db) {
     try {
-      await db.update(schema.globalDomains)
-        .set({ status })
-        .where(eq(schema.globalDomains.domain, domain));
+      await withDbTimeout(
+        db.update(schema.globalDomains)
+          .set({ status })
+          .where(eq(schema.globalDomains.domain, domain)),
+        2000,
+        null,
+      );
     } catch (err) {
       console.warn("[VaultService] DB domain status update failed:", err);
     }
@@ -127,9 +199,22 @@ export async function updateGlobalDomainStatus(domain: string, status: "active" 
 }
 
 export async function deleteGlobalDomain(domain: string): Promise<boolean> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase.from("global_domains").delete().eq("domain", domain);
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase domain delete notice:", sbErr);
+    }
+  }
+
   if (db) {
     try {
-      await db.delete(schema.globalDomains).where(eq(schema.globalDomains.domain, domain));
+      await withDbTimeout(
+        db.delete(schema.globalDomains).where(eq(schema.globalDomains.domain, domain)),
+        2000,
+        null,
+      );
     } catch (err) {
       console.warn("[VaultService] DB domain delete failed:", err);
     }
@@ -156,30 +241,60 @@ export async function recordGlobalChange(change: Partial<GlobalTimelineItem> & {
     detectedAt: change.detectedAt || new Date().toISOString(),
   };
 
-  if (db) {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
     try {
-      await db.insert(schema.globalChangeTimeline).values({
+      await supabase.from("global_change_timeline").insert({
         id: newChange.id,
         domain: newChange.domain,
-        pageType: newChange.pageType,
-        changeType: newChange.changeType,
+        page_type: newChange.pageType,
+        change_type: newChange.changeType,
         title: newChange.title,
-        beforeSnippet: newChange.beforeSnippet,
-        afterSnippet: newChange.afterSnippet,
-        beforeScreenshotUrl: newChange.beforeScreenshotUrl,
-        afterScreenshotUrl: newChange.afterScreenshotUrl,
-        aiExplanation: newChange.aiExplanation,
+        before_snippet: newChange.beforeSnippet,
+        after_snippet: newChange.afterSnippet,
+        before_screenshot_url: newChange.beforeScreenshotUrl,
+        after_screenshot_url: newChange.afterScreenshotUrl,
+        ai_explanation: newChange.aiExplanation,
         impact: newChange.impact,
-        detectedAt: new Date(newChange.detectedAt),
+        detected_at: newChange.detectedAt,
       });
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase timeline insert notice:", sbErr);
+    }
+  }
+
+  if (db) {
+    try {
+      await withDbTimeout(
+        db.insert(schema.globalChangeTimeline).values({
+          id: newChange.id,
+          domain: newChange.domain,
+          pageType: newChange.pageType,
+          changeType: newChange.changeType,
+          title: newChange.title,
+          beforeSnippet: newChange.beforeSnippet,
+          afterSnippet: newChange.afterSnippet,
+          beforeScreenshotUrl: newChange.beforeScreenshotUrl,
+          afterScreenshotUrl: newChange.afterScreenshotUrl,
+          aiExplanation: newChange.aiExplanation,
+          impact: newChange.impact,
+          detectedAt: new Date(newChange.detectedAt),
+        }),
+        2000,
+        null,
+      );
 
       // Increment domain count
-      await db.update(schema.globalDomains)
-        .set({
-          totalChangesCount: sql`${schema.globalDomains.totalChangesCount} + 1`,
-          lastScannedAt: new Date(),
-        })
-        .where(eq(schema.globalDomains.domain, domain));
+      await withDbTimeout(
+        db.update(schema.globalDomains)
+          .set({
+            totalChangesCount: sql`${schema.globalDomains.totalChangesCount} + 1`,
+            lastScannedAt: new Date(),
+          })
+          .where(eq(schema.globalDomains.domain, domain)),
+        2000,
+        null,
+      );
     } catch (err) {
       console.warn("[VaultService] DB insert timeline failed:", err);
     }
@@ -214,13 +329,51 @@ export async function getDomainTimeline(
   let domainInfo = allDomains.find((d) => d.domain === cleanDomain) || null;
 
   let rawChanges: GlobalTimelineItem[] = [];
+  let loadedFromSupabase = false;
 
-  if (db) {
+  // 1. Primary: Supabase PostgREST (HTTPS fetch - fast & reliable in edge isolates)
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
     try {
-      const rows = await db.query.globalChangeTimeline.findMany({
-        where: eq(schema.globalChangeTimeline.domain, cleanDomain),
-        orderBy: [desc(schema.globalChangeTimeline.detectedAt)],
-      });
+      const { data: rows, error: sbErr } = await supabase
+        .from("global_change_timeline")
+        .select("*")
+        .eq("domain", cleanDomain)
+        .order("detected_at", { ascending: false });
+
+      if (!sbErr && rows && rows.length > 0) {
+        rawChanges = rows.map((r: any) => ({
+          id: r.id,
+          domain: r.domain,
+          pageType: r.page_type || r.pageType,
+          changeType: r.change_type || r.changeType,
+          title: r.title,
+          beforeSnippet: r.before_snippet || r.beforeSnippet,
+          afterSnippet: r.after_snippet || r.afterSnippet,
+          beforeScreenshotUrl: r.before_screenshot_url || r.beforeScreenshotUrl,
+          afterScreenshotUrl: r.after_screenshot_url || r.afterScreenshotUrl,
+          aiExplanation: r.ai_explanation || r.aiExplanation,
+          impact: (r.impact as "low" | "medium" | "high") || "medium",
+          detectedAt: safeIsoString(r.detected_at || r.detectedAt),
+        }));
+        loadedFromSupabase = true;
+      }
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase timeline query notice:", sbErr);
+    }
+  }
+
+  // 2. Secondary: Drizzle live query with fail-fast timeout
+  if (!loadedFromSupabase && db) {
+    try {
+      const rows = await withDbTimeout(
+        db.query.globalChangeTimeline.findMany({
+          where: eq(schema.globalChangeTimeline.domain, cleanDomain),
+          orderBy: [desc(schema.globalChangeTimeline.detectedAt)],
+        }),
+        2000,
+        [],
+      );
 
       if (rows && rows.length > 0) {
         rawChanges = rows.map((r) => ({

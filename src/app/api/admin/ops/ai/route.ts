@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq } from "drizzle-orm";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export async function GET(request: Request) {
   try {
@@ -9,11 +10,37 @@ export async function GET(request: Request) {
 
     let activeModel = "gemini-2.0-flash";
 
-    if (db) {
+    // 1. Primary: Supabase PostgREST (HTTPS fetch - fast & non-blocking)
+    const supabase = getSupabaseAdmin();
+    let loadedFromSupabase = false;
+
+    if (supabase) {
       try {
-        const setting = await db.query.platformSettings.findFirst({
-          where: eq(schema.platformSettings.key, "gemini_model"),
-        });
+        const { data: sbSetting, error: sbErr } = await supabase
+          .from("platform_settings")
+          .select("value")
+          .eq("key", "gemini_model")
+          .maybeSingle();
+
+        if (!sbErr && sbSetting?.value && typeof sbSetting.value === "string") {
+          activeModel = sbSetting.value;
+          loadedFromSupabase = true;
+        }
+      } catch (sbErr) {
+        console.warn("[Ops AI] Supabase setting query notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Drizzle live connection with fail-fast timeout
+    if (!loadedFromSupabase && db) {
+      try {
+        const setting = await withDbTimeout(
+          db.query.platformSettings.findFirst({
+            where: eq(schema.platformSettings.key, "gemini_model"),
+          }),
+          2000,
+          null,
+        );
         if (setting?.value && typeof setting.value === "string") {
           activeModel = setting.value;
         }
@@ -93,19 +120,38 @@ export async function POST(request: Request) {
       );
     }
 
+    // 1. Primary: Update via Supabase PostgREST
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      try {
+        await supabase.from("platform_settings").upsert({
+          key: "gemini_model",
+          value: model,
+          updated_at: new Date().toISOString(),
+        });
+      } catch (sbErr) {
+        console.warn("[Ops AI POST] Supabase setting save notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Update via Drizzle if available
     if (db) {
       try {
-        await db
-          .insert(schema.platformSettings)
-          .values({
-            key: "gemini_model",
-            value: model,
-            updatedAt: new Date(),
-          })
-          .onConflictDoUpdate({
-            target: schema.platformSettings.key,
-            set: { value: model, updatedAt: new Date() },
-          });
+        await withDbTimeout(
+          db
+            .insert(schema.platformSettings)
+            .values({
+              key: "gemini_model",
+              value: model,
+              updatedAt: new Date(),
+            })
+            .onConflictDoUpdate({
+              target: schema.platformSettings.key,
+              set: { value: model, updatedAt: new Date() },
+            }),
+          2000,
+          null,
+        );
       } catch (err) {
         console.warn("[Ops AI] Failed to save setting:", err);
       }

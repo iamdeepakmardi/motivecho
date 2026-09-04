@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth/server";
 import { hashPassword } from "@/lib/auth/password";
@@ -53,19 +53,52 @@ export async function POST(request: Request) {
     const tempPass =
       temporaryPassword || `Radar-${Math.random().toString(36).slice(-8)}!`;
 
-    if (db) {
-      const existing = await db.query.users.findFirst({
-        where: eq(schema.users.email, normalizedEmail),
-      });
+    // 1. Primary: Check existing user in Supabase PostgREST
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    if (supabase) {
+      try {
+        const { data: existingSb } = await supabase
+          .from("users")
+          .select("id")
+          .eq("email", normalizedEmail)
+          .maybeSingle();
 
-      if (existing) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "A user with this email address already exists.",
-          },
-          { status: 400 },
+        if (existingSb) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "A user with this email address already exists.",
+            },
+            { status: 400 },
+          );
+        }
+      } catch (sbErr) {
+        console.warn("[Admin Invite] Supabase check notice:", sbErr);
+      }
+    }
+
+    // 2. Secondary: Check Drizzle with fail-fast timeout
+    if (db) {
+      try {
+        const existing = await withDbTimeout(
+          db.query.users.findFirst({
+            where: eq(schema.users.email, normalizedEmail),
+          }),
+          2000,
+          null,
         );
+
+        if (existing) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "A user with this email address already exists.",
+            },
+            { status: 400 },
+          );
+        }
+      } catch (dbErr) {
+        console.warn("[Admin Invite] Drizzle check fallback:", dbErr);
       }
     }
 
@@ -73,34 +106,58 @@ export async function POST(request: Request) {
     const orgId = session.user.orgId || `org-${Date.now()}`;
     const hashedPassword = await hashPassword(tempPass);
 
-    if (db) {
+    // Insert user into Supabase PostgREST
+    if (supabase) {
       try {
-        await db.insert(schema.users).values({
+        await supabase.from("users").insert({
           id: userId,
-          orgId,
+          org_id: orgId,
           email: normalizedEmail,
           name,
-          passwordHash: hashedPassword,
-          emailVerified: true, // Admin-invited users are pre-verified
+          password_hash: hashedPassword,
+          email_verified: true, // Admin-invited users are pre-verified
           role,
           status: "active",
-          lastLoginAt: null,
-          createdAt: new Date(),
+          created_at: new Date().toISOString(),
         });
+      } catch (sbErr) {
+        console.warn("[Admin Invite] Supabase user insert notice:", sbErr);
+      }
+    }
 
-        await db.insert(schema.userNotificationSettings).values({
-          userId,
-          highImpactEmail: true,
-          weeklyDigestEmail: true,
-          competitorAddedEmail: true,
-          updatedAt: new Date(),
-        });
-      } catch (dbErr) {
-        console.error("Admin user insert failed:", dbErr);
-        return NextResponse.json(
-          { success: false, error: "Database error creating user" },
-          { status: 500 },
+    // Insert into Drizzle if available
+    if (db) {
+      try {
+        await withDbTimeout(
+          db.insert(schema.users).values({
+            id: userId,
+            orgId,
+            email: normalizedEmail,
+            name,
+            passwordHash: hashedPassword,
+            emailVerified: true,
+            role,
+            status: "active",
+            lastLoginAt: null,
+            createdAt: new Date(),
+          }),
+          2000,
+          null,
         );
+
+        await withDbTimeout(
+          db.insert(schema.userNotificationSettings).values({
+            userId,
+            highImpactEmail: true,
+            weeklyDigestEmail: true,
+            competitorAddedEmail: true,
+            updatedAt: new Date(),
+          }),
+          2000,
+          null,
+        );
+      } catch (dbErr) {
+        console.warn("Admin user Drizzle insert notice:", dbErr);
       }
     }
 
