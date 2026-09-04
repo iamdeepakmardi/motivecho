@@ -11,16 +11,11 @@ interface CacheEntry<T> {
 
 declare global {
   var _memoryCache: Map<string, CacheEntry<any>> | undefined;
-  var _inFlightPromises: Map<string, Promise<any>> | undefined;
 }
 
 const cache: Map<string, CacheEntry<any>> =
   globalThis._memoryCache ?? new Map();
 globalThis._memoryCache = cache;
-
-const inFlightPromises: Map<string, Promise<any>> =
-  globalThis._inFlightPromises ?? new Map();
-globalThis._inFlightPromises = inFlightPromises;
 
 export const MemoryCache = {
   get<T>(key: string): T | null {
@@ -66,22 +61,8 @@ export const MemoryCache = {
       return cached;
     }
 
-    // Deduplicate concurrent in-flight requests for the same key
-    if (inFlightPromises.has(key)) {
-      return inFlightPromises.get(key) as Promise<T>;
-    }
-
-    const promise = (async () => {
-      try {
-        const result = await fetchFn();
-        MemoryCache.set(key, result, ttlSeconds, tags);
-        return result;
-      } finally {
-        inFlightPromises.delete(key);
-      }
-    })();
-
-    inFlightPromises.set(key, promise);
-    return promise;
+    const result = await fetchFn();
+    MemoryCache.set(key, result, ttlSeconds, tags);
+    return result;
   },
 };

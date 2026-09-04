@@ -1,9 +1,5 @@
-import * as Sentry from "@sentry/nextjs";
-
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    await import("../sentry.server.config");
-
     // Validate critical environment secrets on startup
     const requiredInProd = ["SESSION_SECRET", "DATABASE_URL"];
 
@@ -19,10 +15,6 @@ export async function register() {
     console.log(
       "[Instrumentation] Competitor Radar runtime registered successfully.",
     );
-  }
-
-  if (process.env.NEXT_RUNTIME === "edge") {
-    await import("../sentry.edge.config");
   }
 }
 
@@ -40,8 +32,47 @@ export async function onRequestError(
     revalidateReason?: "on-demand" | "stale" | undefined;
   },
 ) {
-  // Capture unhandled runtime exceptions in Sentry and log to console
-  await Sentry.captureRequestError(err, request, context);
+  // Capture unhandled runtime exceptions in Sentry via lightweight HTTP or log
+  const sentryDsn = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN;
+  if (sentryDsn) {
+    try {
+      // Lightweight server error reporting to Sentry without heavy Node SDK
+      const url = new URL(sentryDsn);
+      const key = url.username;
+      const projectId = url.pathname.replace(/^\//, "");
+      const host = url.host;
+      if (key && projectId && host) {
+        fetch(`https://${host}/api/${projectId}/store/`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Sentry-Auth": `Sentry sentry_version=7, sentry_client=custom-fetch/1.0, sentry_key=${key}`,
+          },
+          body: JSON.stringify({
+            exception: {
+              values: [
+                {
+                  type: err.name || "Error",
+                  value: err.message,
+                  stacktrace: {
+                    frames: [],
+                  },
+                },
+              ],
+            },
+            tags: {
+              route: request.path,
+              method: request.method,
+              routeType: context.routeType,
+            },
+            level: "error",
+          }),
+        }).catch(() => {});
+      }
+    } catch {
+      // Ignore background reporting errors
+    }
+  }
 
   console.error(
     `[Telemetry Server Error] ${request.method} ${request.path} (${context.routeType}):`,
@@ -49,4 +80,5 @@ export async function onRequestError(
     { digest: err.digest, path: request.path },
   );
 }
+
 

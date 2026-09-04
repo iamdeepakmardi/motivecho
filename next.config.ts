@@ -1,5 +1,5 @@
-import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+
 
 
 
@@ -96,20 +96,6 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig, {
-  org: "pruning-labs",
-  project: "motivecho",
+export default nextConfig;
 
-  // Only print logs for uploading source maps in CI
-  silent: !process.env.CI,
-
-  // Do not widen upload to reduce worker bundle size
-  widenClientFileUpload: false,
-
-  webpack: {
-    treeshake: {
-      removeDebugLogging: true,
-    },
-  },
-});
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
 import { MemoryCache } from "@/lib/cache/memory-cache";
@@ -26,18 +26,26 @@ export async function GET(request: Request) {
       cacheKey,
       async () => {
         if (db) {
-          const record = await db.query.userNotificationSettings.findFirst({
-            where: eq(schema.userNotificationSettings.userId, userId),
-          });
+          try {
+            const record = await withDbTimeout(
+              db.query.userNotificationSettings.findFirst({
+                where: eq(schema.userNotificationSettings.userId, userId),
+              }),
+              2500,
+              null,
+            );
 
-          if (record) {
-            return {
-              highImpactEmail: record.highImpactEmail,
-              weeklyDigestEmail: record.weeklyDigestEmail,
-              competitorAddedEmail: record.competitorAddedEmail,
-              slackWebhookUrl: record.slackWebhookUrl || "",
-              discordWebhookUrl: record.discordWebhookUrl || "",
-            } satisfies NotificationSettings;
+            if (record) {
+              return {
+                highImpactEmail: record.highImpactEmail,
+                weeklyDigestEmail: record.weeklyDigestEmail,
+                competitorAddedEmail: record.competitorAddedEmail,
+                slackWebhookUrl: record.slackWebhookUrl || "",
+                discordWebhookUrl: record.discordWebhookUrl || "",
+              } satisfies NotificationSettings;
+            }
+          } catch (err) {
+            console.warn("[Settings] DB query notice:", err);
           }
         }
 

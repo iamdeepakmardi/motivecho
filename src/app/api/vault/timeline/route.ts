@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDomainTimeline, getGlobalDomains } from "@/lib/services/vault";
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
 import { MemoryCache } from "@/lib/cache/memory-cache";
@@ -48,9 +48,13 @@ export async function GET(request: Request) {
 
     if (db) {
       try {
-        const org = await db.query.organizations.findFirst({
-          where: eq(schema.organizations.id, userOrgId),
-        });
+        const org = await withDbTimeout(
+          db.query.organizations.findFirst({
+            where: eq(schema.organizations.id, userOrgId),
+          }),
+          2000,
+          null,
+        );
 
         if (
           org?.vaultUnlockedUntil &&
@@ -60,12 +64,16 @@ export async function GET(request: Request) {
         }
 
         if (competitorId) {
-          const comp = await db.query.competitors.findFirst({
-            where: and(
-              eq(schema.competitors.id, competitorId),
-              eq(schema.competitors.orgId, userOrgId),
-            ),
-          });
+          const comp = await withDbTimeout(
+            db.query.competitors.findFirst({
+              where: and(
+                eq(schema.competitors.id, competitorId),
+                eq(schema.competitors.orgId, userOrgId),
+              ),
+            }),
+            2000,
+            null,
+          );
           if (comp?.createdAt) {
             const parsed = new Date(comp.createdAt);
             if (!isNaN(parsed.getTime())) {

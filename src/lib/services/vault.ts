@@ -1,4 +1,4 @@
-import { db, schema } from "@/lib/db";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, desc, sql } from "drizzle-orm";
 import { subDays } from "date-fns";
 import { safeIsoString } from "@/lib/utils";
@@ -20,9 +20,13 @@ let runtimeTimeline: Record<string, GlobalTimelineItem[]> = { ...SEED_GLOBAL_TIM
 export async function getGlobalDomains(): Promise<GlobalDomainItem[]> {
   if (db) {
     try {
-      const rows = await db.query.globalDomains.findMany({
-        orderBy: [desc(schema.globalDomains.totalChangesCount)],
-      });
+      const rows = await withDbTimeout(
+        db.query.globalDomains.findMany({
+          orderBy: [desc(schema.globalDomains.totalChangesCount)],
+        }),
+        2500,
+        null,
+      );
       if (rows && rows.length > 0) {
         return rows.map((r) => ({
           id: r.id,
