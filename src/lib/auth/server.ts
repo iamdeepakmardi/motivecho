@@ -102,11 +102,15 @@ export async function requireAuth(req?: Request): Promise<ServerSession> {
  * Allows access to the cross-tenant /admin console and /api/admin/* endpoints.
  */
 export function isSuperAdminUser(user: { email: string; role?: string }): boolean {
-  const superAdminEmails = (
-    process.env.SUPERADMIN_EMAILS ||
-    process.env.ADMIN_EMAILS ||
-    "deepak@iamdeepakmardi.xyz"
-  )
+  const configuredEmails = [
+    process.env.SUPERADMIN_EMAIL,
+    process.env.SUPERADMIN_EMAILS,
+    process.env.ADMIN_EMAILS,
+  ]
+    .filter(Boolean)
+    .join(",");
+
+  const superAdminEmails = (configuredEmails || "deepak@iamdeepakmardi.xyz")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
@@ -115,10 +119,11 @@ export function isSuperAdminUser(user: { email: string; role?: string }): boolea
     return true;
   }
 
-  // In local development mode, allow role === "admin" if SUPERADMIN_EMAILS is unset
+  // In local development mode, allow role === "admin" if both SUPERADMIN_EMAILS and SUPERADMIN_EMAIL are unset
   if (
     process.env.NODE_ENV !== "production" &&
     !process.env.SUPERADMIN_EMAILS &&
+    !process.env.SUPERADMIN_EMAIL &&
     user.role === "admin"
   ) {
     return true;

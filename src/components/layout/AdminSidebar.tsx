@@ -47,6 +47,14 @@ const opsNav = [
 export function AdminSidebar() {
   const pathname = usePathname();
 
+  const handleBackToApp = (e: React.MouseEvent) => {
+    if (typeof window !== "undefined" && window.location.hostname.startsWith("admin.")) {
+      e.preventDefault();
+      const mainHost = window.location.hostname.replace(/^admin\./, "");
+      window.location.href = `${window.location.protocol}//${mainHost}/app/overview`;
+    }
+  };
+
   return (
     <div className="flex flex-col h-full border-r bg-card/50">
       <div className="p-4 md:p-6 flex items-center gap-2 shrink-0 border-b">
@@ -136,11 +144,12 @@ export function AdminSidebar() {
 
       <div className="p-4 border-t shrink-0">
         <Link
-          href="/app"
+          href="/app/overview"
+          onClick={handleBackToApp}
           className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to App
+          Back to Workspace App
         </Link>
       </div>
     </div>

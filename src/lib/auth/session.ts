@@ -151,14 +151,26 @@ export async function verifySessionToken(
 }
 
 /** Standard Cookie options for session cookie */
-export function getSessionCookieOptions(expiresInSeconds = 7 * 24 * 60 * 60) {
+export function getSessionCookieOptions(
+  expiresInSeconds = 7 * 24 * 60 * 60,
+  requestHost?: string,
+) {
+  let cookieDomain: string | undefined = process.env.COOKIE_DOMAIN;
+
+  if (!cookieDomain && process.env.NODE_ENV === "production") {
+    const hostToCheck = requestHost || process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "";
+    if (hostToCheck.includes("motivecho.com")) {
+      cookieDomain = ".motivecho.com";
+    }
+  }
+
   return {
     name: SESSION_COOKIE_NAME,
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
     path: "/",
-    domain: process.env.NODE_ENV === "production" ? ".motivecho.com" : undefined,
+    domain: cookieDomain || undefined,
     maxAge: expiresInSeconds,
   };
 }

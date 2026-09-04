@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth/session";
 import { verifyPassword } from "@/lib/auth/password";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
+import { isSuperAdminUser } from "@/lib/auth/server";
 
 export async function POST(request: Request) {
   try {
@@ -81,98 +82,160 @@ export async function POST(request: Request) {
 
       const normalizedEmail = email.toLowerCase().trim();
 
-      let foundUser: any = null;
-      if (db) {
-        try {
-          foundUser = await db.query.users.findFirst({
-            where: eq(schema.users.email, normalizedEmail),
-          });
-        } catch (dbErr) {
-          console.warn("[Login] Drizzle user lookup fallback:", dbErr);
+      // Platform Superadmin Secret Authentication Check
+      const configuredSuperAdminEmail = (process.env.SUPERADMIN_EMAIL || "").trim().toLowerCase();
+      const configuredSuperAdminPassword = process.env.SUPERADMIN_PASSWORD;
+      let isSecretSuperAdmin = false;
+
+      if (configuredSuperAdminEmail && normalizedEmail === configuredSuperAdminEmail) {
+        if (configuredSuperAdminPassword && password === configuredSuperAdminPassword) {
+          isSecretSuperAdmin = true;
+        } else if (process.env.SUPERADMIN_PASSWORD_HASH) {
+          isSecretSuperAdmin = await verifyPassword(password, process.env.SUPERADMIN_PASSWORD_HASH);
         }
       }
 
-      if (!foundUser) {
-        const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
-        if (supabase) {
+      if (isSecretSuperAdmin) {
+        const superAdminId = "user-superadmin-root";
+        const superAdminOrgId = "platform-superadmin-org";
+
+        if (db) {
           try {
-            const { data } = await supabase
-              .from("users")
-              .select("*")
-              .eq("email", normalizedEmail)
-              .maybeSingle();
-            if (data) {
-              foundUser = {
-                id: data.id,
-                orgId: data.org_id,
-                email: data.email,
-                name: data.name,
-                passwordHash: data.password_hash,
-                emailVerified: data.email_verified,
-                role: data.role,
-                status: data.status,
-                tokenVersion: data.token_version,
-              };
-            }
-          } catch (sbErr) {
-            console.warn("[Login] Supabase user lookup fallback:", sbErr);
+            await db
+              .insert(schema.organizations)
+              .values({
+                id: superAdminOrgId,
+                name: "Platform Governance",
+                tier: "enterprise",
+              })
+              .onConflictDoNothing();
+
+            await db
+              .insert(schema.users)
+              .values({
+                id: superAdminId,
+                orgId: superAdminOrgId,
+                email: normalizedEmail,
+                name: "Platform Superadmin",
+                role: "admin",
+                status: "active",
+                emailVerified: true,
+                lastLoginAt: new Date(),
+              })
+              .onConflictDoUpdate({
+                target: schema.users.email,
+                set: {
+                  role: "admin",
+                  status: "active",
+                  lastLoginAt: new Date(),
+                },
+              });
+          } catch (dbErr) {
+            console.warn("[Login] Superadmin DB sync notice:", dbErr);
           }
         }
-      }
 
-      if (!foundUser) {
-        return NextResponse.json(
-          { success: false, error: "Invalid email or password" },
-          { status: 401 },
-        );
-      }
+        userToAuth = {
+          id: superAdminId,
+          orgId: superAdminOrgId,
+          email: normalizedEmail,
+          name: "Platform Superadmin",
+          role: "admin",
+        };
+      } else {
+        let foundUser: any = null;
+        if (db) {
+          try {
+            foundUser = await db.query.users.findFirst({
+              where: eq(schema.users.email, normalizedEmail),
+            });
+          } catch (dbErr) {
+            console.warn("[Login] Drizzle user lookup fallback:", dbErr);
+          }
+        }
 
-      if (foundUser.status === "suspended") {
-        return NextResponse.json(
-          { success: false, error: "This account has been suspended. Please contact support." },
-          { status: 403 },
-        );
-      }
+        if (!foundUser) {
+          const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+          if (supabase) {
+            try {
+              const { data } = await supabase
+                .from("users")
+                .select("*")
+                .eq("email", normalizedEmail)
+                .maybeSingle();
+              if (data) {
+                foundUser = {
+                  id: data.id,
+                  orgId: data.org_id,
+                  email: data.email,
+                  name: data.name,
+                  passwordHash: data.password_hash,
+                  emailVerified: data.email_verified,
+                  role: data.role,
+                  status: data.status,
+                  tokenVersion: data.token_version,
+                };
+              }
+            } catch (sbErr) {
+              console.warn("[Login] Supabase user lookup fallback:", sbErr);
+            }
+          }
+        }
 
-      // Verify password hash
-      const isMatch = foundUser.passwordHash
-        ? await verifyPassword(password, foundUser.passwordHash)
-        : false;
+        if (!foundUser) {
+          return NextResponse.json(
+            { success: false, error: "Invalid email or password" },
+            { status: 401 },
+          );
+        }
 
-      if (!isMatch) {
-        return NextResponse.json(
-          { success: false, error: "Invalid email or password" },
-          { status: 401 },
-        );
-      }
+        if (foundUser.status === "suspended") {
+          return NextResponse.json(
+            { success: false, error: "This account has been suspended. Please contact support." },
+            { status: 403 },
+          );
+        }
 
-      if (!foundUser.emailVerified && process.env.NODE_ENV === "production") {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Please verify your email before logging in",
-            code: "EMAIL_NOT_VERIFIED",
-          },
-          { status: 403 },
-        );
-      }
+        // Verify password hash
+        const isMatch = foundUser.passwordHash
+          ? await verifyPassword(password, foundUser.passwordHash)
+          : false;
 
-      userToAuth = {
-        id: foundUser.id,
-        orgId: foundUser.orgId || `org-${foundUser.id}`,
-        email: foundUser.email,
-        name: foundUser.name,
-        role: (foundUser.role as "admin" | "user" | "viewer") || "user",
-      };
+        if (!isMatch) {
+          return NextResponse.json(
+            { success: false, error: "Invalid email or password" },
+            { status: 401 },
+          );
+        }
 
-      if (db) {
-        try {
-          await db
-            .update(schema.users)
-            .set({ lastLoginAt: new Date() })
-            .where(eq(schema.users.id, foundUser.id));
-        } catch (updateErr) {
-          console.warn("Update lastLoginAt notice:", updateErr);
+        if (!foundUser.emailVerified && process.env.NODE_ENV === "production") {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Please verify your email before logging in",
+              code: "EMAIL_NOT_VERIFIED",
+            },
+            { status: 403 },
+          );
+        }
+
+        userToAuth = {
+          id: foundUser.id,
+          orgId: foundUser.orgId || `org-${foundUser.id}`,
+          email: foundUser.email,
+          name: foundUser.name,
+          role: (foundUser.role as "admin" | "user" | "viewer") || "user",
+        };
+
+        if (db) {
+          try {
+            await db
+              .update(schema.users)
+              .set({ lastLoginAt: new Date() })
+              .where(eq(schema.users.id, foundUser.id));
+          } catch (updateErr) {
+            console.warn("Update lastLoginAt notice:", updateErr);
+          }
         }
       }
     }
@@ -186,11 +249,17 @@ export async function POST(request: Request) {
 
     // Generate signed session token
     const sessionToken = await createSessionToken(userToAuth);
-    const cookieOptions = getSessionCookieOptions();
+    const hostHeader = request.headers.get("host") || undefined;
+    const cookieOptions = getSessionCookieOptions(undefined, hostHeader);
+
+    const isSuperAdmin = isSuperAdminUser(userToAuth);
+    const defaultRedirect = isSuperAdmin ? "/admin/vault" : "/app/overview";
 
     const response = NextResponse.json({
       success: true,
       user: userToAuth,
+      isSuperAdmin,
+      defaultRedirect,
       message: "Authenticated successfully",
     });
 

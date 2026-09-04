@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { db, schema } from "./index";
+import { hashPassword } from "../auth/password";
 
 export async function resetAndSeedDatabase() {
   if (!db) {
@@ -32,6 +33,8 @@ export async function resetAndSeedDatabase() {
 
   console.log("🌱 Setting up clean real environment for https://heirviewhq.com/...");
 
+  const defaultPasswordHash = await hashPassword("Admin123!");
+
   // 1. Organization
   await db.insert(schema.organizations).values({
     id: "default-org",
@@ -39,25 +42,49 @@ export async function resetAndSeedDatabase() {
     tier: "pro",
   }).onConflictDoNothing();
 
-  // 2. User
-  await db.insert(schema.users).values({
-    id: "user-1",
-    orgId: "default-org",
-    email: "deepak@iamdeepakmardi.xyz",
-    name: "Deepak Mardi",
-    role: "admin",
-    status: "active",
-  }).onConflictDoNothing();
+  // 2. Platform Admin Users
+  await db.insert(schema.users).values([
+    {
+      id: "user-1",
+      orgId: "default-org",
+      email: "deepak@iamdeepakmardi.xyz",
+      name: "Deepak Mardi",
+      passwordHash: defaultPasswordHash,
+      emailVerified: true,
+      role: "admin",
+      status: "active",
+    },
+    {
+      id: "user-superadmin-deepakmardi22",
+      orgId: "default-org",
+      email: "deepakmardi22@gmail.com",
+      name: "Deepak Mardi (Superadmin)",
+      passwordHash: defaultPasswordHash,
+      emailVerified: true,
+      role: "admin",
+      status: "active",
+    },
+  ]).onConflictDoNothing();
 
   // 3. User Notification Preferences
-  await db.insert(schema.userNotificationSettings).values({
-    userId: "user-1",
-    highImpactEmail: true,
-    weeklyDigestEmail: true,
-    competitorAddedEmail: false,
-    slackWebhookUrl: null,
-    discordWebhookUrl: null,
-  }).onConflictDoNothing();
+  await db.insert(schema.userNotificationSettings).values([
+    {
+      userId: "user-1",
+      highImpactEmail: true,
+      weeklyDigestEmail: true,
+      competitorAddedEmail: false,
+      slackWebhookUrl: null,
+      discordWebhookUrl: null,
+    },
+    {
+      userId: "user-superadmin-deepakmardi22",
+      highImpactEmail: true,
+      weeklyDigestEmail: true,
+      competitorAddedEmail: false,
+      slackWebhookUrl: null,
+      discordWebhookUrl: null,
+    },
+  ]).onConflictDoNothing();
 
   // 4. Competitor: ONLY Auto WhatsApp (Heirview)
   const heirviewCompetitor = {

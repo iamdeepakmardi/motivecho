@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Moon, Sun, Menu, Bell } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { AppSidebar } from "./AppSidebar";
+import { AdminSidebar } from "./AdminSidebar";
 import { useAppStore } from "@/lib/mock-data/store";
 import {
   DropdownMenu,
@@ -16,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 
 interface UserProfile {
   name: string;
@@ -28,7 +29,14 @@ export function Topbar() {
   const { setTheme, theme } = useTheme();
   const { logout, alerts } = useAppStore();
   const router = useRouter();
+  const pathname = usePathname();
   const [profile, setProfile] = useState<UserProfile | null>(null);
+
+  const isAdmin =
+    pathname.startsWith("/admin") ||
+    (typeof window !== "undefined" &&
+      (window.location.hostname.startsWith("admin.") ||
+        window.location.hostname.startsWith("admin-")));
 
   useEffect(() => {
     fetch("/api/auth/profile")
@@ -48,11 +56,15 @@ export function Topbar() {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {}
     logout();
-    router.push("/login");
+    if (isAdmin) {
+      window.location.href = "/login?admin=true";
+    } else {
+      router.push("/login");
+    }
   };
 
-  const displayName = profile?.name || "Workspace User";
-  const displayEmail = profile?.email || "user@motivecho.com";
+  const displayName = profile?.name || (isAdmin ? "Platform Superadmin" : "Workspace User");
+  const displayEmail = profile?.email || (isAdmin ? "admin@motivecho.com" : "user@motivecho.com");
   const initials = displayName
     .split(" ")
     .map((n) => n[0])
@@ -71,7 +83,7 @@ export function Topbar() {
             <span className="sr-only">Toggle navigation menu</span>
           </SheetTrigger>
           <SheetContent side="left" className="p-0 w-64">
-            <AppSidebar />
+            {isAdmin ? <AdminSidebar /> : <AppSidebar />}
           </SheetContent>
         </Sheet>
       </div>
@@ -91,7 +103,7 @@ export function Topbar() {
           variant="ghost"
           size="icon"
           className="relative"
-          onClick={() => router.push("/app/alerts")}
+          onClick={() => (isAdmin ? router.push("/admin/ops/queues") : router.push("/app/alerts"))}
         >
           <Bell className="h-5 w-5" />
           {unreadAlerts > 0 && (
@@ -129,7 +141,9 @@ export function Topbar() {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => router.push("/app/settings")}>
+              <DropdownMenuItem
+                onClick={() => (isAdmin ? router.push("/admin/settings") : router.push("/app/settings"))}
+              >
                 Settings
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleLogout}>Log out</DropdownMenuItem>

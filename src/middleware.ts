@@ -27,33 +27,42 @@ export async function middleware(request: NextRequest) {
   // ---------------------------------------------------------------------------
   // Case A: Request is on the Admin Subdomain (e.g. admin.competitorradar.io)
   // ---------------------------------------------------------------------------
+  const configuredEmails = [
+    process.env.SUPERADMIN_EMAIL,
+    process.env.SUPERADMIN_EMAILS,
+    process.env.ADMIN_EMAILS,
+  ]
+    .filter(Boolean)
+    .join(",");
+
+  const superAdminEmails = (configuredEmails || "deepak@iamdeepakmardi.xyz")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+
+  const isPlatformAdmin = session
+    ? superAdminEmails.includes((session.email || "").toLowerCase()) ||
+      (process.env.NODE_ENV !== "production" &&
+        !process.env.SUPERADMIN_EMAILS &&
+        !process.env.SUPERADMIN_EMAIL &&
+        session.role === "admin")
+    : false;
+
+  // ---------------------------------------------------------------------------
+  // Case A: Request is on the Admin Subdomain (e.g. admin.competitorradar.io)
+  // ---------------------------------------------------------------------------
   if (isAdminSubdomain) {
-    // 1. If unauthenticated, redirect to login on the main app
+    // 1. If unauthenticated, allow /login directly on the admin subdomain or redirect to it
     if (!session) {
-      const mainHost = host.replace(/^admin\./, "");
-      const protocol = request.nextUrl.protocol || "http:";
-      const redirectTarget = `${protocol}//${host}${pathname}${search}`;
-      const loginUrl = new URL(`${protocol}//${mainHost}/login`);
-      loginUrl.searchParams.set("redirect", redirectTarget);
+      if (pathname === "/login") {
+        return NextResponse.next();
+      }
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("redirect", `${pathname}${search}`);
       return NextResponse.redirect(loginUrl);
     }
 
     // 2. If authenticated but NOT a platform superadmin, redirect to main user app
-    const superAdminEmails = (
-      process.env.SUPERADMIN_EMAILS ||
-      process.env.ADMIN_EMAILS ||
-      "deepak@iamdeepakmardi.xyz"
-    )
-      .split(",")
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
-
-    const isPlatformAdmin =
-      superAdminEmails.includes((session.email || "").toLowerCase()) ||
-      (process.env.NODE_ENV !== "production" &&
-        !process.env.SUPERADMIN_EMAILS &&
-        session.role === "admin");
-
     if (!isPlatformAdmin) {
       const mainHost = host.replace(/^admin\./, "");
       const protocol = request.nextUrl.protocol || "http:";
@@ -62,14 +71,19 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    // 3. Admin user navigating root on admin subdomain -> rewrite to /admin
+    // 3. Superadmin visiting /login or /signup on admin subdomain -> redirect to /admin/vault
+    if (isAuthRoute) {
+      return NextResponse.redirect(new URL("/admin/vault", request.url));
+    }
+
+    // 4. Admin user navigating root on admin subdomain -> rewrite to /admin
     if (pathname === "/" || pathname === "") {
       const url = request.nextUrl.clone();
       url.pathname = "/admin";
       return NextResponse.rewrite(url);
     }
 
-    // 4. Admin user navigating clean paths like /users, /vault, /monitoring, /ops, /audit
+    // 5. Admin user navigating clean paths like /users, /vault, /monitoring, /ops, /audit
     const adminDirectRoutes = [
       "/users",
       "/monitoring",
@@ -91,7 +105,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.rewrite(url);
     }
 
-    // 5. If user tries to access /app/* on admin subdomain, redirect to main domain
+    // 6. If user tries to access /app/* on admin subdomain, redirect to main domain
     if (pathname.startsWith("/app")) {
       const mainHost = host.replace(/^admin\./, "");
       const protocol = request.nextUrl.protocol || "http:";
@@ -142,6 +156,22 @@ export async function middleware(request: NextRequest) {
 
   // 3. Authenticated user visiting auth pages (/login, /signup)
   if (isAuthRoute && session) {
+    const redirectParam = request.nextUrl.searchParams.get("redirect");
+    if (redirectParam) {
+      try {
+        const targetUrl = new URL(redirectParam, request.url);
+        return NextResponse.redirect(targetUrl);
+      } catch {
+        if (redirectParam.startsWith("/")) {
+          return NextResponse.redirect(new URL(redirectParam, request.url));
+        }
+      }
+    }
+
+    if (isPlatformAdmin) {
+      return NextResponse.redirect(new URL("/admin/vault", request.url));
+    }
+
     return NextResponse.redirect(new URL("/app/overview", request.url));
   }
 

@@ -15,10 +15,30 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/app/overview";
 
+  const isAdminContext =
+    searchParams.get("admin") === "true" ||
+    redirectPath.includes("/admin") ||
+    redirectPath.includes("admin.") ||
+    (typeof window !== "undefined" &&
+      (window.location.hostname.startsWith("admin.") ||
+        window.location.hostname.startsWith("admin-")));
+
   const { login, syncFromBackend } = useAppStore();
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  const navigateToDestination = (destination: string) => {
+    if (
+      destination.startsWith("http://") ||
+      destination.startsWith("https://")
+    ) {
+      window.location.href = destination;
+    } else {
+      router.push(destination);
+      router.refresh();
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,10 +76,20 @@ function LoginForm() {
       login();
       await syncFromBackend();
       toast.success("Signed in successfully", {
-        description: `Welcome back to Competitor Radar.`,
+        description: data.isSuperAdmin
+          ? "Welcome to Motivecho Platform Governance Console."
+          : "Welcome back to Competitor Radar.",
       });
-      router.push(redirectPath);
-      router.refresh();
+
+      // If logging into admin context or user is superadmin and redirect was generic /app/overview
+      let targetPath = redirectPath;
+      if (data.isSuperAdmin && (redirectPath === "/app/overview" || isAdminContext)) {
+        targetPath = "/admin/vault";
+      } else if (data.defaultRedirect && redirectPath === "/app/overview") {
+        targetPath = data.defaultRedirect;
+      }
+
+      navigateToDestination(targetPath);
     } catch {
       toast.error("Network error. Please try again.");
       setLoading(false);
@@ -106,8 +136,13 @@ function LoginForm() {
       login();
       await syncFromBackend();
       toast.success(`Logged in as ${role === "admin" ? "Admin" : "Pro User"}`);
-      router.push(redirectPath);
-      router.refresh();
+
+      const targetPath =
+        data.isSuperAdmin && redirectPath === "/app/overview"
+          ? "/admin/vault"
+          : redirectPath;
+
+      navigateToDestination(targetPath);
     } catch {
       toast.error("Network error during demo login");
       setLoading(false);
@@ -117,13 +152,28 @@ function LoginForm() {
   return (
     <div className="space-y-6">
       <div className="space-y-2 text-center">
-        <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
-        <p className="text-muted-foreground text-sm">
-          Sign in to your Competitor Radar workspace
-        </p>
+        {isAdminContext ? (
+          <>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-xs font-semibold mb-1">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              GOVERNANCE CONSOLE
+            </div>
+            <h1 className="text-3xl font-bold tracking-tight">Admin Console</h1>
+            <p className="text-muted-foreground text-sm">
+              Sign in with your platform superadmin credentials
+            </p>
+          </>
+        ) : (
+          <>
+            <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
+            <p className="text-muted-foreground text-sm">
+              Sign in to your Competitor Radar workspace
+            </p>
+          </>
+        )}
       </div>
 
-      {process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" && (
+      {!isAdminContext && process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" && (
         <>
           <div className="grid grid-cols-2 gap-2">
             <Button
@@ -211,15 +261,21 @@ function LoginForm() {
         </Button>
       </form>
 
-      <div className="text-center text-sm">
-        Don&apos;t have an account?{" "}
-        <Link
-          href="/signup"
-          className="font-medium text-primary hover:underline"
-        >
-          Sign up
-        </Link>
-      </div>
+      {!isAdminContext ? (
+        <div className="text-center text-sm">
+          Don&apos;t have an account?{" "}
+          <Link
+            href="/signup"
+            className="font-medium text-primary hover:underline"
+          >
+            Sign up
+          </Link>
+        </div>
+      ) : (
+        <div className="text-center text-xs text-muted-foreground font-mono">
+          Motivecho Platform Governance • Authorized Personnel Only
+        </div>
+      )}
     </div>
   );
 }
