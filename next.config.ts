@@ -65,13 +65,14 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://us-assets.i.posthog.com https://us.i.posthog.com",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",
-              "img-src 'self' data: blob: https://*.supabase.co https://api.microlink.io https://image.thum.io https://picsum.photos https://images.unsplash.com",
-              "connect-src 'self' https://*.supabase.co https://generativelanguage.googleapis.com",
+              "img-src 'self' data: blob: https://*.supabase.co https://api.microlink.io https://image.thum.io https://picsum.photos https://images.unsplash.com https://us-assets.i.posthog.com https://us.i.posthog.com",
+              "connect-src 'self' https://*.supabase.co https://generativelanguage.googleapis.com https://us.i.posthog.com https://*.posthog.com",
               "frame-ancestors 'none'",
             ].join("; "),
+
           },
         ],
       },
