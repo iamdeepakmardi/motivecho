@@ -13,19 +13,30 @@
   "observability": {
     "enabled": true
   },
+  "workers_dev": true,
   "triggers": {
     "crons": [
-      {
-        "cron": "0 8 * * 1",
-        "description": "Weekly digest email — every Monday at 8:00 UTC"
-      },
-      {
-        "cron": "0 * * * *",
-        "description": "Sync monitoring jobs — every hour"
-      }
+      "0 8 * * 1",
+      "0 * * * *"
     ]
   },
+  "routes": [
+    {
+      "pattern": "motivecho.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.motivecho.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "admin.motivecho.com",
+      "custom_domain": true
+    }
+  ],
   "vars": {
-    "GEMINI_MODEL": "gemini-2.0-flash"
+    "GEMINI_MODEL": "gemini-2.0-flash",
+    "APP_URL": "https://motivecho.com",
+    "NEXT_PUBLIC_APP_URL": "https://motivecho.com"
   }
 }

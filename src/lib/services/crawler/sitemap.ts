@@ -40,7 +40,7 @@ async function getSitemapsFromRobotsTxt(domain: string): Promise<string[]> {
   try {
     const res = await fetch(robotsUrl, {
       headers: {
-        "User-Agent": "CompetitorRadarBot/1.0 (+https://competitorradar.io)",
+        "User-Agent": "CompetitorRadarBot/1.0 (+https://motivecho.com)",
       },
       signal: AbortSignal.timeout(6000),
     });

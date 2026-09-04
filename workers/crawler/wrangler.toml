@@ -39,7 +39,7 @@ max_retries = 2
 
 [vars]
 ENVIRONMENT = "production"
-API_BASE_URL = "https://competitorradar.io"
+API_BASE_URL = "https://motivecho.com"
 SUPABASE_URL = "https://ybjlgmncxnnolwlmgpua.supabase.co"
 SUPABASE_STORAGE_BUCKET = "competitor-snapshots"
 # INTERNAL_API_SECRET must be set via: wrangler secret put INTERNAL_API_SECRET

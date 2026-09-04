@@ -1,7 +1,7 @@
 import { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io";
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
 
   return {
     rules: [

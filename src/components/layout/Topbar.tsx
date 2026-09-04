@@ -52,7 +52,7 @@ export function Topbar() {
   };
 
   const displayName = profile?.name || "Workspace User";
-  const displayEmail = profile?.email || "user@competitorradar.io";
+  const displayEmail = profile?.email || "user@motivecho.com";
   const initials = displayName
     .split(" ")
     .map((n) => n[0])

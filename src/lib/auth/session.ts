@@ -158,6 +158,7 @@ export function getSessionCookieOptions(expiresInSeconds = 7 * 24 * 60 * 60) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
     path: "/",
+    domain: process.env.NODE_ENV === "production" ? ".motivecho.com" : undefined,
     maxAge: expiresInSeconds,
   };
 }

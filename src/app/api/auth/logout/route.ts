@@ -11,6 +11,7 @@ export async function POST() {
     name: SESSION_COOKIE_NAME,
     value: "",
     path: "/",
+    domain: process.env.NODE_ENV === "production" ? ".motivecho.com" : undefined,
     maxAge: 0,
     expires: new Date(0),
     httpOnly: true,

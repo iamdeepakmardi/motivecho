@@ -8,7 +8,7 @@ import { CookieConsent } from "@/components/CookieConsent";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
 
 export const viewport: Viewport = {
   themeColor: [

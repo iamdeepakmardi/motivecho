@@ -749,7 +749,7 @@ export async function runCompetitorCrawl(
   if (aiOutput.impact === "high") {
     try {
       const recipients = await getHighImpactAlertRecipients(competitorOrgId);
-      const changeUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes/${changeRecord.id}`;
+      const changeUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"}/app/changes/${changeRecord.id}`;
 
       for (const recipientEmail of recipients) {
         await sendHighImpactAlertEmail({
