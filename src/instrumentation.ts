@@ -1,5 +1,9 @@
+import * as Sentry from "@sentry/nextjs";
+
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("../sentry.server.config");
+
     // Validate critical environment secrets on startup
     const requiredInProd = ["SESSION_SECRET", "DATABASE_URL"];
 
@@ -15,6 +19,10 @@ export async function register() {
     console.log(
       "[Instrumentation] Competitor Radar runtime registered successfully.",
     );
+  }
+
+  if (process.env.NEXT_RUNTIME === "edge") {
+    await import("../sentry.edge.config");
   }
 }
 
@@ -32,10 +40,13 @@ export async function onRequestError(
     revalidateReason?: "on-demand" | "stale" | undefined;
   },
 ) {
-  // Capture unhandled runtime exceptions for observability (Sentry / Axiom / Datadog)
+  // Capture unhandled runtime exceptions in Sentry and log to console
+  await Sentry.captureRequestError(err, request, context);
+
   console.error(
     `[Telemetry Server Error] ${request.method} ${request.path} (${context.routeType}):`,
     err.message || err,
     { digest: err.digest, path: request.path },
   );
 }
+

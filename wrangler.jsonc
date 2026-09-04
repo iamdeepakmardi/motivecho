@@ -6,7 +6,9 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  "minify": true,
   "assets": {
+
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
@@ -39,7 +41,10 @@
     "APP_URL": "https://motivecho.com",
     "NEXT_PUBLIC_APP_URL": "https://motivecho.com",
     "NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN": "phc_Dk9jDDxkGFcQppYnYA74veMD9thYNYzTCNFA3jc35rYY",
-    "NEXT_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com"
+    "NEXT_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com",
+    "NEXT_PUBLIC_SENTRY_DSN": "https://22ea32a37b648102f51063ad449bd1a1@o4512028437643264.ingest.us.sentry.io/4512028442820608"
   }
 }
+
+
 
