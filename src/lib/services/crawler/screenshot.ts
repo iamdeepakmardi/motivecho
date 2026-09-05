@@ -41,7 +41,7 @@ export async function captureAndStoreScreenshot(
           Authorization: `Bearer ${process.env.INTERNAL_API_SECRET || ""}`,
         },
         body: JSON.stringify({ url: freshTargetUrl, width, fullPage }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(28000),
       });
 
       if (response.ok) {
