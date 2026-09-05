@@ -13,6 +13,7 @@ export interface CompetitorPage {
 
 export interface Competitor {
   id: string;
+  orgId?: string;
   name: string;
   domain: string;
   logoUrl?: string;

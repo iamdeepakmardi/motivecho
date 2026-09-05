@@ -334,10 +334,11 @@ export async function markChangeReviewed(
 }
 
 export async function addChange(change: Change): Promise<Change> {
+  let writtenToSupabase = false;
   const supabase = getSupabaseAdmin();
   if (supabase) {
     try {
-      await supabase.from("changes").insert({
+      const { error } = await supabase.from("changes").insert({
         id: change.id,
         competitor_id: change.competitorId,
         competitor_page_id: change.competitorPageId,
@@ -357,21 +358,24 @@ export async function addChange(change: Change): Promise<Change> {
         detected_at: change.detectedAt,
       });
 
-      // Update competitor changes count
-      const { data: comp } = await supabase
-        .from("competitors")
-        .select("changes_count")
-        .eq("id", change.competitorId)
-        .maybeSingle();
+      if (!error) {
+        writtenToSupabase = true;
+        // Update competitor changes count
+        const { data: comp } = await supabase
+          .from("competitors")
+          .select("changes_count")
+          .eq("id", change.competitorId)
+          .maybeSingle();
 
-      const newCount = (comp?.changes_count ?? 0) + 1;
-      await supabase
-        .from("competitors")
-        .update({
-          changes_count: newCount,
-          last_change_at: change.detectedAt,
-        })
-        .eq("id", change.competitorId);
+        const newCount = (comp?.changes_count ?? 0) + 1;
+        await supabase
+          .from("competitors")
+          .update({
+            changes_count: newCount,
+            last_change_at: change.detectedAt,
+          })
+          .eq("id", change.competitorId);
+      }
     } catch (sbErr) {
       console.warn("[Changes] Supabase addChange notice:", sbErr);
     }
@@ -381,33 +385,39 @@ export async function addChange(change: Change): Promise<Change> {
     try {
       await withDbTimeout(
         (async () => {
-          await db.insert(schema.changes).values({
-            id: change.id,
-            competitorId: change.competitorId,
-            competitorPageId: change.competitorPageId,
-            type: change.type,
-            title: change.title,
-            beforeText: change.before,
-            afterText: change.after,
-            beforeScreenshotUrl: change.beforeScreenshotUrl,
-            afterScreenshotUrl: change.afterScreenshotUrl,
-            aiExplanation: change.aiExplanation,
-            whyItMatters: change.whyItMatters,
-            competitiveImplication: change.competitiveImplication,
-            recommendedAction: change.recommendedAction,
-            impact: change.impact,
-            sourceUrl: change.sourceUrl,
-            reviewed: change.reviewed,
-            detectedAt: new Date(change.detectedAt),
-          });
-
           await db
-            .update(schema.competitors)
-            .set({
-              changesCount: sql`${schema.competitors.changesCount} + 1`,
-              lastChangeAt: new Date(change.detectedAt),
+            .insert(schema.changes)
+            .values({
+              id: change.id,
+              competitorId: change.competitorId,
+              competitorPageId: change.competitorPageId,
+              type: change.type,
+              title: change.title,
+              beforeText: change.before,
+              afterText: change.after,
+              beforeScreenshotUrl: change.beforeScreenshotUrl,
+              afterScreenshotUrl: change.afterScreenshotUrl,
+              aiExplanation: change.aiExplanation,
+              whyItMatters: change.whyItMatters,
+              competitiveImplication: change.competitiveImplication,
+              recommendedAction: change.recommendedAction,
+              impact: change.impact,
+              sourceUrl: change.sourceUrl,
+              reviewed: change.reviewed,
+              detectedAt: new Date(change.detectedAt),
             })
-            .where(eq(schema.competitors.id, change.competitorId));
+            .onConflictDoNothing();
+
+          // Only increment in Drizzle if Supabase was unconfigured or failed
+          if (!writtenToSupabase) {
+            await db
+              .update(schema.competitors)
+              .set({
+                changesCount: sql`${schema.competitors.changesCount} + 1`,
+                lastChangeAt: new Date(change.detectedAt),
+              })
+              .where(eq(schema.competitors.id, change.competitorId));
+          }
         })(),
         1500,
         null,

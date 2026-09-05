@@ -406,7 +406,7 @@ const crawlerWorker = {
           if (env.API_BASE_URL) {
             try {
               const prevRes = await fetch(
-                `${env.API_BASE_URL}/api/internal/crawler/due-pages?previousSnapshot=1&pageId=${encodeURIComponent(job.pageId)}`,
+                `${env.API_BASE_URL}/api/internal/crawler/due-pages?previousSnapshot=1&pageId=${encodeURIComponent(job.pageId)}&domain=${encodeURIComponent(job.domain || "")}`,
                 {
                   headers: {
                     Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
@@ -437,6 +437,35 @@ const crawlerWorker = {
               `[Diff] Initial baseline snapshot registered for ${job.competitorName} — ${job.url}. Setting baseline checkpoint without diff generation.`,
             );
             if (env.API_BASE_URL) {
+              // Register initial snapshot in Global Radar Vault if this is a global domain
+              if (job.competitorId.startsWith("vault-")) {
+                await fetch(`${env.API_BASE_URL}/api/internal/vault`, {
+                  method: "POST",
+                  headers: {
+                    Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    type: "snapshot",
+                    domain: job.domain,
+                    domainName: job.competitorName,
+                    snapshot: {
+                      id: `gsnap-${Date.now()}-${job.domain.replace(/[^a-zA-Z0-9]/g, "_")}`,
+                      domain: job.domain,
+                      pageType: job.pageType || "homepage",
+                      url: job.url,
+                      rawHtmlHash: job.currentHash,
+                      screenshotUrl: job.currentScreenshotUrl || null,
+                      textSnippet: currentText.slice(0, 500),
+                      scannedAt: new Date().toISOString(),
+                    },
+                  }),
+                  signal: AbortSignal.timeout(8000),
+                }).catch((err) =>
+                  console.warn("[Vault] Baseline snapshot save error:", err),
+                );
+              }
+
               await fetch(
                 `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
                 {
@@ -597,45 +626,49 @@ Return JSON only (no markdown):
           // 5. Persist Change + Alert via internal API
           if (env.API_BASE_URL) {
             const changeId = `change-${Date.now()}-${job.pageId}`;
-            // 5a. Persist to Tenant DB
-            await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                type: "change",
-                change: {
-                  id: changeId,
-                  competitorId: job.competitorId,
-                  competitorPageId: job.pageId,
-                  type: aiOutput.type,
-                  title: aiOutput.title,
-                  before:
-                    removedLines.slice(0, 5).join("\n") ||
-                    previousText.slice(0, 300),
-                  after:
-                    addedLines.slice(0, 5).join("\n") ||
-                    currentText.slice(0, 300),
-                  beforeScreenshotUrl: previousScreenshotUrl,
-                  afterScreenshotUrl: job.currentScreenshotUrl || null,
-                  aiExplanation: aiOutput.aiExplanation,
-                  whyItMatters: aiOutput.whyItMatters,
-                  competitiveImplication: aiOutput.competitiveImplication,
-                  recommendedAction: aiOutput.recommendedAction,
-                  impact: aiOutput.impact,
-                  sourceUrl: job.url,
-                  reviewed: false,
-                  detectedAt: new Date().toISOString(),
-                },
-              }),
-              signal: AbortSignal.timeout(10000),
-            }).catch((err) =>
-              console.warn("[Diff] Failed to persist tenant change:", err),
-            );
+            const isGlobalVault = job.competitorId.startsWith("vault-");
 
-            // 5b. Dual-write to Global Radar Vault
+            // 5a. Persist to Tenant DB (only for tenant competitors)
+            if (!isGlobalVault) {
+              await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  type: "change",
+                  change: {
+                    id: changeId,
+                    competitorId: job.competitorId,
+                    competitorPageId: job.pageId,
+                    type: aiOutput.type,
+                    title: aiOutput.title,
+                    before:
+                      removedLines.slice(0, 5).join("\n") ||
+                      previousText.slice(0, 300),
+                    after:
+                      addedLines.slice(0, 5).join("\n") ||
+                      currentText.slice(0, 300),
+                    beforeScreenshotUrl: previousScreenshotUrl,
+                    afterScreenshotUrl: job.currentScreenshotUrl || null,
+                    aiExplanation: aiOutput.aiExplanation,
+                    whyItMatters: aiOutput.whyItMatters,
+                    competitiveImplication: aiOutput.competitiveImplication,
+                    recommendedAction: aiOutput.recommendedAction,
+                    impact: aiOutput.impact,
+                    sourceUrl: job.url,
+                    reviewed: false,
+                    detectedAt: new Date().toISOString(),
+                  },
+                }),
+                signal: AbortSignal.timeout(10000),
+              }).catch((err) =>
+                console.warn("[Diff] Failed to persist tenant change:", err),
+              );
+            }
+
+            // 5b. Write to Global Radar Vault (changes & snapshots)
             await fetch(`${env.API_BASE_URL}/api/internal/vault`, {
               method: "POST",
               headers: {
@@ -667,11 +700,40 @@ Return JSON only (no markdown):
               }),
               signal: AbortSignal.timeout(10000),
             }).catch((err) =>
-              console.warn("[Diff] Failed to dual-write to Global Radar Vault:", err),
+              console.warn("[Diff] Failed to write change to Global Radar Vault:", err),
             );
 
-            // 6. Send high-impact email notification
-            if (aiOutput.impact === "high" && env.RESEND_API_KEY) {
+            // Update snapshot in Global Radar Vault so future diffs compare against new state
+            if (isGlobalVault) {
+              await fetch(`${env.API_BASE_URL}/api/internal/vault`, {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  type: "snapshot",
+                  domain: job.domain,
+                  domainName: job.competitorName,
+                  snapshot: {
+                    id: `gsnap-${Date.now()}-${job.domain.replace(/[^a-zA-Z0-9]/g, "_")}`,
+                    domain: job.domain,
+                    pageType: job.pageType || "homepage",
+                    url: job.url,
+                    rawHtmlHash: job.currentHash,
+                    screenshotUrl: job.currentScreenshotUrl || null,
+                    textSnippet: currentText.slice(0, 500),
+                    scannedAt: new Date().toISOString(),
+                  },
+                }),
+                signal: AbortSignal.timeout(8000),
+              }).catch((err) =>
+                console.warn("[Vault] Failed to save updated snapshot:", err),
+              );
+            }
+
+            // 6. Send high-impact email notification for monitored tenant competitors
+            if (aiOutput.impact === "high" && env.RESEND_API_KEY && !isGlobalVault) {
               fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
                 method: "POST",
                 headers: {

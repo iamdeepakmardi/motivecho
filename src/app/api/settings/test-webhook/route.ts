@@ -38,7 +38,7 @@ export async function POST(request: Request) {
         "Verifies that your incoming webhook pipeline is active and formatted correctly.",
       recommendedAction:
         "No action required. Your alerts are ready to stream live.",
-      changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/overview`,
+      changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"}/app/overview`,
     };
 
     let delivered = false;

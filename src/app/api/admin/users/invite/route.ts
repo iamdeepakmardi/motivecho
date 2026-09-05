@@ -165,7 +165,7 @@ export async function POST(request: Request) {
     const resend = getResendClient();
     if (resend) {
       const appUrl =
-        process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io";
+        process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
       try {
         await resend.emails.send({
           from:

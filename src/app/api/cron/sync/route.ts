@@ -97,6 +97,16 @@ export async function POST(request: Request) {
           domain: comp.domain,
           monitoringFrequency: comp.monitoringFrequency,
         });
+      } else {
+        // Self-heal: inactive or deleted competitor found in dueJobs. Update job status & push nextScanAt
+        await db
+          .update(schema.monitoringJobs)
+          .set({
+            status: comp ? comp.status : "paused",
+            nextScanAt: new Date(Date.now() + 24 * 3600 * 1000),
+          })
+          .where(eq(schema.monitoringJobs.competitorId, job.competitorId))
+          .catch(() => {});
       }
     }
 

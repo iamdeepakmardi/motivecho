@@ -6,6 +6,7 @@ import {
   markAllAlertsRead,
 } from "@/lib/services/alerts";
 import { getServerSession } from "@/lib/auth/server";
+import { MemoryCache } from "@/lib/cache/memory-cache";
 
 export async function GET(request: Request) {
   try {
@@ -45,6 +46,7 @@ export async function PATCH(request: Request) {
 
     if (action === "mark_all_read") {
       await markAllAlertsRead(orgId);
+      MemoryCache.invalidateTag(`org:${orgId}`);
       return NextResponse.json({
         success: true,
         message: "All alerts marked as read",
@@ -56,6 +58,8 @@ export async function PATCH(request: Request) {
     } else if (action === "dismiss" && id) {
       await dismissAlert(id, orgId);
     }
+
+    MemoryCache.invalidateTag(`org:${orgId}`);
 
     return NextResponse.json({
       success: true,

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/server";
 import { db, schema, withDbTimeout } from "@/lib/db";
 import { desc, eq, and, sql } from "drizzle-orm";
-import { createSessionToken } from "@/lib/auth/session";
+import { createSessionToken, getSessionCookieOptions } from "@/lib/auth/session";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { safeIsoString } from "@/lib/utils";
 
@@ -177,13 +177,24 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({
+    const hostHeader = request.headers.get("host") || undefined;
+    const cookieOptions = getSessionCookieOptions(undefined, hostHeader);
+
+    const response = NextResponse.json({
       success: true,
       data: {
         token,
         impersonationUrl: `/app/overview?impersonate=true`,
       },
     });
+
+    response.cookies.set({
+      ...cookieOptions,
+      value: token,
+      maxAge: 3600, // 1 hour for impersonation
+    });
+
+    return response;
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : "Failed to create impersonation session";

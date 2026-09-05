@@ -13,6 +13,7 @@ import { addChange } from "../changes";
 import { recordGlobalChange } from "../vault";
 import { safeIsoString } from "@/lib/utils";
 import { logger } from "@/lib/observability/logger";
+import { MemoryCache } from "@/lib/cache/memory-cache";
 
 export interface CrawlExecutionParams {
   competitorId: string;
@@ -765,6 +766,36 @@ export async function runCompetitorCrawl(
 
   // 9. Persist Change record to DB (previously missing!)
   await addChange(changeRecord);
+
+  // 9b. Persist In-App Alert record to DB (visible in /app/alerts and top-nav notification badge)
+  if (db) {
+    try {
+      const alertOrgId =
+        competitorOrgId || process.env.DEFAULT_ORG_ID || "default-org";
+      await db
+        .insert(schema.alerts)
+        .values({
+          id: `alert-${changeRecord.id}`,
+          orgId: alertOrgId,
+          changeId: changeRecord.id,
+          competitorId: changeRecord.competitorId,
+          title: changeRecord.title,
+          impact: changeRecord.impact,
+          read: false,
+          dismissed: false,
+          sentEmail: aiOutput.impact === "high",
+          createdAt: new Date(),
+        })
+        .onConflictDoNothing();
+    } catch (alertErr) {
+      console.warn("[Crawl Engine] In-app alert insert notice:", alertErr);
+    }
+  }
+
+  // Invalidate bootstrap microcache so UI immediately displays new change and alert
+  if (competitorOrgId) {
+    MemoryCache.invalidateTag(`org:${competitorOrgId}`);
+  }
 
   // Sync to Global Vault Timeline
   try {

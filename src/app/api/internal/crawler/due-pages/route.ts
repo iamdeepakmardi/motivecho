@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
 import { lte, eq, and } from "drizzle-orm";
 import { addChange } from "@/lib/services/changes";
+import { recordGlobalChange } from "@/lib/services/vault";
 import { sendHighImpactAlertEmail } from "@/lib/services/email/resend";
 import { Change } from "@/lib/mock-data/types";
 
@@ -57,9 +58,10 @@ export async function GET(request: Request) {
   // Fetch previous snapshot for a specific page
   if (searchParams.get("previousSnapshot") === "1") {
     const pageId = searchParams.get("pageId");
-    if (!pageId) {
+    const domainParam = searchParams.get("domain");
+    if (!pageId && !domainParam) {
       return NextResponse.json(
-        { success: false, error: "pageId required" },
+        { success: false, error: "pageId or domain required" },
         { status: 400 },
       );
     }
@@ -68,9 +70,43 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, data: null });
     }
 
+    // 1. Check if this is a global Radar Vault domain snapshot request
+    const isGlobal =
+      Boolean(domainParam) ||
+      (pageId ? pageId.startsWith("gpage-") || pageId.startsWith("vault-") : false);
+
+    if (isGlobal) {
+      try {
+        const cleanDomain = (
+          domainParam ||
+          (pageId ? pageId.replace(/^gpage-/, "").replace(/-root$/, "").replace(/_/g, ".") : "")
+        ).toLowerCase();
+
+        const globalSnap = await db.query.globalSnapshots.findFirst({
+          where: eq(schema.globalSnapshots.domain, cleanDomain),
+          orderBy: (snapshots, { desc }) => [desc(snapshots.scannedAt)],
+        });
+
+        return NextResponse.json({
+          success: true,
+          data: globalSnap
+            ? {
+                id: globalSnap.id,
+                text: globalSnap.textSnippet || "",
+                screenshotUrl: globalSnap.screenshotUrl || null,
+              }
+            : null,
+        });
+      } catch (err) {
+        console.error("GET due-pages global previousSnapshot error:", err);
+        return NextResponse.json({ success: true, data: null });
+      }
+    }
+
+    // 2. Tenant competitor page snapshot request
     try {
       const snap = await db.query.snapshots.findFirst({
-        where: eq(schema.snapshots.competitorPageId, pageId),
+        where: eq(schema.snapshots.competitorPageId, pageId!),
         orderBy: (snapshots, { desc }) => [desc(snapshots.createdAt)],
       });
 
@@ -131,7 +167,18 @@ export async function GET(request: Request) {
         where: eq(schema.competitors.id, competitorId),
       });
 
-      if (!competitor || competitor.status !== "active") continue;
+      if (!competitor || competitor.status !== "active") {
+        // Self-heal: paused/inactive competitor job selected. Sync status and defer schedule
+        await db
+          .update(schema.monitoringJobs)
+          .set({
+            status: competitor ? competitor.status : "paused",
+            nextScanAt: new Date(Date.now() + 24 * 3600 * 1000),
+          })
+          .where(eq(schema.monitoringJobs.competitorId, competitorId))
+          .catch(() => {});
+        continue;
+      }
 
       const competitorPages = await db.query.competitorPages.findMany({
         where: and(
@@ -231,6 +278,36 @@ export async function POST(request: Request) {
     };
 
     if (body.type === "change" && body.change) {
+      // If this change belongs to a 24/7 Global Vault domain, persist to global timeline
+      if (body.change.competitorId?.startsWith("vault-")) {
+        const cleanDomain = (
+          body.competitorDomain ||
+          body.change.competitorId.replace(/^vault-/, "").replace(/_/g, ".")
+        ).toLowerCase();
+
+        try {
+          await recordGlobalChange({
+            id: body.change.id,
+            domain: cleanDomain,
+            pageType: (body.change as any).pageType || "homepage",
+            changeType: body.change.type || "messaging",
+            title: body.change.title,
+            beforeSnippet: body.change.before || null,
+            afterSnippet: body.change.after || null,
+            beforeScreenshotUrl: body.change.beforeScreenshotUrl || null,
+            afterScreenshotUrl: body.change.afterScreenshotUrl || null,
+            aiExplanation:
+              body.change.aiExplanation || "Automated change detected by crawler.",
+            impact: body.change.impact || "medium",
+            detectedAt: body.change.detectedAt || new Date().toISOString(),
+          });
+        } catch (vaultErr) {
+          console.warn("[DuePages] Global vault change persistence notice:", vaultErr);
+        }
+
+        return NextResponse.json({ success: true });
+      }
+
       await addChange(body.change);
 
       // Also create an alert record scoped to the competitor's org
@@ -331,8 +408,8 @@ export async function POST(request: Request) {
           aiExplanation: body.aiExplanation || "",
           whyItMatters: body.whyItMatters || "",
           recommendedAction: body.recommendedAction || "",
-          changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/changes`,
-          unsubscribeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/settings?tab=notifications`,
+          changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"}/app/changes`,
+          unsubscribeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"}/app/settings?tab=notifications`,
         });
       }
 
@@ -375,6 +452,24 @@ export async function PATCH(request: Request) {
 
     if (db && body.pageId) {
       try {
+        if (body.pageId.startsWith("gpage-")) {
+          const cleanDomain = body.pageId
+            .replace(/^gpage-/, "")
+            .replace(/-root$/, "")
+            .replace(/_/g, ".")
+            .toLowerCase();
+
+          await db
+            .update(schema.globalDomains)
+            .set({
+              lastScannedAt: new Date(),
+              nextScanAt: getNextScanDate("daily"),
+            })
+            .where(eq(schema.globalDomains.domain, cleanDomain));
+
+          return NextResponse.json({ success: true });
+        }
+
         const page = await db.query.competitorPages.findFirst({
           where: eq(schema.competitorPages.id, body.pageId),
         });

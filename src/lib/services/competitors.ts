@@ -3,6 +3,7 @@ import { eq, desc, and } from "drizzle-orm";
 import { Competitor } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { MemoryCache } from "@/lib/cache/memory-cache";
 
 // Runtime cache for live queries
 let memoryCompetitors: Competitor[] = [];
@@ -58,6 +59,7 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
       if (records && records.length > 0) {
         return records.map((r) => ({
           id: r.id,
+          orgId: r.orgId || orgId,
           name: r.name,
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
@@ -99,6 +101,7 @@ export async function getCompetitorById(
       if (!error && data) {
         return {
           id: data.id,
+          orgId: data.org_id || orgId,
           name: data.name,
           domain: data.domain,
           logoUrl: data.logo_url || undefined,
@@ -138,6 +141,7 @@ export async function getCompetitorById(
       if (r) {
         return {
           id: r.id,
+          orgId: r.orgId || orgId,
           name: r.name,
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
@@ -255,7 +259,7 @@ export async function createCompetitor(
         currentPositioning: newComp.currentPositioning,
         currentPricingSummary: newComp.currentPricingSummary,
         featureCategories: newComp.featureCategories,
-      });
+      }).onConflictDoNothing();
 
       const rootPageId = `page-${newComp.id}-root`;
       await db
@@ -286,6 +290,10 @@ export async function createCompetitor(
     } catch (err) {
       console.warn("DB competitor creation notice:", err);
     }
+  }
+
+  if (orgId) {
+    MemoryCache.invalidateTag(`org:${orgId}`);
   }
 
   memoryCompetitors.unshift(newComp);
@@ -324,6 +332,11 @@ export async function deleteCompetitor(
     }
   }
   memoryCompetitors = memoryCompetitors.filter((c) => c.id !== id);
+
+  if (orgId) {
+    MemoryCache.invalidateTag(`org:${orgId}`);
+  }
+
   return true;
 }
 
@@ -348,6 +361,12 @@ export async function toggleCompetitorMonitoring(
         query = query.eq("org_id", orgId);
       }
       await query;
+
+      // Synchronize monitoring_jobs status so queue does not starve
+      await supabase
+        .from("monitoring_jobs")
+        .update({ status: nextStatus })
+        .eq("competitor_id", id);
     } catch (sbErr) {
       console.warn("[Competitor Toggle] Supabase notice:", sbErr);
     }
@@ -366,6 +385,12 @@ export async function toggleCompetitorMonitoring(
         .update(schema.competitors)
         .set({ status: nextStatus, updatedAt: new Date() })
         .where(condition);
+
+      // Synchronize monitoring_jobs status in Drizzle
+      await db
+        .update(schema.monitoringJobs)
+        .set({ status: nextStatus })
+        .where(eq(schema.monitoringJobs.competitorId, id));
     } catch (err) {
       console.warn("DB update failed:", err);
     }
@@ -374,6 +399,12 @@ export async function toggleCompetitorMonitoring(
   memoryCompetitors = memoryCompetitors.map((c) =>
     c.id === id ? { ...c, status: nextStatus } : c,
   );
+
+  const targetOrg = orgId || comp.orgId;
+  if (targetOrg) {
+    MemoryCache.invalidateTag(`org:${targetOrg}`);
+  }
+
   return comp;
 }
 

@@ -70,7 +70,7 @@ export async function POST(request: Request) {
 
     const sevenDaysAgo = subDays(new Date(), 7);
     const dateRangeLabel = `${format(sevenDaysAgo, "MMM d")} - ${format(new Date(), "MMM d, yyyy")}`;
-    const reportUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://competitorradar.io"}/app/reports`;
+    const reportUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"}/app/reports`;
 
     let totalSent = 0;
     const errors: string[] = [];
