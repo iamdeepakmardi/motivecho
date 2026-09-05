@@ -77,7 +77,11 @@ export async function GET(request: Request) {
       return NextResponse.json({
         success: true,
         data: snap
-          ? { id: snap.id, text: snap.textContentSnippet || "" }
+          ? {
+              id: snap.id,
+              text: snap.textContentSnippet || "",
+              screenshotUrl: snap.storageUrlScreenshot || null,
+            }
           : null,
       });
     } catch (err) {
@@ -330,6 +334,7 @@ export async function PATCH(request: Request) {
       pageId: string;
       currentHash: string;
       hasChange: boolean;
+      screenshotUrl?: string;
       durationMs?: number;
     };
 
@@ -339,12 +344,17 @@ export async function PATCH(request: Request) {
           where: eq(schema.competitorPages.id, body.pageId),
         });
 
+        const updateFields: Record<string, any> = {
+          lastCrawledAt: new Date(),
+          lastSnapshotHash: body.currentHash,
+        };
+        if (body.screenshotUrl) {
+          updateFields.lastScreenshotUrl = body.screenshotUrl;
+        }
+
         await db
           .update(schema.competitorPages)
-          .set({
-            lastCrawledAt: new Date(),
-            lastSnapshotHash: body.currentHash,
-          })
+          .set(updateFields)
           .where(eq(schema.competitorPages.id, body.pageId));
 
         if (page) {

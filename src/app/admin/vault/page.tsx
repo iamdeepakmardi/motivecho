@@ -71,12 +71,12 @@ export default function AdminVaultDashboard() {
     premiumUsersCount: number;
     freeUsersCount: number;
   }>({
-    totalDomains: 10,
-    activeDomains: 10,
+    totalDomains: 0,
+    activeDomains: 0,
     pausedDomains: 0,
-    totalChanges: 312,
-    premiumUsersCount: 1,
-    freeUsersCount: 3,
+    totalChanges: 0,
+    premiumUsersCount: 0,
+    freeUsersCount: 0,
   });
 
   const [isLoading, setIsLoading] = useState(true);

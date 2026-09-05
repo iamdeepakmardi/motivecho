@@ -5,19 +5,51 @@ import {
   updateGlobalDomainStatus,
   deleteGlobalDomain,
 } from "@/lib/services/vault";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { db, schema, withDbTimeout } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/server";
 
 export async function GET(request: Request) {
   try {
     await requireAdmin(request);
     const domains = await getGlobalDomains();
+
+    let premiumUsersCount = 0;
+    let freeUsersCount = 0;
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      const { data: orgs } = await supabase.from("organizations").select("vault_unlocked_until");
+      if (orgs) {
+        const now = new Date();
+        premiumUsersCount = orgs.filter(
+          (o: any) => o.vault_unlocked_until && new Date(o.vault_unlocked_until) > now,
+        ).length;
+        freeUsersCount = Math.max(0, orgs.length - premiumUsersCount);
+      }
+    } else if (db) {
+      try {
+        const orgs = await withDbTimeout(
+          db.query.organizations.findMany({ columns: { vaultUnlockedUntil: true } }),
+          1500,
+          [],
+        );
+        if (orgs) {
+          const now = new Date();
+          premiumUsersCount = orgs.filter(
+            (o) => o.vaultUnlockedUntil && new Date(o.vaultUnlockedUntil) > now,
+          ).length;
+          freeUsersCount = Math.max(0, orgs.length - premiumUsersCount);
+        }
+      } catch {}
+    }
+
     const stats = {
       totalDomains: domains.length,
       activeDomains: domains.filter((d) => d.status === "active").length,
       pausedDomains: domains.filter((d) => d.status === "paused").length,
       totalChanges: domains.reduce((acc, d) => acc + (d.totalChangesCount || 0), 0),
-      premiumUsersCount: 1,
-      freeUsersCount: 3,
+      premiumUsersCount,
+      freeUsersCount,
     };
 
     return NextResponse.json({

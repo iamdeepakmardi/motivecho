@@ -266,9 +266,11 @@ export async function runCompetitorCrawl(
   const path = params.path || parsedUrl.pathname || "/";
   const pageType =
     params.pageType || (path.includes("pricing") ? "pricing" : "homepage");
-  const pageId =
-    params.pageId ||
-    `page-${params.competitorId}-${path.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
+  const cleanPathSlug =
+    path === "/" || !path || path.trim() === ""
+      ? "root"
+      : path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+  const pageId = params.pageId || `page-${params.competitorId}-${cleanPathSlug}`;
 
   // Ensure competitor and competitorPage records exist in DB before snapshot/crawl_run insertion
   if (db) {

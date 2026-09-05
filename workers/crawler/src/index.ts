@@ -302,6 +302,7 @@ const crawlerWorker = {
           const timestamp = Date.now();
           const snapshotKey = `snapshots/${job.competitorId}/${job.pageId}/${timestamp}.html`;
           let snapshotUrl = "";
+          let screenshotUrl: string | undefined;
 
           if (supabase) {
             await supabase.storage
@@ -325,6 +326,11 @@ const crawlerWorker = {
                   contentType: "image/webp",
                   upsert: true,
                 });
+
+              const { data: sUrlData } = supabase.storage
+                .from(bucketName)
+                .getPublicUrl(screenshotKey);
+              screenshotUrl = sUrlData?.publicUrl || undefined;
             }
           }
 
@@ -338,6 +344,7 @@ const crawlerWorker = {
               url: job.url,
               pageType: job.pageType,
               currentSnapshotKey: snapshotKey,
+              currentScreenshotUrl: screenshotUrl,
               currentHash: result.sha256Hash,
             };
             await env.DIFF_QUEUE.send(diffMessage);
@@ -392,9 +399,10 @@ const crawlerWorker = {
             }
           }
 
-          // 2. Fetch previous snapshot text from DB via internal API
+          // 2. Fetch previous snapshot text and screenshot from DB via internal API
           let previousText = "";
           let previousSnapshotId: string | null = null;
+          let previousScreenshotUrl: string | null = null;
           if (env.API_BASE_URL) {
             try {
               const prevRes = await fetch(
@@ -409,11 +417,12 @@ const crawlerWorker = {
               if (prevRes.ok) {
                 const prevBody = (await prevRes.json()) as {
                   success: boolean;
-                  data?: { text: string; id: string };
+                  data?: { text: string; id: string; screenshotUrl?: string };
                 };
                 if (prevBody.success && prevBody.data) {
                   previousText = prevBody.data.text || "";
                   previousSnapshotId = prevBody.data.id || null;
+                  previousScreenshotUrl = prevBody.data.screenshotUrl || null;
                 }
               }
             } catch (err) {
@@ -421,7 +430,35 @@ const crawlerWorker = {
             }
           }
 
-          // 3. Compute text diff
+          // CASE 1: INITIAL BASELINE CRAWL (First scan of a newly added page)
+          // Save baseline checkpoint, update page hash/screenshot, NEVER create a fake change!
+          if (!previousText) {
+            console.log(
+              `[Diff] Initial baseline snapshot registered for ${job.competitorName} — ${job.url}. Setting baseline checkpoint without diff generation.`,
+            );
+            if (env.API_BASE_URL) {
+              await fetch(
+                `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
+                {
+                  method: "PATCH",
+                  headers: {
+                    Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    pageId: job.pageId,
+                    currentHash: job.currentHash,
+                    hasChange: false,
+                    screenshotUrl: job.currentScreenshotUrl,
+                  }),
+                },
+              ).catch(() => {});
+            }
+            message.ack();
+            continue;
+          }
+
+          // 3. Compute text diff for subsequent crawl
           const addedLines: string[] = [];
           const removedLines: string[] = [];
 
@@ -452,12 +489,11 @@ const crawlerWorker = {
             }
           }
 
-          const hasChange =
-            addedLines.length > 0 || removedLines.length > 0 || !previousText;
+          const hasChange = addedLines.length > 0 || removedLines.length > 0;
 
-          if (!hasChange && previousText) {
+          if (!hasChange) {
             console.log(
-              `[Diff] No meaningful diff for ${job.url} — skipping AI.`,
+              `[Diff] No meaningful content diff for ${job.url} — skipping AI.`,
             );
             message.ack();
             continue;
@@ -582,6 +618,8 @@ Return JSON only (no markdown):
                   after:
                     addedLines.slice(0, 5).join("\n") ||
                     currentText.slice(0, 300),
+                  beforeScreenshotUrl: previousScreenshotUrl,
+                  afterScreenshotUrl: job.currentScreenshotUrl || null,
                   aiExplanation: aiOutput.aiExplanation,
                   whyItMatters: aiOutput.whyItMatters,
                   competitiveImplication: aiOutput.competitiveImplication,
@@ -620,6 +658,8 @@ Return JSON only (no markdown):
                   afterSnippet:
                     addedLines.slice(0, 5).join("\n") ||
                     currentText.slice(0, 300),
+                  beforeScreenshotUrl: previousScreenshotUrl,
+                  afterScreenshotUrl: job.currentScreenshotUrl || null,
                   aiExplanation: aiOutput.aiExplanation,
                   impact: aiOutput.impact,
                   detectedAt: new Date().toISOString(),

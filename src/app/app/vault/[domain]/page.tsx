@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useState, useEffect, use } from "react";
@@ -30,6 +31,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PaywallModal } from "@/components/vault/PaywallModal";
+import { VisualDiffViewer } from "@/components/dashboard/VisualDiffViewer";
 import { useAppStore } from "@/lib/mock-data/store";
 import { GlobalDomainItem, GlobalTimelineItem } from "@/lib/services/vault";
 import { format } from "date-fns";
@@ -78,35 +80,39 @@ export default function DomainTimelinePage({
     (c) => c.domain.toLowerCase() === domain,
   );
 
-  const handleTrackCompetitor = () => {
-    if (isAlreadyTracked) return;
-    const name = domainInfo ? domainInfo.name : domain;
-    addCompetitor({
-      id: `comp-${domain.replace(/[^a-zA-Z0-9]/g, "-")}`,
-      name,
-      domain,
-      industry: domainInfo ? domainInfo.industry : "Technology",
-      logoUrl: domainInfo?.logoUrl || `https://${domain}/favicon.ico`,
-      monitoringFrequency: "daily",
-      status: "active",
-      riskScore: 50,
-      changesCount: 0,
-      highImpactChangesCount: 0,
-      lastChangeAt: new Date().toISOString(),
-      currentHeadline: `${name} provides modern cloud and digital solutions.`,
-      currentPositioning:
-        "Leading platform in digital and software technology.",
-      currentPricingSummary: "Tiered SaaS subscription and enterprise plans.",
-      featureCategories: [
-        "Core Platform",
-        "Developer APIs",
-        "Enterprise Security",
-      ],
-    });
+  const [isTrackLoading, setIsTrackLoading] = useState(false);
 
-    toast.success(`${name} added to your active competitors!`, {
-      description: "We're now monitoring this site for live updates.",
-    });
+  const handleTrackCompetitor = async () => {
+    if (isAlreadyTracked || isTrackLoading) return;
+    setIsTrackLoading(true);
+    const name = domainInfo ? domainInfo.name : domain;
+    try {
+      const res = await fetch("/api/competitors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          domain,
+          industry: domainInfo ? domainInfo.industry : "Technology",
+          monitoringFrequency: "daily",
+        }),
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        addCompetitor(json.data);
+        toast.success(`${name} added to your active competitors!`, {
+          description: "We're now monitoring this site for live updates.",
+        });
+      } else {
+        toast.error("Failed to add competitor", {
+          description: json.error || "Please check your network or plan limit.",
+        });
+      }
+    } catch {
+      toast.error("Error adding competitor");
+    } finally {
+      setIsTrackLoading(false);
+    }
   };
 
   const displayName = domainInfo ? domainInfo.name : domain;
@@ -398,6 +404,31 @@ export default function DomainTimelinePage({
                     <p className="text-xs text-muted-foreground leading-relaxed mb-3">
                       {item.aiExplanation}
                     </p>
+
+                    {item.beforeScreenshotUrl && item.afterScreenshotUrl && (
+                      <div className="pt-2 pb-2 border-t">
+                        <VisualDiffViewer
+                          beforeUrl={item.beforeScreenshotUrl}
+                          afterUrl={item.afterScreenshotUrl}
+                          competitorName={displayName}
+                          changeTitle={item.title}
+                          pagePath={item.pageType === "homepage" ? "/" : `/${item.pageType}`}
+                          detectedAt={item.detectedAt}
+                        />
+                      </div>
+                    )}
+
+                    {!item.beforeScreenshotUrl && item.afterScreenshotUrl && (
+                      <div className="pt-2 pb-2 border-t">
+                        <div className="relative rounded-lg overflow-hidden border bg-muted/30 max-h-64">
+                          <img
+                            src={item.afterScreenshotUrl}
+                            alt={`${displayName} snapshot`}
+                            className="w-full h-auto object-top object-cover"
+                          />
+                        </div>
+                      </div>
+                    )}
 
                     {(item.beforeSnippet || item.afterSnippet) && (
                       <div className="grid sm:grid-cols-2 gap-2 text-xs pt-2 border-t">

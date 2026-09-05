@@ -126,7 +126,7 @@ export default function RadarVaultExplorer() {
                 Domains Monitored
               </div>
               <div className="text-2xl font-bold text-foreground mt-0.5">
-                {domains.length > 0 ? domains.length : 18}
+                {isLoading ? "—" : domains.length}
               </div>
             </div>
             <div className="p-3 rounded-xl bg-background/80 border backdrop-blur">
@@ -134,7 +134,7 @@ export default function RadarVaultExplorer() {
                 Historical Changes in Vault
               </div>
               <div className="text-2xl font-bold text-amber-500 mt-0.5">
-                {totalChangesInVault > 0 ? totalChangesInVault : 312}
+                {isLoading ? "—" : totalChangesInVault}
               </div>
             </div>
           </div>

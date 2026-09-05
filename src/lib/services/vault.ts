@@ -422,7 +422,11 @@ export async function getDomainTimeline(
       return { ...change, isLocked: false };
     }
 
-    const isFreeVisible = index < 2 || changeDate >= cutoffDate;
+    // When monitoring a specific competitor, changes before user tracking started are locked
+    // When previewing the public vault directory without tracking, first 2 are free preview
+    const isFreeVisible = userJoinDate
+      ? changeDate >= userJoinDate
+      : index < 2 || changeDate >= cutoffDate;
 
     if (!isFreeVisible) {
       lockedCount++;

@@ -40,6 +40,7 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
           currentPositioning: r.current_positioning || "",
           currentPricingSummary: r.current_pricing_summary || "",
           featureCategories: (r.feature_categories as string[]) || [],
+          createdAt: safeIsoString(r.created_at),
         }));
       }
     } catch (err) {
@@ -72,6 +73,7 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
           currentPositioning: r.currentPositioning || "",
           currentPricingSummary: r.currentPricingSummary || "",
           featureCategories: (r.featureCategories as string[]) || [],
+          createdAt: safeIsoString(r.createdAt),
         }));
       }
     } catch (err) {
@@ -112,6 +114,7 @@ export async function getCompetitorById(
           currentPositioning: data.current_positioning || "",
           currentPricingSummary: data.current_pricing_summary || "",
           featureCategories: (data.feature_categories as string[]) || [],
+          createdAt: safeIsoString(data.created_at),
         };
       }
     } catch (err) {
@@ -150,6 +153,7 @@ export async function getCompetitorById(
           currentPositioning: r.currentPositioning || "",
           currentPricingSummary: r.currentPricingSummary || "",
           featureCategories: (r.featureCategories as string[]) || [],
+          createdAt: safeIsoString(r.createdAt),
         };
       }
     } catch (err) {
@@ -179,6 +183,7 @@ export async function createCompetitor(
     changesCount: 0,
     highImpactChangesCount: 0,
     lastChangeAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
     currentHeadline: "Monitoring initialized",
     currentPositioning: "Analyzing initial page scans",
     currentPricingSummary: "Analyzing initial pricing tables",

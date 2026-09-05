@@ -37,6 +37,7 @@ export interface DiffJobMessage {
   pageType: string;
   previousSnapshotKey?: string;
   currentSnapshotKey: string;
+  currentScreenshotUrl?: string;
   currentHash: string;
 }
 

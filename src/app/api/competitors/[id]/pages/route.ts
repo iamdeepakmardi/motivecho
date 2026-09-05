@@ -124,7 +124,11 @@ export async function POST(
       );
     }
 
-    const pageId = `page-${competitorId}-${validation.normalizedPath.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
+    const cleanPathSlug =
+      validation.normalizedPath === "/" || !validation.normalizedPath
+        ? "root"
+        : validation.normalizedPath.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+    const pageId = `page-${competitorId}-${cleanPathSlug}`;
 
     // 3. Execute initial baseline crawl to capture HTML & WebP screenshot in Supabase Storage
     const crawlResult = await runCompetitorCrawl({

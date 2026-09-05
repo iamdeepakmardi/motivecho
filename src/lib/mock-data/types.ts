@@ -28,6 +28,7 @@ export interface Competitor {
   currentPricingSummary: string;
   featureCategories: string[];
   pages?: CompetitorPage[];
+  createdAt?: string;
 }
 
 export interface Change {

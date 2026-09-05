@@ -101,6 +101,8 @@ export default function CompetitorDetail({
   const [vaultChangesCount, setVaultChangesCount] = useState<number | null>(
     null,
   );
+  const [vaultLockedCount, setVaultLockedCount] = useState<number>(0);
+  const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(false);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeletingCompetitor, setIsDeletingCompetitor] = useState(false);
@@ -160,27 +162,35 @@ export default function CompetitorDetail({
   }, [id, setCompetitorPages]);
 
   useEffect(() => {
-    if (comp?.domain) {
-      fetch(`/api/vault/timeline?domain=${encodeURIComponent(comp.domain)}`)
+    if (comp?.domain && comp?.id) {
+      fetch(
+        `/api/vault/timeline?domain=${encodeURIComponent(comp.domain)}&competitorId=${encodeURIComponent(comp.id)}`,
+      )
         .then((r) => r.json())
         .then((data) => {
           if (data.success && data.data) {
             setVaultChangesCount(
-              data.data.totalTrackedChanges ||
-                data.data.changes?.length ||
-                null,
+              typeof data.data.totalTrackedChanges === "number"
+                ? data.data.totalTrackedChanges
+                : (data.data.changes?.length ?? 0),
             );
+            setVaultLockedCount(
+              typeof data.data.lockedChangesCount === "number"
+                ? data.data.lockedChangesCount
+                : 0,
+            );
+            setIsVaultUnlocked(Boolean(data.data.isUnlocked));
           }
         })
         .catch(() => {});
     }
-  }, [comp?.domain]);
+  }, [comp?.domain, comp?.id]);
 
-  // If no pages yet, initialize root homepage (only call external store, not setState)
+  // If no pages yet and direct fetch finished, initialize root homepage consistently
   useEffect(() => {
-    if (comp && currentPages.length === 0) {
+    if (comp && currentPages.length === 0 && !loadingDirect) {
       const initialRootPage: CompetitorPage = {
-        id: `page-${comp.id}-_`,
+        id: `page-${comp.id}-root`,
         competitorId: comp.id,
         url: `https://${comp.domain}`,
         path: "/",
@@ -192,7 +202,7 @@ export default function CompetitorDetail({
       };
       addCompetitorPage(comp.id, initialRootPage);
     }
-  }, [comp, currentPages.length, addCompetitorPage]);
+  }, [comp, currentPages.length, loadingDirect, addCompetitorPage]);
 
   // Derive the active selected page during render — no setState needed.
   // Falls back: explicit selection → first page of root page id when pages exist.
@@ -393,7 +403,11 @@ export default function CompetitorDetail({
     e.preventDefault();
     if (!comp || !validation.isValid) return;
 
-    const pageId = `page-${comp.id}-${validation.normalizedPath.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
+    const cleanPathSlug =
+      validation.normalizedPath === "/" || !validation.normalizedPath
+        ? "root"
+        : validation.normalizedPath.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+    const pageId = `page-${comp.id}-${cleanPathSlug}`;
     const initialScreenshot = "";
 
     const newPage: CompetitorPage = {
@@ -485,7 +499,11 @@ export default function CompetitorDetail({
     );
 
     for (const r of routesToAdd) {
-      const pageId = `page-${comp.id}-${r.path.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
+      const cleanPathSlug =
+        r.path === "/" || !r.path
+          ? "root"
+          : r.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+      const pageId = `page-${comp.id}-${cleanPathSlug}`;
       addCompetitorPage(comp.id, {
         id: pageId,
         competitorId: comp.id,
@@ -621,51 +639,48 @@ export default function CompetitorDetail({
         />
       </div>
 
-      {/* Locked Historical Radar Vault Banner */}
-      <div className="relative overflow-hidden rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent p-4 md:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-start gap-3">
-          <div className="h-10 w-10 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
-            <Lock className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-sm md:text-base text-foreground">
-                🔒{" "}
-                {vaultChangesCount !== null
-                  ? vaultChangesCount
-                  : comp.changesCount > 0
-                    ? comp.changesCount
-                    : 5}{" "}
-                historical changes were recorded for {comp.name}
-              </span>
-              <Badge
-                variant="outline"
-                className="bg-amber-500/10 text-amber-500 border-amber-500/30 text-[10px] font-mono"
-              >
-                PRO VAULT
-              </Badge>
+      {/* Locked Historical Radar Vault Banner — ONLY rendered if genuine locked historical changes exist prior to tracking */}
+      {!isVaultUnlocked && vaultLockedCount > 0 && (
+        <div className="relative overflow-hidden rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent p-4 md:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="h-10 w-10 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+              <Lock className="h-5 w-5" />
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
-              We tracked {comp.name}&apos;s pricing updates, positioning shifts,
-              and hidden feature tests before you started tracking it on{" "}
-              {format(
-                new Date(comp.lastChangeAt || "2026-01-01T00:00:00.000Z"),
-                "MMMM d, yyyy",
-              )}
-              . Upgrade to Radar Vault Pro to unlock up to 1 year of competitive
-              history.
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-sm md:text-base text-foreground">
+                  🔒 {vaultLockedCount} historical{" "}
+                  {vaultLockedCount === 1 ? "change was" : "changes were"}{" "}
+                  recorded for {comp.name}
+                </span>
+                <Badge
+                  variant="outline"
+                  className="bg-amber-500/10 text-amber-500 border-amber-500/30 text-[10px] font-mono"
+                >
+                  PRO VAULT
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
+                We tracked {comp.name}&apos;s pricing updates, positioning shifts,
+                and feature changes before you started monitoring on{" "}
+                {format(
+                  new Date(comp.createdAt || comp.lastChangeAt || "2026-01-01T00:00:00.000Z"),
+                  "MMMM d, yyyy",
+                )}
+                . Upgrade to Radar Vault Pro to unlock retroactive archives up to 1 year.
+              </p>
+            </div>
           </div>
+          <Button
+            size="sm"
+            className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium shadow-md shadow-amber-500/20 shrink-0"
+            onClick={() => setIsPaywallOpen(true)}
+          >
+            <Crown className="mr-1.5 h-3.5 w-3.5 fill-current" />
+            Unlock Full History &rarr;
+          </Button>
         </div>
-        <Button
-          size="sm"
-          className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium shadow-md shadow-amber-500/20 shrink-0"
-          onClick={() => setIsPaywallOpen(true)}
-        >
-          <Crown className="mr-1.5 h-3.5 w-3.5 fill-current" />
-          Unlock Full History →
-        </Button>
-      </div>
+      )}
 
       {/* FRONTEND FULL-PAGE SCREENSHOT & SNAPSHOT GALLERY */}
       <Card className="border-primary/20 shadow-sm overflow-hidden">
@@ -1337,11 +1352,9 @@ export default function CompetitorDetail({
         onOpenChange={setIsPaywallOpen}
         domainName={comp.name}
         lockedCount={
-          vaultChangesCount !== null
-            ? vaultChangesCount
-            : comp.changesCount > 0
-              ? comp.changesCount
-              : 5
+          vaultLockedCount > 0
+            ? vaultLockedCount
+            : (vaultChangesCount ?? 0)
         }
       />
       {/* Delete Competitor Confirmation Dialog */}
