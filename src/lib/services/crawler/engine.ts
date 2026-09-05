@@ -510,7 +510,7 @@ export async function runCompetitorCrawl(
         "[Crawl Engine] Supabase Storage upload error during baseline:",
         storageErr,
       );
-      baselineScreenshotUrl = `https://image.thum.io/get/width/1440/crop/900/${targetUrl}`;
+      baselineScreenshotUrl = "";
     }
 
     const baselineSnapshot: StoredSnapshot = {
@@ -626,7 +626,7 @@ export async function runCompetitorCrawl(
       "[Crawl Engine] Supabase Storage snapshot error on change:",
       storageErr,
     );
-    newScreenshotUrl = `https://image.thum.io/get/width/1440/crop/900/${targetUrl}`;
+    newScreenshotUrl = "";
   }
 
   // Save new snapshot

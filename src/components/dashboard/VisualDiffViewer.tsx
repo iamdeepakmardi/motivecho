@@ -14,6 +14,7 @@ import {
   Sparkles,
   Eye,
   CheckCircle2,
+  Camera,
 } from "lucide-react";
 import {
   Dialog,
@@ -53,30 +54,12 @@ export function VisualDiffViewer({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Derive intelligent fallback URLs based on context if missing
-  const getDerivedFallback = useCallback(
-    (isAfter: boolean) => {
-      if (sourceUrl) {
-        const clean = sourceUrl.startsWith("http")
-          ? sourceUrl
-          : `https://${sourceUrl}`;
-        const cacheBustUrl = isAfter ? `${clean}?_rts=${Date.now()}` : clean;
-        return `https://image.thum.io/get/fullpage/width/1440/noanim/${cacheBustUrl}`;
-      }
-
-      return "";
-    },
-    [sourceUrl],
-  );
-
   const [beforeFailed, setBeforeFailed] = useState(false);
   const [afterFailed, setAfterFailed] = useState(false);
 
-  // Derived active image URLs
-  const activeBefore =
-    !beforeFailed && beforeUrl ? beforeUrl : getDerivedFallback(false);
-  const activeAfter =
-    !afterFailed && afterUrl ? afterUrl : getDerivedFallback(true);
+  // Derived active image URLs (pure internal/Supabase storage assets)
+  const activeBefore = !beforeFailed && beforeUrl ? beforeUrl : "";
+  const activeAfter = !afterFailed && afterUrl ? afterUrl : "";
 
   const handleBeforeError = () => {
     setBeforeFailed(true);
@@ -188,19 +171,26 @@ export function VisualDiffViewer({
               </DialogHeader>
               <div className="flex-1 overflow-y-auto p-4 flex justify-center bg-neutral-950">
                 <div className="w-full max-w-5xl space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <Badge className="bg-neutral-800 text-neutral-300">
                           BEFORE (PREVIOUS BASELINE)
                         </Badge>
                       </div>
-                      <img
-                        src={activeBefore}
-                        alt="Before full page"
-                        onError={handleBeforeError}
-                        className="w-full h-auto rounded border border-neutral-800 block bg-neutral-900"
-                      />
+                      {activeBefore ? (
+                        <img
+                          src={activeBefore}
+                          alt="Before full page"
+                          onError={handleBeforeError}
+                          className="w-full h-auto rounded border border-neutral-800 block bg-neutral-900"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center p-12 text-center text-neutral-500 bg-neutral-900/50 rounded border border-neutral-800 min-h-[250px]">
+                          <Camera className="h-6 w-6 mb-2 opacity-40" />
+                          <p className="text-xs">No previous baseline snapshot</p>
+                        </div>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
@@ -208,12 +198,19 @@ export function VisualDiffViewer({
                           AFTER (LIVE DETECTED UPDATE)
                         </Badge>
                       </div>
-                      <img
-                        src={activeAfter}
-                        alt="After full page"
-                        onError={handleAfterError}
-                        className="w-full h-auto rounded border border-neutral-800 block bg-neutral-900"
-                      />
+                      {activeAfter ? (
+                        <img
+                          src={activeAfter}
+                          alt="After full page"
+                          onError={handleAfterError}
+                          className="w-full h-auto rounded border border-neutral-800 block bg-neutral-900"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center p-12 text-center text-neutral-500 bg-neutral-900/50 rounded border border-neutral-800 min-h-[250px]">
+                          <Camera className="h-6 w-6 mb-2 opacity-40" />
+                          <p className="text-xs">No live update snapshot recorded</p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -231,7 +228,17 @@ export function VisualDiffViewer({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
       >
-        {mode === "slider" ? (
+        {!activeBefore && !activeAfter ? (
+          <div className="flex flex-col items-center justify-center p-12 text-center text-muted-foreground bg-neutral-950 rounded-lg border border-border/80 min-h-[300px]">
+            <Camera className="h-8 w-8 mb-2 opacity-40 text-neutral-400" />
+            <p className="text-sm font-medium text-neutral-200">
+              No Visual Snapshots Available
+            </p>
+            <p className="text-xs text-neutral-400 max-w-sm mt-1">
+              Visual comparisons will appear automatically when crawler scans record changes.
+            </p>
+          </div>
+        ) : mode === "slider" && activeBefore && activeAfter ? (
           /* Slider Comparison Mode */
           <div
             ref={containerRef}
@@ -288,6 +295,21 @@ export function VisualDiffViewer({
               </div>
             </div>
           </div>
+        ) : mode === "slider" ? (
+          /* Single snapshot display if only one side is available */
+          <div className="relative select-none max-h-[640px] overflow-y-auto rounded-lg border border-border/80 bg-neutral-950 shadow-inner scrollbar-thin">
+            <div className="sticky top-3 z-30 flex justify-end px-3 pointer-events-none">
+              <Badge className="bg-emerald-600/95 text-white font-mono text-[11px] shadow-sm backdrop-blur border border-emerald-500">
+                {activeAfter ? "CURRENT LIVE SNAPSHOT" : "BASELINE SNAPSHOT"}
+              </Badge>
+            </div>
+            <img
+              src={activeAfter || activeBefore}
+              alt="Website Snapshot"
+              onError={activeAfter ? handleAfterError : handleBeforeError}
+              className="w-full h-auto block select-none bg-neutral-900"
+            />
+          </div>
         ) : (
           /* Side by Side Mode with Synced Full Page Scrolling */
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -302,12 +324,19 @@ export function VisualDiffViewer({
                 </Badge>
               </div>
               <div className="max-h-[640px] overflow-y-auto rounded-lg border border-border/80 bg-neutral-950 scrollbar-thin">
-                <img
-                  src={activeBefore}
-                  alt="Before full page"
-                  onError={handleBeforeError}
-                  className="w-full h-auto block select-none bg-neutral-900"
-                />
+                {activeBefore ? (
+                  <img
+                    src={activeBefore}
+                    alt="Before full page"
+                    onError={handleBeforeError}
+                    className="w-full h-auto block select-none bg-neutral-900"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center p-12 text-center text-neutral-500 bg-neutral-900/50 min-h-[250px]">
+                    <Camera className="h-6 w-6 mb-2 opacity-40" />
+                    <p className="text-xs">No previous baseline snapshot</p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -322,12 +351,19 @@ export function VisualDiffViewer({
                 </Badge>
               </div>
               <div className="max-h-[640px] overflow-y-auto rounded-lg border border-border/80 bg-neutral-950 scrollbar-thin">
-                <img
-                  src={activeAfter}
-                  alt="After full page"
-                  onError={handleAfterError}
-                  className="w-full h-auto block select-none bg-neutral-900"
-                />
+                {activeAfter ? (
+                  <img
+                    src={activeAfter}
+                    alt="After full page"
+                    onError={handleAfterError}
+                    className="w-full h-auto block select-none bg-neutral-900"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center p-12 text-center text-neutral-500 bg-neutral-900/50 min-h-[250px]">
+                    <Camera className="h-6 w-6 mb-2 opacity-40" />
+                    <p className="text-xs">No live update snapshot recorded</p>
+                  </div>
+                )}
               </div>
             </div>
           </div>

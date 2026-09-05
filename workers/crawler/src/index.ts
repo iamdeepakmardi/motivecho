@@ -751,27 +751,30 @@ Return JSON only (no markdown):
       }
 
       let browser;
+      let page;
       try {
         browser = await puppeteer.launch(env.BROWSER);
-        const page = await browser.newPage();
+        page = await browser.newPage();
         await page.setViewport({ width: Number(width) || 1440, height: 900 });
         await page.setUserAgent(
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
         );
 
-        await page.goto(targetUrl, {
-          waitUntil: "networkidle2",
-          timeout: 22000,
-        });
+        // Fast, reliable navigation that does not stall on SPAs with background sockets or analytics
+        try {
+          await page.goto(targetUrl, {
+            waitUntil: "domcontentloaded",
+            timeout: 15000,
+          });
+        } catch (navErr) {
+          console.warn("[Screenshot] Page goto warning, proceeding with loaded DOM:", navErr);
+        }
 
         // Execute robust full-page auto-scroll, lazy-load trigger, and screenshot capture
         const captureResult = await prepareAndCaptureScreenshot(page, {
           width: Number(width) || 1440,
           fullPage: fullPage ?? true,
         });
-
-        await page.close().catch(() => {});
-        await browser.close().catch(() => {});
 
         return new Response(captureResult.screenshotBuffer, {
           status: 200,
@@ -781,9 +784,6 @@ Return JSON only (no markdown):
           },
         });
       } catch (err: any) {
-        if (browser) {
-          await browser.close().catch(() => {});
-        }
         console.error("[Screenshot] Failed to capture screenshot:", err);
         return new Response(
           JSON.stringify({
@@ -792,7 +792,14 @@ Return JSON only (no markdown):
           }),
           { status: 500, headers: { "Content-Type": "application/json" } },
         );
+      } finally {
+        if (page) {
+          await page.close().catch(() => {});
+        }
+        if (browser) {
+          await browser.close().catch(() => {});
       }
+    }
     }
 
     return new Response("Not Found", { status: 404 });

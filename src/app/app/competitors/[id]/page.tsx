@@ -394,7 +394,7 @@ export default function CompetitorDetail({
     if (!comp || !validation.isValid) return;
 
     const pageId = `page-${comp.id}-${validation.normalizedPath.replace(/[^a-zA-Z0-9]/g, "_") || "root"}`;
-    const initialScreenshot = `https://image.thum.io/get/width/1440/noanim/${validation.normalizedUrl}`;
+    const initialScreenshot = "";
 
     const newPage: CompetitorPage = {
       id: pageId,
@@ -494,7 +494,7 @@ export default function CompetitorDetail({
         pageType: r.pageType,
         status: "active",
         discoveredVia: r.discoveredVia,
-        lastScreenshotUrl: `https://image.thum.io/get/width/1440/noanim/${r.url}`,
+        lastScreenshotUrl: undefined,
         lastCrawledAt: new Date().toISOString(),
       });
     }
@@ -527,9 +527,7 @@ export default function CompetitorDetail({
     );
   }
 
-  const fallbackLiveScreenshot = comp
-    ? `https://image.thum.io/get/fullpage/width/1440/noanim/https://${comp.domain}${activePreviewPage?.path || "/"}`
-    : "";
+  const fallbackLiveScreenshot = "";
 
   const activeScreenshot =
     activePreviewPage?.lastScreenshotUrl ||
@@ -797,28 +795,47 @@ export default function CompetitorDetail({
             </div>
 
             {/* Scrollable Full Site Image Canvas */}
-            <div
-              className={`relative w-full bg-neutral-950 ${
-                viewMode === "scroll"
-                  ? "max-h-[640px] overflow-y-auto scrollbar-thin"
-                  : "h-auto"
-              }`}
-            >
-              <img
-                src={activeScreenshot}
-                alt={`${comp.name} ${activePreviewPage?.path || "/"} full site screenshot`}
-                className="w-full h-auto block select-none"
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  if (
-                    fallbackLiveScreenshot &&
-                    target.src !== fallbackLiveScreenshot
-                  ) {
-                    target.src = fallbackLiveScreenshot;
+            {activeScreenshot ? (
+              <div
+                className={`relative w-full bg-neutral-950 ${
+                  viewMode === "scroll"
+                    ? "max-h-[640px] overflow-y-auto scrollbar-thin"
+                    : "h-auto"
+                }`}
+              >
+                <img
+                  src={activeScreenshot}
+                  alt={`${comp.name} ${activePreviewPage?.path || "/"} full site screenshot`}
+                  className="w-full h-auto block select-none"
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center p-12 text-center text-muted-foreground bg-neutral-950 min-h-[360px] rounded-lg border border-border">
+                <Camera className="h-10 w-10 mb-3 opacity-40 text-neutral-400" />
+                <p className="text-base font-medium text-neutral-200">
+                  No Snapshot Captured Yet
+                </p>
+                <p className="text-xs text-neutral-400 max-w-sm mt-1 mb-4">
+                  Capture a full-page high-resolution snapshot using Cloudflare Browser Rendering.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    activePreviewPage &&
+                    handleRetakeScreenshot(activePreviewPage)
                   }
-                }}
-              />
-            </div>
+                  disabled={isRetakingScreenshot || !activePreviewPage}
+                >
+                  {isRetakingScreenshot ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+                  )}
+                  Capture Snapshot Now
+                </Button>
+              </div>
+            )}
 
             {/* Bottom info bar */}
             <div className="flex items-center justify-between p-2.5 bg-neutral-900/95 border-t border-neutral-800 text-[11px] text-neutral-400">
@@ -1063,35 +1080,35 @@ export default function CompetitorDetail({
               >
                 1440px Width • Full Height
               </Badge>
-              <Button size="sm" variant="ghost" asChild>
-                <a
-                  href={activeScreenshot}
-                  target="_blank"
-                  rel="noreferrer"
-                  download
-                >
-                  Download Original Asset
-                </a>
-              </Button>
+              {activeScreenshot ? (
+                <Button size="sm" variant="ghost" asChild>
+                  <a
+                    href={activeScreenshot}
+                    target="_blank"
+                    rel="noreferrer"
+                    download
+                  >
+                    Download Original Asset
+                  </a>
+                </Button>
+              ) : null}
             </div>
           </div>
           <div className="flex-1 w-full bg-neutral-950 overflow-y-auto p-4 flex justify-center">
-            <div className="w-full max-w-5xl">
-              <img
-                src={activeScreenshot}
-                alt="Fullscreen snapshot"
-                className="w-full h-auto rounded border border-neutral-800 block shadow-2xl"
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  if (
-                    fallbackLiveScreenshot &&
-                    target.src !== fallbackLiveScreenshot
-                  ) {
-                    target.src = fallbackLiveScreenshot;
-                  }
-                }}
-              />
-            </div>
+            {activeScreenshot ? (
+              <div className="w-full max-w-5xl">
+                <img
+                  src={activeScreenshot}
+                  alt="Fullscreen snapshot"
+                  className="w-full h-auto rounded border border-neutral-800 block shadow-2xl"
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center p-16 text-center text-neutral-400">
+                <Camera className="h-10 w-10 mb-2 opacity-40" />
+                <p className="text-sm">No snapshot image available</p>
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>

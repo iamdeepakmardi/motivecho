@@ -7,7 +7,7 @@ export interface CrawlResult {
   rawHtml: string;
   cleanText: string;
   sha256Hash: string;
-  screenshotBuffer?: ArrayBuffer;
+  screenshotBuffer?: Uint8Array | ArrayBuffer;
   httpStatus: number;
   usedBrowser: boolean;
 }
@@ -19,35 +19,43 @@ export async function executeCrawl(
   let rawHtml = "";
   let httpStatus = 200;
   let usedBrowser = false;
-  let screenshotBuffer: ArrayBuffer | undefined = undefined;
+  let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
 
   if (job.requiresBrowser && env.BROWSER) {
     usedBrowser = true;
     const browser = await puppeteer.launch(env.BROWSER);
-    try {
-      const page = await browser.newPage();
-      await page.setViewport({ width: 1440, height: 900 });
-      await page.setUserAgent(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-      );
+      let page;
+      try {
+        page = await browser.newPage();
+        await page.setViewport({ width: 1440, height: 900 });
+        await page.setUserAgent(
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        );
 
-      const response = await page.goto(job.url, {
-        waitUntil: "networkidle2",
-        timeout: 25000,
-      });
+        try {
+          const response = await page.goto(job.url, {
+            waitUntil: "domcontentloaded",
+            timeout: 15000,
+          });
+          httpStatus = response?.status() || 200;
+        } catch (navErr) {
+          console.warn("[Crawler] Page goto warning, proceeding with loaded DOM:", navErr);
+          httpStatus = 200;
+        }
 
-      httpStatus = response?.status() || 200;
+        // Execute robust full-page auto-scroll, lazy-load trigger, and screenshot capture
+        const captureResult = await prepareAndCaptureScreenshot(page, {
+          fullPage: true,
+        });
 
-      // Execute robust full-page auto-scroll, lazy-load trigger, and screenshot capture
-      const captureResult = await prepareAndCaptureScreenshot(page, {
-        fullPage: true,
-      });
-
-      rawHtml = captureResult.rawHtml;
-      screenshotBuffer = captureResult.screenshotBuffer;
-    } finally {
-      await browser.close();
-    }
+        rawHtml = captureResult.rawHtml;
+        screenshotBuffer = captureResult.screenshotBuffer;
+      } finally {
+        if (page) {
+          await page.close().catch(() => {});
+        }
+        await browser.close().catch(() => {});
+      }
   } else {
     // Fast HTTP Fetch fallback with standard browser User-Agent and proxy support
     const targetUrl = (env as unknown as { PROXY_URL?: string }).PROXY_URL
