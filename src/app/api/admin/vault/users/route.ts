@@ -165,25 +165,61 @@ export async function POST(request: Request) {
       );
     }
 
+    let targetOrgId = orgId;
+    const supabase = getSupabaseAdmin();
+
+    if (!targetOrgId && userId) {
+      if (supabase) {
+        try {
+          const { data: u } = await supabase
+            .from("users")
+            .select("org_id")
+            .eq("id", userId)
+            .maybeSingle();
+          if (u?.org_id) targetOrgId = u.org_id;
+        } catch {}
+      }
+
+      if (!targetOrgId && db) {
+        try {
+          const u = await withDbTimeout(
+            db.query.users.findFirst({
+              where: eq(schema.users.id, userId),
+              columns: { orgId: true },
+            }),
+            1500,
+            null,
+          );
+          if (u?.orgId) targetOrgId = u.orgId;
+        } catch {}
+      }
+    }
+
+    if (!targetOrgId) {
+      return NextResponse.json(
+        { success: false, error: "Could not resolve organization for this user" },
+        { status: 400 },
+      );
+    }
+
     const expiryDate = action === "grant" ? addDays(new Date(), durationDays) : null;
 
     // 1. Update in Supabase PostgREST
-    const supabase = getSupabaseAdmin();
-    if (supabase && orgId) {
+    if (supabase && targetOrgId) {
       try {
         await supabase
           .from("organizations")
           .update({
             vault_unlocked_until: expiryDate ? expiryDate.toISOString() : null,
           })
-          .eq("id", orgId);
+          .eq("id", targetOrgId);
       } catch (sbErr) {
         console.warn("[AdminUsers POST] Supabase update notice:", sbErr);
       }
     }
 
     // 2. Update in Drizzle if available
-    if (db && orgId) {
+    if (db && targetOrgId) {
       try {
         await withDbTimeout(
           db
@@ -191,7 +227,7 @@ export async function POST(request: Request) {
             .set({
               vaultUnlockedUntil: expiryDate,
             })
-            .where(eq(schema.organizations.id, orgId)),
+            .where(eq(schema.organizations.id, targetOrgId)),
           2000,
           null,
         );

@@ -360,22 +360,35 @@ export const monitoringJobs = pgTable(
 // ---------------------------------------------------------------------------
 
 // 1. Admin-managed global domain registry
-export const globalDomains = pgTable("global_domains", {
-  id: text("id").primaryKey(),
-  domain: text("domain").notNull().unique(), // "stripe.com"
-  name: text("name").notNull(), // "Stripe"
-  industry: text("industry").notNull().default("Technology"),
-  logoUrl: text("logo_url"),
-  isAdminTracked: boolean("is_admin_tracked").notNull().default(true),
-  trackingSince: timestamp("tracking_since", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  lastScannedAt: timestamp("last_scanned_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  totalChangesCount: integer("total_changes_count").notNull().default(0),
-  status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "paused"
-});
+export const globalDomains = pgTable(
+  "global_domains",
+  {
+    id: text("id").primaryKey(),
+    domain: text("domain").notNull().unique(), // "stripe.com"
+    name: text("name").notNull(), // "Stripe"
+    industry: text("industry").notNull().default("Technology"),
+    logoUrl: text("logo_url"),
+    isAdminTracked: boolean("is_admin_tracked").notNull().default(true),
+    trackingSince: timestamp("tracking_since", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    lastScannedAt: timestamp("last_scanned_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    nextScanAt: timestamp("next_scan_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    monitoringFrequency: varchar("monitoring_frequency", { length: 32 })
+      .notNull()
+      .default("daily"), // "hourly" | "daily" | "weekly"
+    totalChangesCount: integer("total_changes_count").notNull().default(0),
+    status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "paused"
+  },
+  (t) => [
+    index("global_domains_status_next_scan_idx").on(t.status, t.nextScanAt),
+    index("global_domains_total_changes_idx").on(t.totalChangesCount),
+  ],
+);
 
 // 2. Global historical snapshots (content states per domain)
 export const globalSnapshots = pgTable(
@@ -420,6 +433,7 @@ export const globalChangeTimeline = pgTable(
   (t) => [
     index("global_timeline_domain_idx").on(t.domain),
     index("global_timeline_detected_idx").on(t.detectedAt),
+    index("global_timeline_domain_detected_idx").on(t.domain, t.detectedAt),
   ],
 );
 

@@ -7,6 +7,8 @@ export interface GlobalDomainItem {
   isAdminTracked: boolean;
   trackingSince: string;
   lastScannedAt: string;
+  nextScanAt?: string;
+  monitoringFrequency?: "hourly" | "daily" | "weekly";
   totalChangesCount: number;
   status: "active" | "paused";
 }

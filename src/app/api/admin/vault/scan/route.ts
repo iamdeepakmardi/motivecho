@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { recordGlobalChange } from "@/lib/services/vault";
 import { runCompetitorCrawl } from "@/lib/services/crawler/engine";
 import { requireAdmin } from "@/lib/auth/server";
 import { handleAuthError } from "@/lib/api/errors";
@@ -36,20 +35,6 @@ export async function POST(request: Request) {
     });
 
     if (result.hasChange && result.change) {
-      await recordGlobalChange({
-        domain,
-        pageType: result.change.pagePath || pageType,
-        changeType: result.change.type,
-        title: result.change.title,
-        beforeSnippet: result.change.before || null,
-        afterSnippet: result.change.after || null,
-        beforeScreenshotUrl: result.change.beforeScreenshotUrl || null,
-        afterScreenshotUrl: result.change.afterScreenshotUrl || null,
-        aiExplanation: result.change.aiExplanation,
-        impact: result.change.impact,
-        detectedAt: result.change.detectedAt,
-      });
-
       return NextResponse.json({
         success: true,
         message: `Live crawl completed for ${domain}. New detected change recorded in Radar Vault.`,

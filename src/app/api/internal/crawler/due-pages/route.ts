@@ -155,6 +155,41 @@ export async function GET(request: Request) {
       }
     }
 
+    // 2. Query 24/7 Global Radar Vault domains due for background crawling
+    try {
+      const dueGlobalDomains = await db.query.globalDomains.findMany({
+        where: and(
+          eq(schema.globalDomains.status, "active"),
+          lte(schema.globalDomains.nextScanAt, now),
+        ),
+        limit: 20,
+      });
+
+      for (const gd of dueGlobalDomains) {
+        const cleanDom = gd.domain.toLowerCase();
+        pages.push({
+          pageId: `gpage-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}-root`,
+          competitorId: `vault-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}`,
+          competitorName: gd.name,
+          domain: cleanDom,
+          url: `https://${cleanDom}`,
+          pageType: "homepage",
+          requiresBrowser: false,
+          previousHash: null,
+          monitoringFrequency: gd.monitoringFrequency || "daily",
+        });
+
+        // Advance nextScanAt immediately to avoid thundering herd / duplicate enqueuing
+        const nextDate = getNextScanDate(gd.monitoringFrequency || "daily");
+        await db
+          .update(schema.globalDomains)
+          .set({ nextScanAt: nextDate, lastScannedAt: now })
+          .where(eq(schema.globalDomains.domain, gd.domain));
+      }
+    } catch (gdErr) {
+      console.warn("[DuePages] Notice querying global domains:", gdErr);
+    }
+
     return NextResponse.json({ success: true, data: pages });
   } catch (error) {
     console.error("GET /api/internal/crawler/due-pages error:", error);

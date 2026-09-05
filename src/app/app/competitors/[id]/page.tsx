@@ -671,13 +671,62 @@ export default function CompetitorDetail({
               </p>
             </div>
           </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-xs"
+              asChild
+            >
+              <Link href={`/app/vault/${encodeURIComponent(comp.domain)}`}>
+                Preview Vault
+              </Link>
+            </Button>
+            <Button
+              size="sm"
+              className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium shadow-md shadow-amber-500/20"
+              onClick={() => setIsPaywallOpen(true)}
+            >
+              <Crown className="mr-1.5 h-3.5 w-3.5 fill-current" />
+              Unlock Full History &rarr;
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Pro Vault Active Banner — Rendered when organization has full retroactive Vault access */}
+      {isVaultUnlocked && (
+        <div className="relative overflow-hidden rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent p-4 md:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="h-10 w-10 rounded-lg bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+              <Crown className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-sm md:text-base text-foreground">
+                  Radar Vault Pro Active — 365-Day Historical Dossier Unlocked
+                </span>
+                <Badge
+                  variant="outline"
+                  className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-mono"
+                >
+                  PRO UNLOCKED
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
+                Your account has full retroactive access to {comp.name}&apos;s historical pricing adjustments, landing page redesigns, visual snapshot diffs, and strategic AI implications.
+              </p>
+            </div>
+          </div>
           <Button
             size="sm"
-            className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium shadow-md shadow-amber-500/20 shrink-0"
-            onClick={() => setIsPaywallOpen(true)}
+            variant="outline"
+            className="border-emerald-500/40 hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium shrink-0"
+            asChild
           >
-            <Crown className="mr-1.5 h-3.5 w-3.5 fill-current" />
-            Unlock Full History &rarr;
+            <Link href={`/app/vault/${encodeURIComponent(comp.domain)}`}>
+              Open Full Vault Dossier &rarr;
+            </Link>
           </Button>
         </div>
       )}

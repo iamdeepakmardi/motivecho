@@ -49,12 +49,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Ensure domain exists in global registry
+    // 1. Ensure domain exists in global registry (defaulting to non-admin-tracked for tenant competitors)
     if (body.domainName) {
       await addGlobalDomain({
         domain,
         name: body.domainName,
         industry: body.industry || "Technology",
+        isAdminTracked: body.isAdminTracked ?? false,
       });
     }
 

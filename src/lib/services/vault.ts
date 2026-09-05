@@ -84,7 +84,7 @@ export async function getGlobalDomains(): Promise<GlobalDomainItem[]> {
 }
 
 export async function addGlobalDomain(item: Partial<GlobalDomainItem> & { domain: string; name: string }): Promise<GlobalDomainItem> {
-  const cleanDomain = item.domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
+  const cleanDomain = item.domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").trim().toLowerCase();
   const newDomain: GlobalDomainItem = {
     id: `gdom-${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}`,
     domain: cleanDomain,
@@ -94,6 +94,8 @@ export async function addGlobalDomain(item: Partial<GlobalDomainItem> & { domain
     isAdminTracked: item.isAdminTracked ?? true,
     trackingSince: new Date().toISOString(),
     lastScannedAt: new Date().toISOString(),
+    nextScanAt: new Date().toISOString(),
+    monitoringFrequency: item.monitoringFrequency || "daily",
     totalChangesCount: runtimeTimeline[cleanDomain]?.length ?? 0,
     status: item.status || "active",
   };
@@ -112,7 +114,6 @@ export async function addGlobalDomain(item: Partial<GlobalDomainItem> & { domain
           is_admin_tracked: newDomain.isAdminTracked,
           tracking_since: newDomain.trackingSince,
           last_scanned_at: newDomain.lastScannedAt,
-          total_changes_count: newDomain.totalChangesCount,
           status: newDomain.status,
         },
         { onConflict: "domain" },
@@ -135,6 +136,8 @@ export async function addGlobalDomain(item: Partial<GlobalDomainItem> & { domain
           isAdminTracked: newDomain.isAdminTracked,
           trackingSince: new Date(newDomain.trackingSince),
           lastScannedAt: new Date(newDomain.lastScannedAt),
+          nextScanAt: new Date(newDomain.nextScanAt || Date.now()),
+          monitoringFrequency: newDomain.monitoringFrequency || "daily",
           totalChangesCount: newDomain.totalChangesCount,
           status: newDomain.status,
         }).onConflictDoUpdate({
@@ -190,6 +193,8 @@ export async function updateGlobalDomainStatus(domain: string, status: "active" 
     }
   }
 
+  MemoryCache.invalidateTag("vault_domains");
+
   const item = runtimeDomains.find(d => d.domain === domain);
   if (item) {
     item.status = status;
@@ -241,28 +246,33 @@ export async function recordGlobalChange(change: Partial<GlobalTimelineItem> & {
     detectedAt: change.detectedAt || new Date().toISOString(),
   };
 
+  // 1. Primary write to Supabase PostgREST
   const supabase = getSupabaseAdmin();
   if (supabase) {
     try {
-      await supabase.from("global_change_timeline").insert({
-        id: newChange.id,
-        domain: newChange.domain,
-        page_type: newChange.pageType,
-        change_type: newChange.changeType,
-        title: newChange.title,
-        before_snippet: newChange.beforeSnippet,
-        after_snippet: newChange.afterSnippet,
-        before_screenshot_url: newChange.beforeScreenshotUrl,
-        after_screenshot_url: newChange.afterScreenshotUrl,
-        ai_explanation: newChange.aiExplanation,
-        impact: newChange.impact,
-        detected_at: newChange.detectedAt,
-      });
+      await supabase.from("global_change_timeline").upsert(
+        {
+          id: newChange.id,
+          domain: newChange.domain,
+          page_type: newChange.pageType,
+          change_type: newChange.changeType,
+          title: newChange.title,
+          before_snippet: newChange.beforeSnippet,
+          after_snippet: newChange.afterSnippet,
+          before_screenshot_url: newChange.beforeScreenshotUrl,
+          after_screenshot_url: newChange.afterScreenshotUrl,
+          ai_explanation: newChange.aiExplanation,
+          impact: newChange.impact,
+          detected_at: newChange.detectedAt,
+        },
+        { onConflict: "id" },
+      );
     } catch (sbErr) {
       console.warn("[VaultService] Supabase timeline insert notice:", sbErr);
     }
   }
 
+  // 2. Secondary write to Drizzle PostgreSQL with onConflictDoNothing to avoid PK collisions
   if (db) {
     try {
       await withDbTimeout(
@@ -279,32 +289,67 @@ export async function recordGlobalChange(change: Partial<GlobalTimelineItem> & {
           aiExplanation: newChange.aiExplanation,
           impact: newChange.impact,
           detectedAt: new Date(newChange.detectedAt),
-        }),
+        }).onConflictDoNothing(),
         2000,
         null,
       );
+    } catch (err) {
+      console.warn("[VaultService] DB insert timeline notice:", err);
+    }
+  }
 
-      // Increment domain count
+  // 3. Atomically recalculate and synchronize domain change counter in PostgreSQL
+  if (db) {
+    try {
       await withDbTimeout(
         db.update(schema.globalDomains)
           .set({
-            totalChangesCount: sql`${schema.globalDomains.totalChangesCount} + 1`,
+            totalChangesCount: sql`(SELECT COUNT(*)::int FROM ${schema.globalChangeTimeline} WHERE ${schema.globalChangeTimeline.domain} = ${domain})`,
             lastScannedAt: new Date(),
           })
           .where(eq(schema.globalDomains.domain, domain)),
         2000,
         null,
       );
-    } catch (err) {
-      console.warn("[VaultService] DB insert timeline failed:", err);
+    } catch (cntErr) {
+      console.warn("[VaultService] DB domain counter increment error:", cntErr);
     }
   }
+
+  // 4. Synchronize domain change counter in Supabase PostgREST
+  if (supabase) {
+    try {
+      const { count } = await supabase
+        .from("global_change_timeline")
+        .select("id", { count: "exact", head: true })
+        .eq("domain", domain);
+
+      if (typeof count === "number") {
+        await supabase
+          .from("global_domains")
+          .update({
+            total_changes_count: count,
+            last_scanned_at: new Date().toISOString(),
+          })
+          .eq("domain", domain);
+      }
+    } catch (sbCntErr) {
+      console.warn("[VaultService] Supabase counter sync notice:", sbCntErr);
+    }
+  }
+
+  MemoryCache.invalidateTag("vault_domains");
 
   // Update runtime memory
   if (!runtimeTimeline[domain]) {
     runtimeTimeline[domain] = [];
   }
-  runtimeTimeline[domain] = [newChange, ...runtimeTimeline[domain]];
+  const existingIdx = runtimeTimeline[domain].findIndex(c => c.id === newChange.id);
+  if (existingIdx >= 0) {
+    runtimeTimeline[domain][existingIdx] = newChange;
+  } else {
+    runtimeTimeline[domain] = [newChange, ...runtimeTimeline[domain]];
+  }
 
   const dom = runtimeDomains.find(d => d.domain === domain);
   if (dom) {
@@ -408,31 +453,45 @@ export async function getDomainTimeline(
     };
   }
 
-  // Determine cutoff date for gating
-  const cutoffDate = isVaultUnlocked
-    ? subDays(new Date(), 365) // 1 year history unlocked
-    : userJoinDate
-      ? userJoinDate
-      : new Date(Date.now() - 1000 * 60 * 60 * 24 * 30);
+  // Determine cutoff date for gating (1 year for Vault Pro)
+  const oneYearAgo = subDays(new Date(), 365);
 
   let lockedCount = 0;
   const processedChanges = rawChanges.map((change, index) => {
     const changeDate = new Date(change.detectedAt);
+
     if (isVaultUnlocked) {
+      // Vault Pro subscribers get retroactive history up to 365 days
+      const isWithin365Days = changeDate >= oneYearAgo;
+      if (!isWithin365Days) {
+        lockedCount++;
+        return {
+          ...change,
+          isLocked: true,
+          aiExplanation: "Historical change archived beyond 365-day Vault Pro retention window.",
+          beforeSnippet: null,
+          afterSnippet: null,
+          beforeScreenshotUrl: null,
+          afterScreenshotUrl: null,
+        };
+      }
       return { ...change, isLocked: false };
     }
 
+    // Free users:
     // When monitoring a specific competitor, changes before user tracking started are locked
-    // When previewing the public vault directory without tracking, first 2 are free preview
+    // When previewing the public vault directory without tracking, strictly the first 2 are free preview
     const isFreeVisible = userJoinDate
       ? changeDate >= userJoinDate
-      : index < 2 || changeDate >= cutoffDate;
+      : index < 2;
 
     if (!isFreeVisible) {
       lockedCount++;
       return {
         ...change,
         isLocked: true,
+        // Server-side sanitize AI explanation to prevent paywall leakage via DevTools / network inspection
+        aiExplanation: "Historical competitive change captured by 24/7 Radar Vault prior to tracking date. Upgrade to Vault Pro to unlock complete AI dossier, visual snapshots, and diffs.",
         beforeSnippet: null,
         afterSnippet: null,
         beforeScreenshotUrl: null,
