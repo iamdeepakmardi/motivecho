@@ -17,10 +17,11 @@ export function safeWaitUntil(
   timeoutMs: number = 20000,
 ): void {
   try {
-    const { getCloudflareContext } = require("@opennextjs/cloudflare");
-    const cf = getCloudflareContext();
+    const openNextMod = "@opennextjs/cloudflare";
+    const cf = eval("require")(openNextMod);
+    const cfContext = cf?.getCloudflareContext?.();
 
-    if (!cf?.ctx?.waitUntil) {
+    if (!cfContext?.ctx?.waitUntil) {
       // In local development or Node serverless runtime
       void promise.catch((err) => {
         console.warn(`[Background Task: ${taskName}] Handled error:`, err);

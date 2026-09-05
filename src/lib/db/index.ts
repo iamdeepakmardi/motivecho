@@ -18,10 +18,11 @@ export function getOrCreateDbClient() {
   let connStr = process.env.DATABASE_URL;
   let isHyperdrive = false;
 
-  // 1. Detect Cloudflare Hyperdrive edge connection pooling inside request context
+  // 1. Detect Cloudflare Hyperdrive edge connection pooling inside request context (optional)
   try {
-    const { getCloudflareContext } = require("@opennextjs/cloudflare");
-    const cfContext = getCloudflareContext();
+    const openNextMod = "@opennextjs/cloudflare";
+    const cf = eval("require")(openNextMod);
+    const cfContext = cf?.getCloudflareContext?.();
     const hyperdrive = cfContext?.env?.HYPERDRIVE;
     if (hyperdrive?.connectionString) {
       connStr = hyperdrive.connectionString;
