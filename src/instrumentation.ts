@@ -48,6 +48,7 @@ export async function onRequestError(
             "Content-Type": "application/json",
             "X-Sentry-Auth": `Sentry sentry_version=7, sentry_client=custom-fetch/1.0, sentry_key=${key}`,
           },
+          signal: AbortSignal.timeout(3000),
           body: JSON.stringify({
             exception: {
               values: [

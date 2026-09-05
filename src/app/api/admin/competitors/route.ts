@@ -77,8 +77,8 @@ export async function GET(request: Request) {
 
         if (allCompetitors && allCompetitors.length > 0) {
           const [allPages, allJobs] = await Promise.all([
-            withDbTimeout(db.query.competitorPages.findMany(), 1500, []),
-            withDbTimeout(db.query.monitoringJobs.findMany(), 1500, []),
+            withDbTimeout(db.query.competitorPages.findMany(), 3500, []),
+            withDbTimeout(db.query.monitoringJobs.findMany(), 3500, []),
           ]);
 
           const pageCounts = new Map<string, number>();

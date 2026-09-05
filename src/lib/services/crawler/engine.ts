@@ -356,7 +356,7 @@ export async function runCompetitorCrawl(
         Pragma: "no-cache",
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(10000),
     });
     httpStatus = response.status;
     if (!response.ok && response.status >= 500) {

@@ -6,6 +6,7 @@
  * Cloudflare's edge PoP in <15ms TTFB, consuming ZERO database roundtrips
  * and minimizing Worker compute.
  */
+import { safeWaitUntil } from "@/lib/edge/wait-until";
 
 export async function getOrSetEdgeCache(
   request: Request,
@@ -70,17 +71,8 @@ export async function getOrSetEdgeCache(
       });
 
       // Asynchronously store in edge cache without blocking the response
-      try {
-        const { getCloudflareContext } = require("@opennextjs/cloudflare");
-        const cf = getCloudflareContext();
-        if (cf?.ctx?.waitUntil) {
-          cf.ctx.waitUntil(cache.put(cacheKey, responseWithHeaders.clone()));
-        } else {
-          void cache.put(cacheKey, responseWithHeaders.clone());
-        }
-      } catch {
-        void cache.put(cacheKey, responseWithHeaders.clone());
-      }
+      const putPromise = Promise.resolve(cache.put(cacheKey, responseWithHeaders.clone()));
+      safeWaitUntil(putPromise, "edge-cache-put", 5000);
 
       return responseWithHeaders;
     } catch (putErr) {

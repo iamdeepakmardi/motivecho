@@ -5,6 +5,7 @@ import { desc, eq } from "drizzle-orm";
 import { runCompetitorCrawl } from "@/lib/services/crawler/engine";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { safeIsoString } from "@/lib/utils";
+import { safeWaitUntil } from "@/lib/edge/wait-until";
 
 export async function GET(request: Request) {
   try {
@@ -121,15 +122,7 @@ export async function POST(request: Request) {
           forceScreenshot: false,
         });
 
-        try {
-          const { getCloudflareContext } = require("@opennextjs/cloudflare");
-          const cf = getCloudflareContext();
-          if (cf?.ctx?.waitUntil) {
-            cf.ctx.waitUntil(crawlPromise);
-          }
-        } catch {
-          // Dev / non-CF runtime
-        }
+        safeWaitUntil(crawlPromise, `admin-scan-retry-${competitorId || "manual"}`, 20000);
 
         const crawlResult = await Promise.race([
           crawlPromise,

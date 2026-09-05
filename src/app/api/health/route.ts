@@ -7,13 +7,17 @@ export async function GET() {
   const startTime = Date.now();
   const checks: Record<string, string> = {};
 
-  if (db) {
+  if (db && typeof db.execute === "function") {
     try {
       const { withDbTimeout } = await import("@/lib/db");
-      const ok = await withDbTimeout(db.execute(sql`SELECT 1`), 1500, null);
-      checks.database = ok ? "connected" : "timeout";
+      const ok = await withDbTimeout(db.execute(sql`SELECT 1`), 3500, null);
+      checks.database = ok
+        ? "connected"
+        : isProduction()
+          ? "timeout"
+          : "in-memory";
     } catch {
-      checks.database = "error";
+      checks.database = isProduction() ? "error" : "in-memory";
     }
   } else {
     checks.database = isProduction() ? "disconnected" : "in-memory";
@@ -23,8 +27,14 @@ export async function GET() {
     const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
     if (supabase) {
       try {
-        const { error } = await supabase.from("organizations").select("id").limit(1);
-        if (!error) {
+        const timeoutFallback = new Promise<{ error: Error }>((resolve) =>
+          setTimeout(() => resolve({ error: new Error("Fallback probe timeout") }), 2000),
+        );
+        const res = await Promise.race([
+          supabase.from("organizations").select("id").limit(1),
+          timeoutFallback,
+        ]);
+        if (!res.error) {
           checks.database = "connected";
         }
       } catch {

@@ -5,6 +5,7 @@ import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { isForbiddenHost, normalizeDomain } from "@/lib/utils/url-validator";
 import { db, schema } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
+import { safeWaitUntil } from "@/lib/edge/wait-until";
 
 export async function GET(request: Request) {
   try {
@@ -207,16 +208,7 @@ export async function POST(request: Request) {
       }
     })();
 
-    try {
-      const { getCloudflareContext } = require("@opennextjs/cloudflare");
-      const cf = getCloudflareContext();
-      if (cf?.ctx?.waitUntil) {
-        cf.ctx.waitUntil(baselineCrawlPromise);
-      }
-    } catch {
-      // Non-Cloudflare or dev environment
-      void baselineCrawlPromise;
-    }
+    safeWaitUntil(baselineCrawlPromise, `baseline-crawl-${competitor.id}`, 20000);
 
     return NextResponse.json(
       { success: true, data: competitor },

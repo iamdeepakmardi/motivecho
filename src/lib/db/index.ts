@@ -60,11 +60,11 @@ export function getOrCreateDbClient() {
       postgres(connStr, {
         prepare: !isPooler, // Disable prepared statements for pooled/Hyperdrive connections
         max: 1, // Single connection per isolate to avoid connection starvation
-        idle_timeout: 1, // Aggressively close idle connections across isolate freezes
-        connect_timeout: isHyperdrive ? 2 : 3,
-        max_lifetime: isHyperdrive ? 60 : 15,
+        idle_timeout: 2, // Allow brief connection reuse across rapid requests
+        connect_timeout: 5, // 5s connection timeout to accommodate cross-region cold handshake without hanging
+        max_lifetime: isHyperdrive ? 120 : 15, // Let Hyperdrive reuse established TCP sockets for up to 2 minutes
         connection: {
-          statement_timeout: 2500, // 2.5-second server-side timeout
+          statement_timeout: 4000, // 4-second server-side query timeout
         },
         ssl:
           connStr.includes("localhost") || isHyperdrive
@@ -121,7 +121,7 @@ export async function withDbTimeout<T>(
 ): Promise<T | null>;
 export async function withDbTimeout<T>(
   queryOrFn: Promise<T> | (() => Promise<T>),
-  timeoutMs: number = 2000,
+  timeoutMs: number = 3500,
   fallback: T | null = null,
 ): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
