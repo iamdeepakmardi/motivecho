@@ -16,12 +16,6 @@
     "enabled": true
   },
   "workers_dev": true,
-  "triggers": {
-    "crons": [
-      "0 8 * * 1",
-      "0 * * * *"
-    ]
-  },
   "routes": [
     {
       "pattern": "motivecho.com",

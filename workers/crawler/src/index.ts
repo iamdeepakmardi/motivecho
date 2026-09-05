@@ -190,6 +190,47 @@ const crawlerWorker = {
     console.log(
       `[Cron] Completed processing ${processed}/${duePages.length} crawl jobs.`,
     );
+
+    // Maintenance tasks triggered from the central crawler cron scheduler
+    const scheduledDate = new Date(event.scheduledTime);
+
+    // 1. Daily Snapshot Pruning (once a day around 03:00 UTC)
+    if (scheduledDate.getUTCHours() === 3 && env.API_BASE_URL) {
+      ctx.waitUntil(
+        fetch(`${env.API_BASE_URL}/api/cron/prune-snapshots`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+          },
+          signal: AbortSignal.timeout(15000),
+        })
+          .then((r) => console.log(`[Cron] Prune snapshots HTTP ${r.status}`))
+          .catch((err) =>
+            console.warn("[Cron] Prune snapshots trigger failed:", err),
+          ),
+      );
+    }
+
+    // 2. Weekly Email Digest (every Monday around 08:00 UTC)
+    if (
+      scheduledDate.getUTCDay() === 1 &&
+      scheduledDate.getUTCHours() === 8 &&
+      env.API_BASE_URL
+    ) {
+      ctx.waitUntil(
+        fetch(`${env.API_BASE_URL}/api/cron/weekly-digest`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+          },
+          signal: AbortSignal.timeout(20000),
+        })
+          .then((r) => console.log(`[Cron] Weekly digest HTTP ${r.status}`))
+          .catch((err) =>
+            console.warn("[Cron] Weekly digest trigger failed:", err),
+          ),
+      );
+    }
   },
 
   /**
