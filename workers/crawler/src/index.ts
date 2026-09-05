@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import puppeteer from "@cloudflare/puppeteer";
 import { Env, CrawlJobMessage, DiffJobMessage } from "./types";
 import { executeCrawl } from "./crawler";
+import { prepareAndCaptureScreenshot } from "./screenshot-capture";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -763,33 +764,16 @@ Return JSON only (no markdown):
           timeout: 22000,
         });
 
-        // Fast motion / animation suppression
-        await page.emulateMediaFeatures([
-          { name: "prefers-reduced-motion", value: "reduce" },
-        ]);
-
-        await page.addStyleTag({
-          content: `
-            *, *::before, *::after {
-              animation-duration: 0.001s !important;
-              transition-duration: 0.001s !important;
-              animation-delay: 0s !important;
-              transition-delay: 0s !important;
-            }
-          `,
-        });
-
-        // Capture screenshot in webp format
-        const screenshotBuffer = await page.screenshot({
-          type: "webp",
-          quality: 80,
+        // Execute robust full-page auto-scroll, lazy-load trigger, and screenshot capture
+        const captureResult = await prepareAndCaptureScreenshot(page, {
+          width: Number(width) || 1440,
           fullPage: fullPage ?? true,
         });
 
         await page.close().catch(() => {});
         await browser.close().catch(() => {});
 
-        return new Response(screenshotBuffer, {
+        return new Response(captureResult.screenshotBuffer, {
           status: 200,
           headers: {
             "Content-Type": "image/webp",
