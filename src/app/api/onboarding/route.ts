@@ -7,16 +7,19 @@ import { createCompetitor } from "@/lib/services/competitors";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 const onboardingSchema = z.object({
-  companyName: z.string().min(2, "Company name is required"),
-  industry: z.string().min(2, "Industry is required"),
+  companyName: z.string().optional(),
+  industry: z.string().optional(),
+  primaryDomain: z.string().optional(),
   competitors: z
     .array(
       z.object({
         name: z.string().min(1),
-        domain: z.string().min(3),
+        domain: z.string().min(2),
       }),
     )
-    .min(1, "Select at least one competitor"),
+    .optional()
+    .default([]),
+  skipped: z.boolean().optional().default(false),
 });
 
 export async function POST(request: Request) {
@@ -50,6 +53,8 @@ export async function POST(request: Request) {
 
     const { companyName, industry, competitors } = parsed.data;
     const orgId = session.user.orgId || "demo-org";
+    const resolvedCompanyName = (companyName && companyName.trim()) || `${session.user.name || "My"}'s Workspace`;
+    const resolvedIndustry = (industry && industry.trim()) || "Technology";
 
     // 1. Update/Upsert organization profile via Supabase PostgREST (primary edge persistence)
     const supabase = getSupabaseAdmin();
@@ -62,8 +67,8 @@ export async function POST(request: Request) {
           .upsert(
             {
               id: orgId,
-              name: companyName,
-              industry,
+              name: resolvedCompanyName,
+              industry: resolvedIndustry,
               onboarding_completed: true,
               updated_at: new Date().toISOString(),
             },
@@ -87,16 +92,16 @@ export async function POST(request: Request) {
           .insert(schema.organizations)
           .values({
             id: orgId,
-            name: companyName,
-            industry,
+            name: resolvedCompanyName,
+            industry: resolvedIndustry,
             onboardingCompleted: true,
             updatedAt: new Date(),
           })
           .onConflictDoUpdate({
             target: schema.organizations.id,
             set: {
-              name: companyName,
-              industry,
+              name: resolvedCompanyName,
+              industry: resolvedIndustry,
               onboardingCompleted: true,
               updatedAt: new Date(),
             },
@@ -120,7 +125,7 @@ export async function POST(request: Request) {
           {
             name: comp.name,
             domain,
-            industry,
+            industry: resolvedIndustry,
             monitoringFrequency: "daily",
           },
           orgId,

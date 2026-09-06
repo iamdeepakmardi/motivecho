@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import {
   Card,
@@ -15,14 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -30,13 +22,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { toast } from "sonner";
 import {
   Loader2,
@@ -44,14 +29,10 @@ import {
   Bell,
   Key,
   Webhook,
-  Users,
-  UserPlus,
-  Trash2,
   Download,
   ShieldAlert,
   Send,
 } from "lucide-react";
-import { format } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/lib/mock-data/store";
 
@@ -61,16 +42,6 @@ interface NotificationSettings {
   competitorAddedEmail: boolean;
   slackWebhookUrl?: string;
   discordWebhookUrl?: string;
-}
-
-interface TeamMember {
-  id: string;
-  name: string;
-  email: string;
-  role: "admin" | "user" | "viewer";
-  status: string;
-  createdAt: string;
-  lastLoginAt?: string;
 }
 
 export default function Settings() {
@@ -97,17 +68,6 @@ export default function Settings() {
     discordWebhookUrl: "",
   });
 
-  // Team Management State
-  const [members, setMembers] = useState<TeamMember[]>([]);
-  const [loadingMembers, setLoadingMembers] = useState(true);
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviting, setInviting] = useState(false);
-  const [inviteName, setInviteName] = useState("");
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"admin" | "user" | "viewer">(
-    "user",
-  );
-
   // Webhook Testing State
   const [testingSlack, setTestingSlack] = useState(false);
   const [testingDiscord, setTestingDiscord] = useState(false);
@@ -118,29 +78,13 @@ export default function Settings() {
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
 
-  const fetchTeamMembers = useCallback(async () => {
-    setLoadingMembers(true);
-    try {
-      const res = await fetch("/api/team/members");
-      const json = await res.json();
-      if (json.success && Array.isArray(json.data)) {
-        setMembers(json.data);
-      }
-    } catch {
-      // Non-blocking
-    } finally {
-      setLoadingMembers(false);
-    }
-  }, []);
-
-  // Load current profile, settings, and team on mount
+  // Load current profile and settings on mount
   useEffect(() => {
     Promise.all([
       fetch("/api/auth/profile").then((r) => r.json()),
       fetch("/api/settings").then((r) => r.json()),
-      fetch("/api/team/members").then((r) => r.json()),
     ])
-      .then(([profileRes, settingsRes, teamRes]) => {
+      .then(([profileRes, settingsRes]) => {
         if (profileRes.success && profileRes.data) {
           setName(profileRes.data.name || "");
           setEmail(profileRes.data.email || "");
@@ -149,29 +93,27 @@ export default function Settings() {
         if (settingsRes.success && settingsRes.data) {
           setSettings(settingsRes.data);
         }
-        if (teamRes.success && Array.isArray(teamRes.data)) {
-          setMembers(teamRes.data);
-        }
       })
-      .catch(() => {})
-      .finally(() => {
-        setLoading(false);
-        setLoadingMembers(false);
+      .catch((err) => {
+        console.warn("Failed loading settings:", err);
       });
   }, []);
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingProfile(true);
+
     try {
+      const payload: Record<string, string> = { name, email };
+      if (newPassword) {
+        payload.currentPassword = currentPassword;
+        payload.newPassword = newPassword;
+      }
+
       const res = await fetch("/api/auth/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          email,
-          ...(newPassword ? { currentPassword, newPassword } : {}),
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -223,94 +165,6 @@ export default function Settings() {
     setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleInviteMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inviteName.trim() || !inviteEmail.trim()) {
-      toast.error("Please enter a name and email address");
-      return;
-    }
-
-    setInviting(true);
-    try {
-      const res = await fetch("/api/team/members", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: inviteName.trim(),
-          email: inviteEmail.trim(),
-          role: inviteRole,
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        toast.success("Invitation Sent", {
-          description: `Invitation sent to ${inviteEmail}`,
-        });
-        setInviteOpen(false);
-        setInviteName("");
-        setInviteEmail("");
-        setInviteRole("user");
-        fetchTeamMembers();
-      } else {
-        toast.error("Failed to invite member", { description: data.error });
-      }
-    } catch {
-      toast.error("Network error inviting team member.");
-    } finally {
-      setInviting(false);
-    }
-  };
-
-  const handleRoleChange = async (
-    memberId: string,
-    newRole: "admin" | "user" | "viewer",
-  ) => {
-    try {
-      const res = await fetch(`/api/team/members/${memberId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: newRole }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success("Role updated", { description: data.message });
-        fetchTeamMembers();
-      } else {
-        toast.error("Role update failed", { description: data.error });
-      }
-    } catch {
-      toast.error("Network error updating member role.");
-    }
-  };
-
-  const handleRemoveMember = async (memberId: string, memberEmail: string) => {
-    if (
-      !confirm(
-        `Are you sure you want to remove ${memberEmail} from your workspace?`,
-      )
-    ) {
-      return;
-    }
-
-    try {
-      const res = await fetch(`/api/team/members/${memberId}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success("Member removed", {
-          description: `${memberEmail} has been removed.`,
-        });
-        fetchTeamMembers();
-      } else {
-        toast.error("Failed to remove member", { description: data.error });
-      }
-    } catch {
-      toast.error("Network error removing member.");
-    }
-  };
-
   const handleTestWebhook = async (type: "slack" | "discord") => {
     const url =
       type === "slack" ? settings.slackWebhookUrl : settings.discordWebhookUrl;
@@ -350,97 +204,93 @@ export default function Settings() {
     setExporting(true);
     try {
       const res = await fetch("/api/account/export");
-      const json = await res.json();
-      if (json.success && json.data) {
-        const dataStr =
-          "data:text/json;charset=utf-8," +
-          encodeURIComponent(JSON.stringify(json.data, null, 2));
-        const downloadAnchor = document.createElement("a");
-        downloadAnchor.setAttribute("href", dataStr);
-        downloadAnchor.setAttribute(
-          "download",
-          `competitor-radar-export-${format(new Date(), "yyyy-MM-dd")}.json`,
-        );
-        document.body.appendChild(downloadAnchor);
-        downloadAnchor.click();
-        downloadAnchor.remove();
-        toast.success("Export Downloaded", {
-          description: "All workspace intelligence data exported as JSON.",
-        });
-      } else {
-        toast.error("Failed to export data", { description: json.error });
-      }
+      if (!res.ok) throw new Error("Export failed");
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `competitor-radar-export-${new Date().toISOString().split("T")[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      a.remove();
+      toast.success("Export Complete", {
+        description: "All workspace intelligence data exported as JSON.",
+      });
     } catch {
-      toast.error("Network error exporting account data.");
+      toast.error("Failed to export workspace data. Please try again.");
     } finally {
       setExporting(false);
     }
   };
 
   const handleDeleteAccount = async () => {
-    if (deleteConfirmText !== "DELETE MY ACCOUNT") {
-      toast.error('Please type "DELETE MY ACCOUNT" exactly to confirm.');
+    if (deleteConfirmText !== "DELETE") {
+      toast.error('Type "DELETE" to confirm account removal');
       return;
     }
 
     setDeletingAccount(true);
     try {
-      const res = await fetch("/api/account/export", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: "DELETE MY ACCOUNT" }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        toast.success("Account Deleted", {
+      const res = await fetch("/api/account/delete", { method: "DELETE" });
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Account Terminated", {
           description:
             "Your account and workspace data have been permanently removed.",
         });
         logout();
-        router.push("/login");
+        router.push("/");
       } else {
-        toast.error("Account deletion failed", { description: json.error });
+        toast.error("Account deletion failed", { description: data.error });
       }
     } catch {
       toast.error("Network error deleting account.");
     } finally {
       setDeletingAccount(false);
+      setDeleteOpen(false);
     }
   };
 
   return (
-    <div className="space-y-8 max-w-4xl pb-16">
+    <div className="space-y-8">
       <PageHeader
-        title="Settings"
-        description="Manage your account profile, team collaboration, notification channels, and workspace privacy."
+        title="Workspace Settings"
+        description="Manage your account profile, notification preferences, integration webhooks, and privacy."
       />
 
       {loading ? (
-        <div className="flex items-center justify-center py-16">
+        <div className="flex items-center justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        <div className="space-y-8">
-          {/* 1. Profile & Password Section */}
-          <form onSubmit={handleProfileSave} className="space-y-6">
+        <div className="space-y-6">
+          {/* 1. User Profile Form */}
+          <form onSubmit={handleProfileSave}>
             <Card>
               <CardHeader>
-                <div className="flex items-center gap-2">
-                  <User className="h-5 w-5 text-primary" />
-                  <CardTitle>Account Profile</CardTitle>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <User className="h-5 w-5 text-primary" />
+                    <CardTitle>Account Profile</CardTitle>
+                  </div>
+                  <Badge variant="secondary" className="capitalize text-xs">
+                    Role: {currentRole}
+                  </Badge>
                 </div>
                 <CardDescription>
-                  Update your display name, email address, and sign-in password.
+                  Update your identity details and authentication credentials.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="name">Full Name</Label>
                     <Input
                       id="name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
+                      placeholder="Jane Doe"
                       required
                     />
                   </div>
@@ -451,23 +301,22 @@ export default function Settings() {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      placeholder="jane@company.com"
                       required
                     />
                   </div>
                 </div>
 
                 <div className="pt-4 border-t space-y-4">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold">
                     <Key className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-sm font-semibold">
-                      Change Password
-                    </span>
+                    <span>Change Password</span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="current-pw">Current Password</Label>
+                      <Label htmlFor="current-password">Current Password</Label>
                       <Input
-                        id="current-pw"
+                        id="current-password"
                         type="password"
                         placeholder="••••••••"
                         value={currentPassword}
@@ -475,11 +324,11 @@ export default function Settings() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="new-pw">New Password</Label>
+                      <Label htmlFor="new-password">New Password</Label>
                       <Input
-                        id="new-pw"
+                        id="new-password"
                         type="password"
-                        placeholder="At least 6 characters"
+                        placeholder="••••••••"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                       />
@@ -499,113 +348,7 @@ export default function Settings() {
             </Card>
           </form>
 
-          {/* 2. Workspace Team Members Section */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Users className="h-5 w-5 text-primary" />
-                  <CardTitle>Team Collaboration</CardTitle>
-                </div>
-                <CardDescription>
-                  Invite colleagues to collaborate on competitor intelligence in
-                  this workspace.
-                </CardDescription>
-              </div>
-              <Button
-                onClick={() => setInviteOpen(true)}
-                disabled={currentRole === "viewer"}
-                size="sm"
-                className="gap-1.5"
-              >
-                <UserPlus className="h-4 w-4" />
-                Invite Member
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {loadingMembers ? (
-                <div className="flex items-center justify-center py-6">
-                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                </div>
-              ) : members.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  No other members in this workspace yet.
-                </p>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Member</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Joined</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {members.map((member) => (
-                      <TableRow key={member.id}>
-                        <TableCell>
-                          <div>
-                            <p className="font-medium text-sm">{member.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {member.email}
-                            </p>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {currentRole === "admin" ? (
-                            <Select
-                              value={member.role}
-                              onValueChange={(val) => {
-                                if (val) handleRoleChange(member.id, val as "admin" | "user" | "viewer");
-                              }}
-                            >
-                              <SelectTrigger className="h-8 w-[110px] text-xs">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="admin">Admin</SelectItem>
-                                <SelectItem value="user">Member</SelectItem>
-                                <SelectItem value="viewer">Viewer</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="capitalize text-xs"
-                            >
-                              {member.role}
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {member.createdAt
-                            ? format(new Date(member.createdAt), "MMM d, yyyy")
-                            : "—"}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {currentRole === "admin" && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                              onClick={() =>
-                                handleRemoveMember(member.id, member.email)
-                              }
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* 3. Email Notifications & Webhooks Section */}
+          {/* 2. Email Notifications & Webhooks Section */}
           <form onSubmit={handleSettingsSave} className="space-y-6">
             <Card>
               <CardHeader>
@@ -651,8 +394,7 @@ export default function Settings() {
                   <div className="space-y-0.5">
                     <Label className="text-base">Competitor Additions</Label>
                     <p className="text-sm text-muted-foreground">
-                      Notify me when workspace team members add a new
-                      competitor.
+                      Receive notifications when new competitors are added to your tracking radar.
                     </p>
                   </div>
                   <Switch
@@ -671,8 +413,7 @@ export default function Settings() {
                   <CardTitle>Integrations & Webhooks</CardTitle>
                 </div>
                 <CardDescription>
-                  Stream real-time high-impact alerts into your team&apos;s
-                  Slack and Discord channels.
+                  Stream real-time high-impact alerts into your Slack and Discord channels.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -768,7 +509,7 @@ export default function Settings() {
             </Card>
           </form>
 
-          {/* 4. Data Privacy & Compliance (GDPR/CCPA) */}
+          {/* 3. Data Privacy & Compliance */}
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
@@ -804,7 +545,7 @@ export default function Settings() {
             </CardContent>
           </Card>
 
-          {/* 5. Danger Zone: Delete Account */}
+          {/* 4. Danger Zone: Delete Account */}
           <Card className="border-destructive/30 bg-destructive/5">
             <CardHeader>
               <div className="flex items-center gap-2">
@@ -838,111 +579,35 @@ export default function Settings() {
         </div>
       )}
 
-      {/* Invite Member Dialog */}
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent>
-          <form onSubmit={handleInviteMember}>
-            <DialogHeader>
-              <DialogTitle>Invite Workspace Member</DialogTitle>
-              <DialogDescription>
-                Send an invitation to join your workspace and monitor
-                competitive changes.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label htmlFor="invite-name">Full Name</Label>
-                <Input
-                  id="invite-name"
-                  placeholder="Jane Doe"
-                  value={inviteName}
-                  onChange={(e) => setInviteName(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="invite-email">Work Email</Label>
-                <Input
-                  id="invite-email"
-                  type="email"
-                  placeholder="colleague@company.com"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="invite-role">Workspace Role</Label>
-                <Select
-                  value={inviteRole}
-                  onValueChange={(val) => {
-                    if (val) setInviteRole(val as "admin" | "user" | "viewer");
-                  }}
-                >
-                  <SelectTrigger id="invite-role">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="user">
-                      Member (Can add competitors & generate reports)
-                    </SelectItem>
-                    <SelectItem value="admin">
-                      Admin (Full workspace control & team management)
-                    </SelectItem>
-                    <SelectItem value="viewer">
-                      Viewer (Read-only access)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setInviteOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={inviting}>
-                {inviting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Send Invitation
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
       {/* Delete Account Confirmation Dialog */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="text-destructive flex items-center gap-2">
               <ShieldAlert className="h-5 w-5" />
-              Delete Account & Workspace
+              Confirm Account Deletion
             </DialogTitle>
             <DialogDescription>
-              This action is permanent and cannot be undone. All competitor
-              data, screenshots, and alerts will be erased forever.
+              This action is permanent and cannot be undone. All monitored
+              competitors, historical snapshots, visual diffs, and reports will
+              be permanently erased.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <p className="text-sm">
               Please type{" "}
-              <strong className="text-destructive font-mono">
-                DELETE MY ACCOUNT
-              </strong>{" "}
-              to confirm:
+              <strong className="text-foreground font-mono">DELETE</strong> to
+              confirm:
             </p>
             <Input
-              placeholder="DELETE MY ACCOUNT"
               value={deleteConfirmText}
               onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              className="font-mono"
             />
           </div>
           <DialogFooter>
             <Button
-              type="button"
               variant="outline"
               onClick={() => {
                 setDeleteOpen(false);
@@ -953,10 +618,8 @@ export default function Settings() {
             </Button>
             <Button
               variant="destructive"
+              disabled={deleteConfirmText !== "DELETE" || deletingAccount}
               onClick={handleDeleteAccount}
-              disabled={
-                deletingAccount || deleteConfirmText !== "DELETE MY ACCOUNT"
-              }
             >
               {deletingAccount && (
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />

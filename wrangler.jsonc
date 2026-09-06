@@ -16,20 +16,6 @@
     "enabled": true
   },
   "workers_dev": true,
-  "routes": [
-    {
-      "pattern": "motivecho.com",
-      "custom_domain": true
-    },
-    {
-      "pattern": "www.motivecho.com",
-      "custom_domain": true
-    },
-    {
-      "pattern": "admin.motivecho.com",
-      "custom_domain": true
-    }
-  ],
   "vars": {
     "GEMINI_MODEL": "gemini-2.0-flash",
     "APP_URL": "https://motivecho.com",

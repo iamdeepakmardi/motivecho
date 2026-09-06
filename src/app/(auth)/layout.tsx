@@ -15,7 +15,7 @@ export default function AuthLayout({
         <Radar className="h-5 w-5 text-primary" />
         <span className="font-semibold tracking-tight">Competitor Radar</span>
       </Link>
-      <div className="w-full max-w-sm">{children}</div>
+      <div className="w-full max-w-lg">{children}</div>
     </div>
   );
 }
