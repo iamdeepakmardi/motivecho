@@ -185,9 +185,9 @@ export async function POST(
       // Persist to Global Radar Vault Data Moat
       await saveGlobalDomainPages(domain, globalPagesToSave);
 
-      // Asynchronously trigger baseline crawls for newly added routes
+      // Asynchronously trigger baseline crawls for all newly added routes
       const backgroundCrawl = (async () => {
-        for (const p of addedPages.slice(0, 5)) {
+        for (const p of addedPages) {
           try {
             await runCompetitorCrawl({
               competitorId,
@@ -204,7 +204,7 @@ export async function POST(
         }
       })();
 
-      safeWaitUntil(backgroundCrawl, `batch-crawl-${competitorId}`, 25000);
+      safeWaitUntil(backgroundCrawl, `batch-crawl-${competitorId}`, 45000);
 
       return NextResponse.json({
         success: true,

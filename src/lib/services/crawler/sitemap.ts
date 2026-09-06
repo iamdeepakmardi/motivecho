@@ -120,6 +120,7 @@ function isUsefulRoute(pathname: string): boolean {
 export async function discoverCompetitorRoutes(
   domain: string,
   maxRoutes = 15,
+  customSitemapUrl?: string,
 ): Promise<DiscoveredRoute[]> {
   const cleanDomain = normalizeDomain(domain);
   const discoveredMap = new Map<string, DiscoveredRoute>();
@@ -136,14 +137,26 @@ export async function discoverCompetitorRoutes(
   // 1. Gather sitemap locations
   const sitemapCandidates = new Set<string>();
 
+  // User-provided explicit sitemap URL or path (e.g. site.xml)
+  if (customSitemapUrl && customSitemapUrl.trim()) {
+    const trimmed = customSitemapUrl.trim();
+    const explicitUrl = trimmed.startsWith("http")
+      ? trimmed
+      : `https://${cleanDomain}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+    sitemapCandidates.add(explicitUrl);
+  }
+
   // From robots.txt
   const robotsSitemaps = await getSitemapsFromRobotsTxt(cleanDomain);
   robotsSitemaps.forEach((s) => sitemapCandidates.add(s));
 
-  // Standard locations
+  // Standard locations including site.xml variants
   sitemapCandidates.add(`https://${cleanDomain}/sitemap.xml`);
+  sitemapCandidates.add(`https://${cleanDomain}/site.xml`);
   sitemapCandidates.add(`https://${cleanDomain}/sitemap_index.xml`);
   sitemapCandidates.add(`https://${cleanDomain}/pages-sitemap.xml`);
+  sitemapCandidates.add(`https://${cleanDomain}/sitemap/sitemap.xml`);
+  sitemapCandidates.add(`https://${cleanDomain}/sitemap/site.xml`);
 
   // 2. Fetch & parse sitemaps
   for (const sitemapUrl of Array.from(sitemapCandidates)) {

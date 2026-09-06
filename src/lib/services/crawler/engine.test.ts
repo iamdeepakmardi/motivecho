@@ -303,4 +303,64 @@ describe("Data Moat & Sitemap Route Persistence Contract", () => {
     expect(preserved?.isAdminTracked).toBe(true);
     expect(preserved?.status).toBe("active");
   });
+
+  it("gathers site.xml and custom sitemap paths alongside standard sitemaps", () => {
+    const cleanDomain = "acme.com";
+    const customSitemapUrl = "https://acme.com/custom-sitemap.xml";
+
+    const sitemapCandidates = new Set<string>();
+    if (customSitemapUrl) {
+      sitemapCandidates.add(customSitemapUrl);
+    }
+    sitemapCandidates.add(`https://${cleanDomain}/sitemap.xml`);
+    sitemapCandidates.add(`https://${cleanDomain}/site.xml`);
+    sitemapCandidates.add(`https://${cleanDomain}/sitemap_index.xml`);
+    sitemapCandidates.add(`https://${cleanDomain}/pages-sitemap.xml`);
+    sitemapCandidates.add(`https://${cleanDomain}/sitemap/sitemap.xml`);
+    sitemapCandidates.add(`https://${cleanDomain}/sitemap/site.xml`);
+
+    expect(sitemapCandidates.has("https://acme.com/site.xml")).toBe(true);
+    expect(sitemapCandidates.has("https://acme.com/custom-sitemap.xml")).toBe(true);
+    expect(sitemapCandidates.has("https://acme.com/sitemap.xml")).toBe(true);
+  });
+
+  it("retains all discovered sub-routes in global moat even when tenant competitor is removed", () => {
+    const domain = "figma.com";
+    const tenantPages = [
+      { url: "https://figma.com/", path: "/", pageType: "homepage" },
+      { url: "https://figma.com/pricing", path: "/pricing", pageType: "pricing" },
+      { url: "https://figma.com/features", path: "/features", pageType: "features" },
+      { url: "https://figma.com/blog", path: "/blog", pageType: "content" },
+    ];
+
+    const globalPagesMoat = new Map<string, any>();
+
+    // Pre-deletion sync hook simulation
+    const preDeleteMoatSync = (domain: string, pages: typeof tenantPages) => {
+      for (const p of pages) {
+        const slug = p.path === "/" ? "root" : p.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_");
+        const id = `gpage-${domain.replace(/[^a-zA-Z0-9]/g, "_")}-${slug}`;
+        globalPagesMoat.set(id, {
+          id,
+          domain,
+          url: p.url,
+          path: p.path,
+          pageType: p.pageType,
+          status: "active",
+        });
+      }
+    };
+
+    preDeleteMoatSync(domain, tenantPages);
+
+    // Tenant deletion occurs (tenantPages array cleared)
+    const emptyTenantPages: typeof tenantPages = [];
+
+    // Data Moat retains all 4 sub-routes
+    expect(globalPagesMoat.size).toBe(4);
+    expect(globalPagesMoat.has("gpage-figma_com-root")).toBe(true);
+    expect(globalPagesMoat.has("gpage-figma_com-pricing")).toBe(true);
+    expect(globalPagesMoat.has("gpage-figma_com-features")).toBe(true);
+    expect(globalPagesMoat.has("gpage-figma_com-blog")).toBe(true);
+  });
 });

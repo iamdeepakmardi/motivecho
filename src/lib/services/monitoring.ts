@@ -5,6 +5,9 @@ import { runCompetitorCrawl, CrawlExecutionResult } from "./crawler/engine";
 import { safeIsoString } from "@/lib/utils";
 import { allowMemoryFallback } from "@/lib/production";
 
+import { addGlobalDomain, saveGlobalDomainPages } from "./vault";
+import { normalizeDomain, inferPageType } from "@/lib/utils/url-validator";
+
 let memoryMonitoringJobs: MonitoringJob[] = [];
 
 /** Converts a monitoring frequency string to milliseconds */
@@ -71,11 +74,62 @@ export async function triggerImmediateScan(
     monitoringFrequency?: string;
   },
 ): Promise<CrawlExecutionResult> {
+  // 1. Ensure domain is enrolled into the Data Moat (globalDomains & globalDomainPages)
+  let resolvedDomain = extra?.domain;
+  let targetUrl = extra?.url;
+
+  if (!resolvedDomain && targetUrl) {
+    try {
+      resolvedDomain = new URL(targetUrl.startsWith("http") ? targetUrl : `https://${targetUrl}`).hostname;
+    } catch {}
+  }
+
+  if (!resolvedDomain && db) {
+    try {
+      const comp = await db.query.competitors.findFirst({
+        where: eq(schema.competitors.id, competitorId),
+      });
+      if (comp) {
+        resolvedDomain = comp.domain;
+        if (!targetUrl) targetUrl = `https://${comp.domain}`;
+      }
+    } catch {}
+  }
+
+  if (resolvedDomain) {
+    const cleanDomain = normalizeDomain(resolvedDomain);
+    const domainName = extra?.competitorName || cleanDomain;
+    const path = targetUrl ? new URL(targetUrl.startsWith("http") ? targetUrl : `https://${targetUrl}`).pathname : "/";
+    const pageType = inferPageType(path);
+
+    try {
+      await addGlobalDomain({
+        domain: cleanDomain,
+        name: domainName,
+        industry: "Technology",
+        isAdminTracked: true,
+        status: "active",
+        monitoringFrequency: (extra?.monitoringFrequency as "hourly" | "daily" | "weekly") || "daily",
+      });
+
+      await saveGlobalDomainPages(cleanDomain, [
+        {
+          url: targetUrl || `https://${cleanDomain}`,
+          path: path || "/",
+          pageType: pageType || "homepage",
+          discoveredVia: "manual",
+        },
+      ]);
+    } catch (moatErr) {
+      console.warn("[TriggerImmediateScan] Global Moat enrollment notice:", moatErr);
+    }
+  }
+
   const result = await runCompetitorCrawl({
     competitorId,
     competitorName: extra?.competitorName,
-    domain: extra?.domain,
-    url: extra?.url,
+    domain: extra?.domain || resolvedDomain,
+    url: extra?.url || targetUrl,
   });
 
   const now = new Date();

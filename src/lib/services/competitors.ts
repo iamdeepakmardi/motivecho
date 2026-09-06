@@ -4,7 +4,7 @@ import { Competitor } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { MemoryCache } from "@/lib/cache/memory-cache";
-import { addGlobalDomain, saveGlobalDomainPages } from "./vault";
+import { addGlobalDomain, saveGlobalDomainPages, recordGlobalChange } from "./vault";
 
 // Runtime cache for live queries
 let memoryCompetitors: Competitor[] = [];
@@ -331,6 +331,107 @@ export async function deleteCompetitor(
   // Capture competitor info before deletion so the global data moat is preserved
   const comp = await getCompetitorById(id, orgId);
 
+  // 1. Data Moat Preservation: Export all tracked pages & changes from this competitor into Global Moat BEFORE cascade deletion
+  if (comp?.domain) {
+    const cleanDomain = comp.domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").trim().toLowerCase();
+
+    let trackedPages: Array<{
+      url: string;
+      path: string;
+      pageType?: string;
+      discoveredVia?: string;
+      lastSnapshotHash?: string;
+      lastScreenshotUrl?: string;
+    }> = [];
+
+    if (db) {
+      try {
+        const pages = await db.query.competitorPages.findMany({
+          where: eq(schema.competitorPages.competitorId, id),
+        });
+        if (pages && pages.length > 0) {
+          trackedPages = pages.map((p) => ({
+            url: p.url,
+            path: p.path,
+            pageType: p.pageType,
+            discoveredVia: p.discoveredVia,
+            lastSnapshotHash: p.lastSnapshotHash || undefined,
+            lastScreenshotUrl: p.lastScreenshotUrl || undefined,
+          }));
+        }
+
+        // Also ensure any historical changes are mirrored into globalChangeTimeline
+        const compChanges = await db.query.changes.findMany({
+          where: eq(schema.changes.competitorId, id),
+        });
+        for (const ch of compChanges) {
+          await recordGlobalChange({
+            id: `gt-${ch.id}`,
+            domain: cleanDomain,
+            pageType: (ch.type as any) || "homepage",
+            changeType: ch.type,
+            title: ch.title,
+            beforeSnippet: ch.beforeText || null,
+            afterSnippet: ch.afterText || null,
+            beforeScreenshotUrl: ch.beforeScreenshotUrl || null,
+            afterScreenshotUrl: ch.afterScreenshotUrl || null,
+            aiExplanation: ch.aiExplanation,
+            impact: (ch.impact as "low" | "medium" | "high") || "medium",
+            detectedAt: safeIsoString(ch.detectedAt),
+          }).catch(() => {});
+        }
+      } catch (err) {
+        console.warn("[Competitor Delete] Moat pre-export notice:", err);
+      }
+    }
+
+    const supabase = getSupabaseAdmin();
+    if (supabase && trackedPages.length === 0) {
+      try {
+        const { data: sbPages } = await supabase
+          .from("competitor_pages")
+          .select("*")
+          .eq("competitor_id", id);
+        if (sbPages && sbPages.length > 0) {
+          trackedPages = sbPages.map((p: any) => ({
+            url: p.url,
+            path: p.path,
+            pageType: p.page_type,
+            discoveredVia: p.discovered_via,
+            lastSnapshotHash: p.last_snapshot_hash,
+            lastScreenshotUrl: p.last_screenshot_url,
+          }));
+        }
+      } catch {}
+    }
+
+    // If no pages were captured, ensure at least the root homepage is registered
+    if (trackedPages.length === 0) {
+      trackedPages = [
+        {
+          url: `https://${cleanDomain}`,
+          path: "/",
+          pageType: "homepage",
+          discoveredVia: "manual",
+        },
+      ];
+    }
+
+    try {
+      await saveGlobalDomainPages(cleanDomain, trackedPages);
+      await addGlobalDomain({
+        domain: cleanDomain,
+        name: comp.name,
+        industry: comp.industry,
+        isAdminTracked: true,
+        status: "active",
+      });
+    } catch (moatErr) {
+      console.warn("[Competitor Delete] Moat preservation notice:", moatErr);
+    }
+  }
+
+  // 2. Perform tenant deletion (cascades tenant-scoped competitor records)
   const supabase = getSupabaseAdmin();
   if (supabase) {
     try {
@@ -362,21 +463,6 @@ export async function deleteCompetitor(
 
   if (orgId) {
     MemoryCache.invalidateTag(`org:${orgId}`);
-  }
-
-  // Data Moat Preservation: Ensure domain remains in global radar vault for admin & future scannings
-  if (comp?.domain) {
-    try {
-      await addGlobalDomain({
-        domain: comp.domain,
-        name: comp.name,
-        industry: comp.industry,
-        isAdminTracked: true,
-        status: "active",
-      });
-    } catch (moatErr) {
-      console.warn("[Competitor Delete] Moat preservation notice:", moatErr);
-    }
   }
 
   return true;

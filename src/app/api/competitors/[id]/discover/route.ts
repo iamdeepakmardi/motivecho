@@ -3,6 +3,7 @@ import { discoverCompetitorRoutes } from "@/lib/services/crawler/sitemap";
 import { getCompetitorById } from "@/lib/services/competitors";
 import { getServerSession } from "@/lib/auth/server";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
+import { saveGlobalDomainPages } from "@/lib/services/vault";
 
 export async function POST(
   request: NextRequest,
@@ -43,14 +44,34 @@ export async function POST(
     }
 
     let domain = comp.domain;
+    let customSitemapUrl: string | undefined;
     try {
       const body = await request.json();
       if (body?.domain) domain = body.domain;
+      if (body?.sitemapUrl) customSitemapUrl = body.sitemapUrl;
+      if (body?.siteXml) customSitemapUrl = body.siteXml;
     } catch {
       // json body optional
     }
 
-    const discoveredRoutes = await discoverCompetitorRoutes(domain, 12);
+    const discoveredRoutes = await discoverCompetitorRoutes(domain, 15, customSitemapUrl);
+
+    // Persist all discovered routes to the Data Moat (globalDomainPages) immediately for future scannings
+    if (discoveredRoutes.length > 0) {
+      try {
+        await saveGlobalDomainPages(
+          domain,
+          discoveredRoutes.map((r) => ({
+            url: r.url,
+            path: r.path,
+            pageType: r.pageType,
+            discoveredVia: r.discoveredVia,
+          })),
+        );
+      } catch (moatErr) {
+        console.warn("[Discover Route] Moat route persistence notice:", moatErr);
+      }
+    }
 
     return NextResponse.json({
       success: true,
