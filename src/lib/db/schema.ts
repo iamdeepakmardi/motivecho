@@ -437,6 +437,33 @@ export const globalChangeTimeline = pgTable(
   ],
 );
 
+// 4. Global domain pages / routes registry — preserves all sitemap & discovered routes
+export const globalDomainPages = pgTable(
+  "global_domain_pages",
+  {
+    id: text("id").primaryKey(),
+    domain: text("domain").notNull(), // "stripe.com"
+    url: text("url").notNull(),
+    path: text("path").notNull().default("/"),
+    pageType: varchar("page_type", { length: 64 }).notNull().default("homepage"),
+    discoveredVia: varchar("discovered_via", { length: 32 })
+      .notNull()
+      .default("sitemap"), // "sitemap" | "navigation" | "manual"
+    lastCrawledAt: timestamp("last_crawled_at", { withTimezone: true }),
+    lastSnapshotHash: text("last_snapshot_hash"),
+    lastScreenshotUrl: text("last_screenshot_url"),
+    status: varchar("status", { length: 32 }).notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("global_domain_pages_domain_idx").on(t.domain),
+    index("global_domain_pages_url_idx").on(t.url),
+    index("global_domain_pages_status_idx").on(t.status),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Audit Logs (Enterprise Compliance & Event Tracking)
 // ---------------------------------------------------------------------------

@@ -10,7 +10,7 @@ import { eq, desc } from "drizzle-orm";
 import { Change, CompetitorPage } from "@/lib/mock-data/types";
 import { getCompetitorById } from "../competitors";
 import { addChange } from "../changes";
-import { recordGlobalChange } from "../vault";
+import { recordGlobalChange, recordGlobalSnapshot } from "../vault";
 import { safeIsoString } from "@/lib/utils";
 import { logger } from "@/lib/observability/logger";
 import { MemoryCache } from "@/lib/cache/memory-cache";
@@ -530,6 +530,20 @@ export async function runCompetitorCrawl(
     };
     await saveSnapshot(baselineSnapshot);
 
+    // Sync baseline snapshot to Global Radar Vault
+    try {
+      await recordGlobalSnapshot({
+        domain: cleanDomain,
+        pageType,
+        url: targetUrl,
+        rawHtmlHash: normalized.sha256Hash,
+        screenshotUrl: baselineScreenshotUrl,
+        textSnippet: normalized.cleanText,
+      });
+    } catch (gSnapErr) {
+      console.warn("[Crawl Engine] Global baseline snapshot sync notice:", gSnapErr);
+    }
+
     if (db) {
       try {
         await db
@@ -604,74 +618,42 @@ export async function runCompetitorCrawl(
     };
   }
 
-  // CASE C: SUBSEQUENT SCAN - GENUINE CONTENT CHANGE DETECTED!
-  console.log(
-    `[Crawl Engine] Content change detected for ${competitorName} (${targetUrl})! Running diff & AI analysis.`,
-  );
-
-  // 5. Capture new live "After" screenshot and store in Supabase Storage
-  let newScreenshotUrl = "";
-  let htmlStorageKey = "";
-  try {
-    const afterUpload = await captureAndStoreScreenshot({
-      url: targetUrl,
-      competitorId: params.competitorId,
-      pageId,
-    });
-    newScreenshotUrl = afterUpload.url;
-    const htmlUpload = await storageService.uploadHtmlSnapshot(
-      params.competitorId,
-      pageId,
-      rawHtml,
-    );
-    htmlStorageKey = htmlUpload.key;
-  } catch (storageErr) {
-    console.warn(
-      "[Crawl Engine] Supabase Storage snapshot error on change:",
-      storageErr,
-    );
-    newScreenshotUrl = "";
-  }
-
-  // Save new snapshot
-  const currentSnapshot: StoredSnapshot = {
-    id: `snap-${Date.now()}`,
-    pageId,
-    competitorId: params.competitorId,
-    cleanText: normalized.cleanText,
-    cleanTextHash: normalized.sha256Hash,
-    rawHtmlHash: normalized.sha256Hash,
-    storageUrlHtml: htmlStorageKey || undefined,
-    storageUrlScreenshot: newScreenshotUrl,
-    capturedAt: new Date().toISOString(),
-  };
-  await saveSnapshot(currentSnapshot);
-
-  if (db) {
-    try {
-      await db
-        .update(schema.competitorPages)
-        .set({
-          lastScreenshotUrl: newScreenshotUrl,
-          lastSnapshotHash: normalized.sha256Hash,
-          lastCrawledAt: new Date(),
-        })
-        .where(eq(schema.competitorPages.id, pageId));
-    } catch (pageUpdateErr) {
-      console.warn(
-        "[Crawl Engine] Update competitorPage change notice:",
-        pageUpdateErr,
-      );
-    }
-  }
-
-  // 6. Compute REAL Diff
+  // CASE C: SUBSEQUENT SCAN - POTENTIAL CHANGE DETECTED
+  // DIFF-FIRST CHECK: Compute text diff and check if there are real textual changes
+  // BEFORE launching Puppeteer or consuming daily browser rendering quota!
   const diffResult = computeTextDiff(
     previousSnapshot.cleanText,
     normalized.cleanText,
   );
+  const hasTextDiff =
+    diffResult.addedLines.length > 0 || diffResult.removedLines.length > 0;
 
-  // 7. Run Gemini AI Analysis
+  if (!hasTextDiff && !params.forceScreenshot) {
+    console.log(
+      `[Crawl Engine] No textual diff for ${competitorName} (${targetUrl}). Skipping screenshot to preserve browser quota.`,
+    );
+    await writeCrawlRun({
+      id: crawlRunId,
+      competitorPageId: pageId,
+      status: "no_change",
+      httpStatus,
+      durationMs: Date.now() - startTime,
+      usedBrowser: false,
+    });
+    return {
+      competitorId: params.competitorId,
+      pageId,
+      competitorName,
+      url: targetUrl,
+      path,
+      hasChange: false,
+      sha256Hash: normalized.sha256Hash,
+      screenshotUrl: previousSnapshot.storageUrlScreenshot,
+      durationMs: Date.now() - startTime,
+    };
+  }
+
+  // 6. Run Gemini AI Analysis to verify change is meaningful (not random tokens or cosmetic noise)
   let aiOutput;
   try {
     aiOutput = await analyzeCompetitorChange({
@@ -710,10 +692,10 @@ export async function runCompetitorCrawl(
     };
   }
 
-  // If AI determined the change is cosmetic or meaningless, exit early without persisting Change or alerts
-  if (!aiOutput.isMeaningfulChange) {
+  // If AI determined the change is cosmetic or meaningless, exit early without taking screenshot or persisting change
+  if (!aiOutput.isMeaningfulChange && !params.forceScreenshot) {
     logger.info(
-      `[Crawl Engine] Content difference classified as non-meaningful/cosmetic by AI for ${targetUrl}. Skipping Change record and alerts.`,
+      `[Crawl Engine] Content difference classified as non-meaningful/cosmetic by AI for ${targetUrl}. Skipping screenshot and alerts.`,
       {
         competitorId: params.competitorId,
         url: targetUrl,
@@ -736,8 +718,84 @@ export async function runCompetitorCrawl(
       path,
       hasChange: false,
       sha256Hash: normalized.sha256Hash,
+      screenshotUrl: previousSnapshot.storageUrlScreenshot,
       durationMs: Date.now() - startTime,
     };
+  }
+
+  // 7. CONFIRMED MEANINGFUL CHANGE!
+  // Now and only now do we spend browser rendering quota to capture live "After" screenshot
+  console.log(
+    `[Crawl Engine] Confirmed meaningful change for ${competitorName} (${targetUrl})! Capturing live screenshot & saving diff.`,
+  );
+
+  let newScreenshotUrl = "";
+  let htmlStorageKey = "";
+  try {
+    const afterUpload = await captureAndStoreScreenshot({
+      url: targetUrl,
+      competitorId: params.competitorId,
+      pageId,
+    });
+    newScreenshotUrl = afterUpload.url;
+    const htmlUpload = await storageService.uploadHtmlSnapshot(
+      params.competitorId,
+      pageId,
+      rawHtml,
+    );
+    htmlStorageKey = htmlUpload.key;
+  } catch (storageErr) {
+    console.warn(
+      "[Crawl Engine] Supabase Storage snapshot error on change:",
+      storageErr,
+    );
+    newScreenshotUrl = "";
+  }
+
+  // Save new snapshot (tenant)
+  const currentSnapshot: StoredSnapshot = {
+    id: `snap-${Date.now()}`,
+    pageId,
+    competitorId: params.competitorId,
+    cleanText: normalized.cleanText,
+    cleanTextHash: normalized.sha256Hash,
+    rawHtmlHash: normalized.sha256Hash,
+    storageUrlHtml: htmlStorageKey || undefined,
+    storageUrlScreenshot: newScreenshotUrl,
+    capturedAt: new Date().toISOString(),
+  };
+  await saveSnapshot(currentSnapshot);
+
+  // Sync snapshot to Global Radar Vault
+  try {
+    await recordGlobalSnapshot({
+      domain: cleanDomain,
+      pageType,
+      url: targetUrl,
+      rawHtmlHash: normalized.sha256Hash,
+      screenshotUrl: newScreenshotUrl,
+      textSnippet: normalized.cleanText,
+    });
+  } catch (gSnapErr) {
+    console.warn("[Crawl Engine] Global snapshot sync notice:", gSnapErr);
+  }
+
+  if (db) {
+    try {
+      await db
+        .update(schema.competitorPages)
+        .set({
+          lastScreenshotUrl: newScreenshotUrl,
+          lastSnapshotHash: normalized.sha256Hash,
+          lastCrawledAt: new Date(),
+        })
+        .where(eq(schema.competitorPages.id, pageId));
+    } catch (pageUpdateErr) {
+      console.warn(
+        "[Crawl Engine] Update competitorPage change notice:",
+        pageUpdateErr,
+      );
+    }
   }
 
   // 8. Construct Change record with actual Before & After screenshot URLs

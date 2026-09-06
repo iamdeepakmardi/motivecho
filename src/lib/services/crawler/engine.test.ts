@@ -162,3 +162,145 @@ describe("Snapshot Routing Contract (Tenant vs Global Vault)", () => {
     expect(resolveIsGlobal(null, "vault-stripe_com", "stripe.com")).toBe(true);
   });
 });
+
+describe("Diff-First Scraping Decision Contract", () => {
+  const shouldCaptureScreenshot = (params: {
+    isInitialBaseline: boolean;
+    hasHashMismatch: boolean;
+    addedLinesCount: number;
+    removedLinesCount: number;
+    isMeaningfulChange: boolean;
+    forceScreenshot?: boolean;
+  }): boolean => {
+    if (params.forceScreenshot) return true;
+    if (params.isInitialBaseline) return true;
+    if (!params.hasHashMismatch) return false;
+    const hasTextDiff = params.addedLinesCount > 0 || params.removedLinesCount > 0;
+    if (!hasTextDiff) return false;
+    if (!params.isMeaningfulChange) return false;
+    return true;
+  };
+
+  it("skips browser screenshot when content hash is identical", () => {
+    expect(
+      shouldCaptureScreenshot({
+        isInitialBaseline: false,
+        hasHashMismatch: false,
+        addedLinesCount: 0,
+        removedLinesCount: 0,
+        isMeaningfulChange: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("skips browser screenshot when hash mismatch has zero text diff", () => {
+    expect(
+      shouldCaptureScreenshot({
+        isInitialBaseline: false,
+        hasHashMismatch: true,
+        addedLinesCount: 0,
+        removedLinesCount: 0,
+        isMeaningfulChange: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("skips browser screenshot when AI determines change is cosmetic/meaningless", () => {
+    expect(
+      shouldCaptureScreenshot({
+        isInitialBaseline: false,
+        hasHashMismatch: true,
+        addedLinesCount: 2,
+        removedLinesCount: 1,
+        isMeaningfulChange: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("captures browser screenshot on confirmed meaningful content diff", () => {
+    expect(
+      shouldCaptureScreenshot({
+        isInitialBaseline: false,
+        hasHashMismatch: true,
+        addedLinesCount: 3,
+        removedLinesCount: 2,
+        isMeaningfulChange: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("captures browser screenshot on initial baseline scan", () => {
+    expect(
+      shouldCaptureScreenshot({
+        isInitialBaseline: true,
+        hasHashMismatch: true,
+        addedLinesCount: 0,
+        removedLinesCount: 0,
+        isMeaningfulChange: false,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("Data Moat & Sitemap Route Persistence Contract", () => {
+  it("formats sitemap discovered routes into consistent page IDs and global pages", () => {
+    const domain = "stripe.com";
+    const routes = [
+      { url: "https://stripe.com/", path: "/", pageType: "homepage" as const },
+      { url: "https://stripe.com/pricing", path: "/pricing", pageType: "pricing" as const },
+      { url: "https://stripe.com/docs", path: "/docs", pageType: "docs" as const },
+    ];
+
+    const mapped = routes.map((r) => {
+      const cleanPathSlug =
+        r.path === "/" || !r.path
+          ? "root"
+          : r.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_");
+      return {
+        tenantPageId: `page-comp123-${cleanPathSlug}`,
+        globalPageId: `gpage-${domain.replace(/[^a-zA-Z0-9]/g, "_")}-${cleanPathSlug}`,
+        path: r.path,
+        pageType: r.pageType,
+      };
+    });
+
+    expect(mapped[0].tenantPageId).toBe("page-comp123-root");
+    expect(mapped[0].globalPageId).toBe("gpage-stripe_com-root");
+    expect(mapped[1].tenantPageId).toBe("page-comp123-pricing");
+    expect(mapped[1].globalPageId).toBe("gpage-stripe_com-pricing");
+    expect(mapped[2].tenantPageId).toBe("page-comp123-docs");
+    expect(mapped[2].globalPageId).toBe("gpage-stripe_com-docs");
+  });
+
+  it("preserves global domain tracking status on client deletion", () => {
+    interface DomainRegistry {
+      domain: string;
+      isAdminTracked: boolean;
+      status: "active" | "paused";
+    }
+
+    const globalRegistry = new Map<string, DomainRegistry>();
+    globalRegistry.set("linear.app", {
+      domain: "linear.app",
+      isAdminTracked: false,
+      status: "active",
+    });
+
+    // Client deletes from their workspace -> Data Moat retention hook
+    const handleClientDelete = (domain: string) => {
+      const existing = globalRegistry.get(domain);
+      if (existing) {
+        // Keeps domain in global radar and flips to admin-tracked
+        existing.isAdminTracked = true;
+        existing.status = "active";
+      }
+    };
+
+    handleClientDelete("linear.app");
+
+    const preserved = globalRegistry.get("linear.app");
+    expect(preserved).toBeDefined();
+    expect(preserved?.isAdminTracked).toBe(true);
+    expect(preserved?.status).toBe("active");
+  });
+});

@@ -4,6 +4,7 @@ import { Competitor } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { addGlobalDomain, saveGlobalDomainPages } from "./vault";
 
 // Runtime cache for live queries
 let memoryCompetitors: Competitor[] = [];
@@ -292,6 +293,29 @@ export async function createCompetitor(
     }
   }
 
+  // 3. Register domain into Global Radar Vault (Data Moat) for permanent archiving & future scannings
+  try {
+    await addGlobalDomain({
+      domain: newComp.domain,
+      name: newComp.name,
+      industry: newComp.industry,
+      isAdminTracked: true,
+      status: "active",
+      monitoringFrequency: newComp.monitoringFrequency,
+    });
+
+    await saveGlobalDomainPages(newComp.domain, [
+      {
+        url: `https://${newComp.domain}`,
+        path: "/",
+        pageType: "homepage",
+        discoveredVia: "manual",
+      },
+    ]);
+  } catch (vaultErr) {
+    console.warn("[Competitor Create] Global Vault enrollment notice:", vaultErr);
+  }
+
   if (orgId) {
     MemoryCache.invalidateTag(`org:${orgId}`);
   }
@@ -304,6 +328,9 @@ export async function deleteCompetitor(
   id: string,
   orgId?: string,
 ): Promise<boolean> {
+  // Capture competitor info before deletion so the global data moat is preserved
+  const comp = await getCompetitorById(id, orgId);
+
   const supabase = getSupabaseAdmin();
   if (supabase) {
     try {
@@ -335,6 +362,21 @@ export async function deleteCompetitor(
 
   if (orgId) {
     MemoryCache.invalidateTag(`org:${orgId}`);
+  }
+
+  // Data Moat Preservation: Ensure domain remains in global radar vault for admin & future scannings
+  if (comp?.domain) {
+    try {
+      await addGlobalDomain({
+        domain: comp.domain,
+        name: comp.name,
+        industry: comp.industry,
+        isAdminTracked: true,
+        status: "active",
+      });
+    } catch (moatErr) {
+      console.warn("[Competitor Delete] Moat preservation notice:", moatErr);
+    }
   }
 
   return true;

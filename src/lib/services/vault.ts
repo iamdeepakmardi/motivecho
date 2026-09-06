@@ -510,3 +510,139 @@ export async function getDomainTimeline(
     isUnlocked: isVaultUnlocked,
   };
 }
+
+export async function recordGlobalSnapshot(params: {
+  domain: string;
+  pageType: string;
+  url: string;
+  rawHtmlHash: string;
+  screenshotUrl?: string | null;
+  textSnippet?: string | null;
+}): Promise<void> {
+  const domain = params.domain.toLowerCase();
+  const id = `gsnap-${Date.now()}-${domain.replace(/[^a-zA-Z0-9]/g, "_")}`;
+
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase.from("global_snapshots").insert({
+        id,
+        domain,
+        page_type: params.pageType,
+        url: params.url,
+        raw_html_hash: params.rawHtmlHash,
+        screenshot_url: params.screenshotUrl || null,
+        text_snippet: params.textSnippet ? params.textSnippet.slice(0, 8000) : null,
+        scanned_at: new Date().toISOString(),
+      });
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase global snapshot notice:", sbErr);
+    }
+  }
+
+  if (db) {
+    try {
+      await withDbTimeout(
+        db.insert(schema.globalSnapshots).values({
+          id,
+          domain,
+          pageType: params.pageType,
+          url: params.url,
+          rawHtmlHash: params.rawHtmlHash,
+          screenshotUrl: params.screenshotUrl || null,
+          textSnippet: params.textSnippet ? params.textSnippet.slice(0, 8000) : null,
+          scannedAt: new Date(),
+        }),
+        2000,
+        null,
+      );
+    } catch (err) {
+      console.warn("[VaultService] DB global snapshot notice:", err);
+    }
+  }
+}
+
+export async function saveGlobalDomainPages(
+  domain: string,
+  pages: Array<{
+    url: string;
+    path: string;
+    pageType?: string;
+    discoveredVia?: string;
+    lastSnapshotHash?: string;
+    lastScreenshotUrl?: string;
+  }>,
+): Promise<void> {
+  const cleanDomain = domain.toLowerCase();
+  if (pages.length === 0) return;
+
+  const records = pages.map((p) => {
+    const cleanPathSlug =
+      p.path === "/" || !p.path
+        ? "root"
+        : p.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+    return {
+      id: `gpage-${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}-${cleanPathSlug}`,
+      domain: cleanDomain,
+      url: p.url,
+      path: p.path || "/",
+      pageType: p.pageType || "homepage",
+      discoveredVia: p.discoveredVia || "sitemap",
+      lastSnapshotHash: p.lastSnapshotHash || null,
+      lastScreenshotUrl: p.lastScreenshotUrl || null,
+      status: "active" as const,
+      lastCrawledAt: new Date(),
+    };
+  });
+
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase.from("global_domain_pages").upsert(
+        records.map((r) => ({
+          id: r.id,
+          domain: r.domain,
+          url: r.url,
+          path: r.path,
+          page_type: r.pageType,
+          discovered_via: r.discoveredVia,
+          last_snapshot_hash: r.lastSnapshotHash,
+          last_screenshot_url: r.lastScreenshotUrl,
+          status: r.status,
+          last_crawled_at: r.lastCrawledAt.toISOString(),
+        })),
+        { onConflict: "id" },
+      );
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase global_domain_pages notice:", sbErr);
+    }
+  }
+
+  if (db) {
+    try {
+      for (const rec of records) {
+        await withDbTimeout(
+          db
+            .insert(schema.globalDomainPages)
+            .values(rec)
+            .onConflictDoUpdate({
+              target: schema.globalDomainPages.id,
+              set: {
+                url: rec.url,
+                path: rec.path,
+                pageType: rec.pageType,
+                lastSnapshotHash: rec.lastSnapshotHash,
+                lastScreenshotUrl: rec.lastScreenshotUrl,
+                lastCrawledAt: rec.lastCrawledAt,
+              },
+            }),
+          2000,
+          null,
+        );
+      }
+    } catch (err) {
+      console.warn("[VaultService] DB globalDomainPages notice:", err);
+    }
+  }
+}
+

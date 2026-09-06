@@ -219,23 +219,50 @@ export async function GET(request: Request) {
       for (const gd of dueGlobalDomains) {
         const cleanDom = gd.domain.toLowerCase();
 
-        // Query the latest snapshot hash so global jobs don't always trigger false diffs
-        const latestSnap = await db.query.globalSnapshots.findFirst({
-          where: eq(schema.globalSnapshots.domain, cleanDom),
-          orderBy: (snapshots, { desc }) => [desc(snapshots.scannedAt)],
-        });
+        // Query any registered global pages for this domain
+        let gPages: Array<typeof schema.globalDomainPages.$inferSelect> = [];
+        try {
+          gPages = await db.query.globalDomainPages.findMany({
+            where: and(
+              eq(schema.globalDomainPages.domain, cleanDom),
+              eq(schema.globalDomainPages.status, "active"),
+            ),
+          });
+        } catch {}
 
-        pages.push({
-          pageId: `gpage-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}-root`,
-          competitorId: `vault-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}`,
-          competitorName: gd.name,
-          domain: cleanDom,
-          url: `https://${cleanDom}`,
-          pageType: "homepage",
-          requiresBrowser: false,
-          previousHash: latestSnap?.rawHtmlHash || null,
-          monitoringFrequency: gd.monitoringFrequency || "daily",
-        });
+        if (gPages.length > 0) {
+          for (const gp of gPages) {
+            pages.push({
+              pageId: gp.id,
+              competitorId: `vault-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}`,
+              competitorName: gd.name,
+              domain: cleanDom,
+              url: gp.url,
+              pageType: gp.pageType,
+              requiresBrowser: false,
+              previousHash: gp.lastSnapshotHash || null,
+              monitoringFrequency: gd.monitoringFrequency || "daily",
+            });
+          }
+        } else {
+          // Default to root homepage if no sub-routes registered yet
+          const latestSnap = await db.query.globalSnapshots.findFirst({
+            where: eq(schema.globalSnapshots.domain, cleanDom),
+            orderBy: (snapshots, { desc }) => [desc(snapshots.scannedAt)],
+          });
+
+          pages.push({
+            pageId: `gpage-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}-root`,
+            competitorId: `vault-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}`,
+            competitorName: gd.name,
+            domain: cleanDom,
+            url: `https://${cleanDom}`,
+            pageType: "homepage",
+            requiresBrowser: false,
+            previousHash: latestSnap?.rawHtmlHash || null,
+            monitoringFrequency: gd.monitoringFrequency || "daily",
+          });
+        }
 
         // Advance nextScanAt immediately to avoid thundering herd / duplicate enqueuing
         const nextDate = getNextScanDate(gd.monitoringFrequency || "daily");
@@ -529,7 +556,7 @@ export async function PATCH(request: Request) {
         if (body.pageId.startsWith("gpage-")) {
           const cleanDomain = body.pageId
             .replace(/^gpage-/, "")
-            .replace(/-root$/, "")
+            .replace(/-[^-]+$/, "")
             .replace(/_/g, ".")
             .toLowerCase();
 
@@ -540,6 +567,16 @@ export async function PATCH(request: Request) {
               nextScanAt: getNextScanDate("daily"),
             })
             .where(eq(schema.globalDomains.domain, cleanDomain));
+
+          await db
+            .update(schema.globalDomainPages)
+            .set({
+              lastCrawledAt: new Date(),
+              lastSnapshotHash: body.currentHash,
+              lastScreenshotUrl: body.screenshotUrl || undefined,
+            })
+            .where(eq(schema.globalDomainPages.id, body.pageId))
+            .catch(() => {});
 
           return NextResponse.json({ success: true });
         }

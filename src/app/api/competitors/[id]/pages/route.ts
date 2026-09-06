@@ -8,6 +8,8 @@ import { eq, and } from "drizzle-orm";
 import { CompetitorPage } from "@/lib/mock-data/types";
 import { safeIsoStringOrNull } from "@/lib/utils";
 import { recordAuditLog } from "@/lib/services/audit";
+import { saveGlobalDomainPages } from "@/lib/services/vault";
+import { safeWaitUntil } from "@/lib/edge/wait-until";
 
 export async function GET(
   request: NextRequest,
@@ -101,13 +103,124 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => ({}));
-    const { inputUrl } = body;
     const domain = comp.domain;
     const name = comp.name;
 
     if (!domain) {
       return NextResponse.json(
         { success: false, error: "Competitor domain is required" },
+        { status: 400 },
+      );
+    }
+
+    // CASE 1: BATCH SITEMAP ROUTES ADDITION
+    if (Array.isArray(body.routes) && body.routes.length > 0) {
+      const addedPages: CompetitorPage[] = [];
+      const globalPagesToSave: Array<{
+        url: string;
+        path: string;
+        pageType?: string;
+        discoveredVia?: string;
+      }> = [];
+
+      for (const route of body.routes) {
+        const rawUrl = route.url || `https://${domain}${route.path || "/"}`;
+        const validation = validateCompetitorUrl(rawUrl, domain);
+        if (!validation.isValid) continue;
+
+        const cleanPathSlug =
+          validation.normalizedPath === "/" || !validation.normalizedPath
+            ? "root"
+            : validation.normalizedPath.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+        const pageId = `page-${competitorId}-${cleanPathSlug}`;
+
+        const pageItem: CompetitorPage = {
+          id: pageId,
+          competitorId,
+          url: validation.normalizedUrl,
+          path: validation.normalizedPath,
+          pageType: route.pageType || validation.pageType,
+          status: "active",
+          discoveredVia: route.discoveredVia || "sitemap",
+          lastCrawledAt: new Date().toISOString(),
+        };
+        addedPages.push(pageItem);
+        globalPagesToSave.push({
+          url: pageItem.url,
+          path: pageItem.path,
+          pageType: pageItem.pageType,
+          discoveredVia: pageItem.discoveredVia,
+        });
+
+        // Upsert to tenant competitorPages in PostgreSQL
+        if (db) {
+          try {
+            await db
+              .insert(schema.competitorPages)
+              .values({
+                id: pageItem.id,
+                competitorId: pageItem.competitorId,
+                url: pageItem.url,
+                path: pageItem.path,
+                pageType: pageItem.pageType,
+                status: pageItem.status,
+                discoveredVia: pageItem.discoveredVia,
+                lastCrawledAt: new Date(),
+              })
+              .onConflictDoUpdate({
+                target: schema.competitorPages.id,
+                set: {
+                  url: pageItem.url,
+                  path: pageItem.path,
+                  pageType: pageItem.pageType,
+                  status: pageItem.status,
+                },
+              });
+          } catch (dbErr) {
+            console.warn("DB insert competitorPage batch notice:", dbErr);
+          }
+        }
+      }
+
+      // Persist to Global Radar Vault Data Moat
+      await saveGlobalDomainPages(domain, globalPagesToSave);
+
+      // Asynchronously trigger baseline crawls for newly added routes
+      const backgroundCrawl = (async () => {
+        for (const p of addedPages.slice(0, 5)) {
+          try {
+            await runCompetitorCrawl({
+              competitorId,
+              pageId: p.id,
+              competitorName: name,
+              domain,
+              url: p.url,
+              path: p.path,
+              pageType: p.pageType,
+            });
+          } catch (e) {
+            console.warn(`[Batch Crawl] Crawl notice for ${p.url}:`, e);
+          }
+        }
+      })();
+
+      safeWaitUntil(backgroundCrawl, `batch-crawl-${competitorId}`, 25000);
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          pages: addedPages,
+          count: addedPages.length,
+          message: `Successfully added ${addedPages.length} routes. Baseline crawls scheduled.`,
+        },
+      });
+    }
+
+    // CASE 2: SINGLE URL ADDITION
+    const { inputUrl } = body;
+    if (!inputUrl) {
+      return NextResponse.json(
+        { success: false, error: "inputUrl or routes array is required" },
         { status: 400 },
       );
     }
@@ -186,6 +299,18 @@ export async function POST(
         console.warn("DB insert page failed:", dbErr);
       }
     }
+
+    // Save single route to Global Vault Data Moat
+    await saveGlobalDomainPages(domain, [
+      {
+        url: newPage.url,
+        path: newPage.path,
+        pageType: newPage.pageType,
+        discoveredVia: newPage.discoveredVia,
+        lastSnapshotHash: newPage.lastHash,
+        lastScreenshotUrl: newPage.lastScreenshotUrl,
+      },
+    ]);
 
     return NextResponse.json({
       success: true,

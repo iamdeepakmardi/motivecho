@@ -12,56 +12,59 @@ export interface CrawlResult {
   usedBrowser: boolean;
 }
 
+export async function captureScreenshot(
+  url: string,
+  env: Env,
+): Promise<{ screenshotBuffer: Uint8Array | ArrayBuffer; rawHtml?: string }> {
+  if (!env.BROWSER) throw new Error("BROWSER binding not configured");
+  const browser = await puppeteer.launch(env.BROWSER);
+  let page;
+  try {
+    page = await browser.newPage();
+    await page.setViewport({ width: 1440, height: 900 });
+    await page.setUserAgent(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    );
+
+    try {
+      await page.goto(url, {
+        waitUntil: "domcontentloaded",
+        timeout: 15000,
+      });
+    } catch (navErr) {
+      console.warn("[Crawler] Page goto warning, proceeding with loaded DOM:", navErr);
+    }
+
+    const captureResult = await prepareAndCaptureScreenshot(page, {
+      fullPage: true,
+    });
+
+    return {
+      screenshotBuffer: captureResult.screenshotBuffer,
+      rawHtml: captureResult.rawHtml,
+    };
+  } finally {
+    if (page) {
+      await page.close().catch(() => {});
+    }
+    await browser.close().catch(() => {});
+  }
+}
+
 export async function executeCrawl(
   job: CrawlJobMessage,
   env: Env,
+  captureScreenshotIfChanged: boolean = true,
 ): Promise<CrawlResult> {
   let rawHtml = "";
   let httpStatus = 200;
-  let usedBrowser = false;
-  let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
 
-  if (job.requiresBrowser && env.BROWSER) {
-    usedBrowser = true;
-    const browser = await puppeteer.launch(env.BROWSER);
-      let page;
-      try {
-        page = await browser.newPage();
-        await page.setViewport({ width: 1440, height: 900 });
-        await page.setUserAgent(
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        );
+  // Phase 1: Fast HTTP Fetch (<200ms) with standard browser User-Agent
+  const targetUrl = (env as unknown as { PROXY_URL?: string }).PROXY_URL
+    ? `${(env as unknown as { PROXY_URL?: string }).PROXY_URL}${encodeURIComponent(job.url)}`
+    : job.url;
 
-        try {
-          const response = await page.goto(job.url, {
-            waitUntil: "domcontentloaded",
-            timeout: 15000,
-          });
-          httpStatus = response?.status() || 200;
-        } catch (navErr) {
-          console.warn("[Crawler] Page goto warning, proceeding with loaded DOM:", navErr);
-          httpStatus = 200;
-        }
-
-        // Execute robust full-page auto-scroll, lazy-load trigger, and screenshot capture
-        const captureResult = await prepareAndCaptureScreenshot(page, {
-          fullPage: true,
-        });
-
-        rawHtml = captureResult.rawHtml;
-        screenshotBuffer = captureResult.screenshotBuffer;
-      } finally {
-        if (page) {
-          await page.close().catch(() => {});
-        }
-        await browser.close().catch(() => {});
-      }
-  } else {
-    // Fast HTTP Fetch fallback with standard browser User-Agent and proxy support
-    const targetUrl = (env as unknown as { PROXY_URL?: string }).PROXY_URL
-      ? `${(env as unknown as { PROXY_URL?: string }).PROXY_URL}${encodeURIComponent(job.url)}`
-      : job.url;
-
+  try {
     const res = await fetch(targetUrl, {
       headers: {
         "User-Agent":
@@ -70,9 +73,10 @@ export async function executeCrawl(
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       },
     });
-
     httpStatus = res.status;
     rawHtml = await res.text();
+  } catch (fetchErr) {
+    console.warn("[Crawler] Fast HTTP fetch notice, fallback to browser:", fetchErr);
   }
 
   // Clean and normalize content using fast edge-safe regex (<2ms CPU)
@@ -94,6 +98,24 @@ export async function executeCrawl(
   const sha256Hash = hashArray
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+
+  // Phase 2: Diff-First - ONLY capture screenshot if hash changed (or initial crawl) AND browser is available
+  let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
+  let usedBrowser = false;
+
+  const isChangedOrInitial = !job.previousHash || job.previousHash !== sha256Hash;
+  if (isChangedOrInitial && captureScreenshotIfChanged && env.BROWSER) {
+    try {
+      usedBrowser = true;
+      const capture = await captureScreenshot(job.url, env);
+      screenshotBuffer = capture.screenshotBuffer;
+      if (capture.rawHtml && capture.rawHtml.length > rawHtml.length) {
+        rawHtml = capture.rawHtml;
+      }
+    } catch (bErr) {
+      console.warn("[Crawler] Browser screenshot capture notice:", bErr);
+    }
+  }
 
   return {
     rawHtml,

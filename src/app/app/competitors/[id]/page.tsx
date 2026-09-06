@@ -498,31 +498,52 @@ export default function CompetitorDetail({
       selectedRoutes.has(r.path),
     );
 
-    for (const r of routesToAdd) {
-      const cleanPathSlug =
-        r.path === "/" || !r.path
-          ? "root"
-          : r.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
-      const pageId = `page-${comp.id}-${cleanPathSlug}`;
-      addCompetitorPage(comp.id, {
-        id: pageId,
-        competitorId: comp.id,
-        url: r.url,
-        path: r.path,
-        pageType: r.pageType,
-        status: "active",
-        discoveredVia: r.discoveredVia,
-        lastScreenshotUrl: undefined,
-        lastCrawledAt: new Date().toISOString(),
-      });
+    if (routesToAdd.length === 0) {
+      setIsAddingBatch(false);
+      setDiscoverOpen(false);
+      return;
     }
 
-    toast.success("Routes added to monitor", {
-      description: `Added ${routesToAdd.length} discovered routes for ${comp.name}.`,
-    });
-
-    setIsAddingBatch(false);
-    setDiscoverOpen(false);
+    try {
+      const res = await fetch(`/api/competitors/${comp.id}/pages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ routes: routesToAdd }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        for (const r of routesToAdd) {
+          const cleanPathSlug =
+            r.path === "/" || !r.path
+              ? "root"
+              : r.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+          const pageId = `page-${comp.id}-${cleanPathSlug}`;
+          addCompetitorPage(comp.id, {
+            id: pageId,
+            competitorId: comp.id,
+            url: r.url,
+            path: r.path,
+            pageType: r.pageType,
+            status: "active",
+            discoveredVia: r.discoveredVia,
+            lastScreenshotUrl: undefined,
+            lastCrawledAt: new Date().toISOString(),
+          });
+        }
+        toast.success("Routes added to monitor", {
+          description: `Added ${routesToAdd.length} discovered routes for ${comp.name}. Baseline crawls scheduled.`,
+        });
+      } else {
+        toast.error("Failed to add discovered routes", {
+          description: data.error || "Please try again.",
+        });
+      }
+    } catch {
+      toast.error("Network error while adding routes.");
+    } finally {
+      setIsAddingBatch(false);
+      setDiscoverOpen(false);
+    }
   };
 
   if (loadingDirect && !comp) {
