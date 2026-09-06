@@ -37,12 +37,19 @@ export async function captureAndStoreScreenshot(
     );
   }
 
+  const internalApiSecret = process.env.INTERNAL_API_SECRET;
+  if (!internalApiSecret && process.env.NODE_ENV === "production") {
+    throw new Error(
+      "INTERNAL_API_SECRET is not configured. Cannot authenticate with screenshot worker.",
+    );
+  }
+
   const sessionStart = Date.now();
   const response = await fetch(`${internalWorkerUrl}/api/screenshot`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.INTERNAL_API_SECRET || "radar-internal-crawler-secret-2026-launch"}`,
+      Authorization: `Bearer ${internalApiSecret || ""}`,
     },
     body: JSON.stringify({ url: freshTargetUrl, width, fullPage }),
     signal: AbortSignal.timeout(35000),

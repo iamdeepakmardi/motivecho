@@ -70,10 +70,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, data: null });
     }
 
-    // 1. Check if this is a global Radar Vault domain snapshot request
+    // 1. Check if this is explicitly a global Radar Vault domain snapshot request
+    const isExplicitGlobal = searchParams.get("isGlobal") === "1";
     const isGlobal =
-      Boolean(domainParam) ||
-      (pageId ? pageId.startsWith("gpage-") || pageId.startsWith("vault-") : false);
+      isExplicitGlobal ||
+      (pageId ? pageId.startsWith("gpage-") || pageId.startsWith("vault-") : Boolean(domainParam));
 
     if (isGlobal) {
       try {
@@ -104,9 +105,16 @@ export async function GET(request: Request) {
     }
 
     // 2. Tenant competitor page snapshot request
+    if (!pageId) {
+      return NextResponse.json(
+        { success: false, error: "pageId is required for tenant snapshots" },
+        { status: 400 },
+      );
+    }
+
     try {
       const snap = await db.query.snapshots.findFirst({
-        where: eq(schema.snapshots.competitorPageId, pageId!),
+        where: eq(schema.snapshots.competitorPageId, pageId),
         orderBy: (snapshots, { desc }) => [desc(snapshots.createdAt)],
       });
 
@@ -133,23 +141,6 @@ export async function GET(request: Request) {
 
   try {
     const now = new Date();
-
-    // Get active monitoring jobs where nextScanAt <= now
-    const dueJobs = await db.query.monitoringJobs.findMany({
-      where: and(
-        eq(schema.monitoringJobs.status, "active"),
-        lte(schema.monitoringJobs.nextScanAt, now),
-      ),
-      limit: 50,
-    });
-
-    if (dueJobs.length === 0) {
-      return NextResponse.json({ success: true, data: [] });
-    }
-
-    const competitorIds = dueJobs.map((j) => j.competitorId);
-
-    // Get all active pages for due competitors
     const pages: Array<{
       pageId: string;
       competitorId: string;
@@ -162,47 +153,60 @@ export async function GET(request: Request) {
       monitoringFrequency: string;
     }> = [];
 
-    for (const competitorId of competitorIds) {
-      const competitor = await db.query.competitors.findFirst({
-        where: eq(schema.competitors.id, competitorId),
-      });
+    // 1. Get active monitoring jobs where nextScanAt <= now
+    const dueJobs = await db.query.monitoringJobs.findMany({
+      where: and(
+        eq(schema.monitoringJobs.status, "active"),
+        lte(schema.monitoringJobs.nextScanAt, now),
+      ),
+      limit: 50,
+    });
 
-      if (!competitor || competitor.status !== "active") {
-        // Self-heal: paused/inactive competitor job selected. Sync status and defer schedule
-        await db
-          .update(schema.monitoringJobs)
-          .set({
-            status: competitor ? competitor.status : "paused",
-            nextScanAt: new Date(Date.now() + 24 * 3600 * 1000),
-          })
-          .where(eq(schema.monitoringJobs.competitorId, competitorId))
-          .catch(() => {});
-        continue;
-      }
+    if (dueJobs.length > 0) {
+      const competitorIds = dueJobs.map((j) => j.competitorId);
 
-      const competitorPages = await db.query.competitorPages.findMany({
-        where: and(
-          eq(schema.competitorPages.competitorId, competitorId),
-          eq(schema.competitorPages.status, "active"),
-        ),
-      });
-
-      for (const page of competitorPages) {
-        pages.push({
-          pageId: page.id,
-          competitorId: competitor.id,
-          competitorName: competitor.name,
-          domain: competitor.domain,
-          url: page.url,
-          pageType: page.pageType,
-          requiresBrowser: page.requiresBrowser,
-          previousHash: page.lastSnapshotHash,
-          monitoringFrequency: competitor.monitoringFrequency,
+      for (const competitorId of competitorIds) {
+        const competitor = await db.query.competitors.findFirst({
+          where: eq(schema.competitors.id, competitorId),
         });
+
+        if (!competitor || competitor.status !== "active") {
+          // Self-heal: paused/inactive competitor job selected. Sync status and defer schedule
+          await db
+            .update(schema.monitoringJobs)
+            .set({
+              status: competitor ? competitor.status : "paused",
+              nextScanAt: new Date(Date.now() + 24 * 3600 * 1000),
+            })
+            .where(eq(schema.monitoringJobs.competitorId, competitorId))
+            .catch(() => {});
+          continue;
+        }
+
+        const competitorPages = await db.query.competitorPages.findMany({
+          where: and(
+            eq(schema.competitorPages.competitorId, competitorId),
+            eq(schema.competitorPages.status, "active"),
+          ),
+        });
+
+        for (const page of competitorPages) {
+          pages.push({
+            pageId: page.id,
+            competitorId: competitor.id,
+            competitorName: competitor.name,
+            domain: competitor.domain,
+            url: page.url,
+            pageType: page.pageType,
+            requiresBrowser: page.requiresBrowser,
+            previousHash: page.lastSnapshotHash,
+            monitoringFrequency: competitor.monitoringFrequency,
+          });
+        }
       }
     }
 
-    // 2. Query 24/7 Global Radar Vault domains due for background crawling
+    // 2. Query 24/7 Global Radar Vault domains due for background crawling (never blocked by 0 tenant jobs)
     try {
       const dueGlobalDomains = await db.query.globalDomains.findMany({
         where: and(
@@ -214,6 +218,13 @@ export async function GET(request: Request) {
 
       for (const gd of dueGlobalDomains) {
         const cleanDom = gd.domain.toLowerCase();
+
+        // Query the latest snapshot hash so global jobs don't always trigger false diffs
+        const latestSnap = await db.query.globalSnapshots.findFirst({
+          where: eq(schema.globalSnapshots.domain, cleanDom),
+          orderBy: (snapshots, { desc }) => [desc(snapshots.scannedAt)],
+        });
+
         pages.push({
           pageId: `gpage-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}-root`,
           competitorId: `vault-${cleanDom.replace(/[^a-zA-Z0-9]/g, "_")}`,
@@ -222,7 +233,7 @@ export async function GET(request: Request) {
           url: `https://${cleanDom}`,
           pageType: "homepage",
           requiresBrowser: false,
-          previousHash: null,
+          previousHash: latestSnap?.rawHtmlHash || null,
           monitoringFrequency: gd.monitoringFrequency || "daily",
         });
 
@@ -264,8 +275,21 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as {
-      type?: "change" | "email";
+      type?: "change" | "email" | "snapshot";
       change?: Change;
+      snapshot?: {
+        id?: string;
+        competitorPageId: string;
+        rawHtmlHash: string;
+        cleanTextHash?: string;
+        storageUrlHtml?: string | null;
+        storageUrlScreenshot?: string | null;
+        textContentSnippet?: string | null;
+        createdAt?: string;
+        hasChange?: boolean;
+        durationMs?: number;
+        usedBrowser?: boolean;
+      };
       competitorId?: string;
       competitorName?: string;
       competitorDomain?: string;
@@ -276,6 +300,56 @@ export async function POST(request: Request) {
       whyItMatters?: string;
       recommendedAction?: string;
     };
+
+    if (body.type === "snapshot" && body.snapshot) {
+      if (!db) {
+        return NextResponse.json({ success: true });
+      }
+
+      const snap = body.snapshot;
+      const snapshotId =
+        snap.id || `snap-${Date.now()}-${snap.competitorPageId}`;
+
+      try {
+        await db.insert(schema.snapshots).values({
+          id: snapshotId,
+          competitorPageId: snap.competitorPageId,
+          rawHtmlHash: snap.rawHtmlHash || "",
+          cleanTextHash: snap.cleanTextHash || snap.rawHtmlHash || "",
+          storageUrlHtml: snap.storageUrlHtml || null,
+          storageUrlScreenshot: snap.storageUrlScreenshot || null,
+          textContentSnippet: snap.textContentSnippet || null,
+          createdAt: snap.createdAt ? new Date(snap.createdAt) : new Date(),
+        });
+
+        // Record crawl run telemetry for scheduled queue scans
+        await db
+          .insert(schema.crawlRuns)
+          .values({
+            id: `run-${Date.now()}-${snap.competitorPageId}`,
+            competitorPageId: snap.competitorPageId,
+            status: snap.hasChange ? "completed" : "no_change",
+            httpStatus: 200,
+            executionDurationMs: snap.durationMs || 0,
+            usedBrowserRendering: Boolean(snap.usedBrowser),
+            storageHtmlKey: snap.storageUrlHtml || undefined,
+            storageScreenshotKey: snap.storageUrlScreenshot || undefined,
+            startedAt: new Date(),
+            completedAt: new Date(),
+          })
+          .catch((runErr) =>
+            console.warn("[DuePages] crawlRun insert notice:", runErr),
+          );
+
+        return NextResponse.json({ success: true, id: snapshotId });
+      } catch (snapErr) {
+        console.error("[DuePages] Failed to persist tenant snapshot:", snapErr);
+        return NextResponse.json(
+          { success: false, error: "Failed to persist snapshot" },
+          { status: 500 },
+        );
+      }
+    }
 
     if (body.type === "change" && body.change) {
       // If this change belongs to a 24/7 Global Vault domain, persist to global timeline

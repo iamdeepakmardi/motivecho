@@ -11,6 +11,8 @@ export interface Env {
   RESEND_API_KEY?: string;
   API_BASE_URL?: string;
   INTERNAL_API_SECRET?: string; // Secret for authenticating Worker → Next.js internal API calls
+  CRON_SECRET?: string; // Secret for authenticating Worker → Next.js cron maintenance calls
+  ENVIRONMENT?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   SUPABASE_STORAGE_BUCKET?: string;

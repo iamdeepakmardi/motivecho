@@ -74,23 +74,32 @@ psql $DATABASE_URL -f drizzle/0001_production_hardening.sql
 
 ## Deployment
 
-### Main App (Cloudflare)
+### Main App
 
+**Option A: Cloudflare Workers (OpenNext)**
 ```bash
-# Build and deploy
+# Build with OpenNext and deploy to Cloudflare
 npm run deploy
 
-# Or step by step
+# Or step-by-step
 npm run build:cf
 npx wrangler deploy
 ```
 
-### Crawler Worker
+**Option B: Vercel / Standard Node**
+```bash
+# Build and run locally or push to Vercel git integration
+npm run build
+npm run start
+```
+
+### Crawler Worker (Cloudflare)
 
 ```bash
+# Deploy the standalone crawler worker
 npm run deploy:crawler
 
-# Deploy everything
+# Deploy both Main App (Cloudflare) and Crawler Worker
 npm run deploy:all
 ```
 

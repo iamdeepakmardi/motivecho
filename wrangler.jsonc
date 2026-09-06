@@ -42,7 +42,7 @@
     {
       "binding": "HYPERDRIVE",
       "id": "e5a8ff801b924d22b5420460987d870a",
-      "localConnectionString": "postgresql://postgres.ybjlgmncxnnolwlmgpua:oZ9u8WSaNxCSDEG0@aws-0-ap-northeast-2.pooler.supabase.com:6543/postgres?pgbouncer=true"
+      "localConnectionString": "postgresql://postgres:REPLACE_WITH_LOCAL_PASSWORD@localhost:5432/postgres"
     }
   ]
 }

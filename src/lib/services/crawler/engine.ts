@@ -14,6 +14,7 @@ import { recordGlobalChange } from "../vault";
 import { safeIsoString } from "@/lib/utils";
 import { logger } from "@/lib/observability/logger";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { inferPageType } from "@/lib/utils/url-validator";
 
 export interface CrawlExecutionParams {
   competitorId: string;
@@ -266,7 +267,7 @@ export async function runCompetitorCrawl(
   );
   const path = params.path || parsedUrl.pathname || "/";
   const pageType =
-    params.pageType || (path.includes("pricing") ? "pricing" : "homepage");
+    params.pageType || inferPageType(path) || "homepage";
   const cleanPathSlug =
     path === "/" || !path || path.trim() === ""
       ? "root"
@@ -314,7 +315,7 @@ export async function runCompetitorCrawl(
             competitorId: params.competitorId,
             url: targetUrl,
             path: path || "/",
-            pageType: path.includes("pricing") ? "pricing" : "homepage",
+            pageType,
           })
           .onConflictDoNothing();
       }
@@ -362,7 +363,7 @@ export async function runCompetitorCrawl(
       signal: AbortSignal.timeout(10000),
     });
     httpStatus = response.status;
-    if (!response.ok && response.status >= 500) {
+    if (!response.ok) {
       fetchFailed = true;
       fetchErrorMessage = `Target server returned HTTP ${response.status} ${response.statusText}`;
     } else {

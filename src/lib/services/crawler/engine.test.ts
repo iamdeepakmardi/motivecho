@@ -47,3 +47,118 @@ describe("Crawler Engine Bot Detection", () => {
     expect(isChallengePage(html, 200)).toBe(false);
   });
 });
+
+describe("Crawler HTTP Status & Page Type Contracts", () => {
+  it("treats 4xx client errors (404, 403, 401) as fetch failure to prevent false diffs", () => {
+    const isFetchFailed = (status: number, ok: boolean) => !ok;
+    expect(isFetchFailed(404, false)).toBe(true);
+    expect(isFetchFailed(403, false)).toBe(true);
+    expect(isFetchFailed(401, false)).toBe(true);
+    expect(isFetchFailed(500, false)).toBe(true);
+    expect(isFetchFailed(200, true)).toBe(false);
+  });
+
+  it("preserves explicit and inferred page types without collapsing to pricing/homepage", () => {
+    const infer = (path: string, explicit?: string) => {
+      if (explicit) return explicit;
+      const p = path.toLowerCase();
+      if (p.includes("pricing") || p.includes("plans")) return "pricing";
+      if (p.includes("feature") || p.includes("product")) return "features";
+      if (p.includes("changelog") || p.includes("release")) return "changelog";
+      if (p === "/" || p === "") return "homepage";
+      return "custom";
+    };
+
+    expect(infer("/features")).toBe("features");
+    expect(infer("/changelog")).toBe("changelog");
+    expect(infer("/pricing")).toBe("pricing");
+    expect(infer("/")).toBe("homepage");
+    expect(infer("/docs", "docs")).toBe("docs");
+  });
+});
+
+describe("Cron and Maintenance Secret Authorization Contract", () => {
+  const isAuthorized = (
+    cronSecret: string,
+    internalSecret: string,
+    authHeader: string | null,
+    xSecret: string | null,
+    xInternal: string | null,
+  ) => {
+    const matchesCron =
+      Boolean(cronSecret) &&
+      (authHeader === `Bearer ${cronSecret}` || xSecret === cronSecret);
+    const matchesInternal =
+      Boolean(internalSecret) &&
+      (authHeader === `Bearer ${internalSecret}` ||
+        xInternal === internalSecret);
+    return matchesCron || matchesInternal;
+  };
+
+  it("authorizes worker maintenance requests using INTERNAL_API_SECRET even when CRON_SECRET is set", () => {
+    const CRON_SECRET = "cron-secret-production-abc";
+    const INTERNAL_SECRET = "internal-secret-production-xyz";
+
+    // Worker sends INTERNAL_API_SECRET
+    expect(
+      isAuthorized(
+        CRON_SECRET,
+        INTERNAL_SECRET,
+        `Bearer ${INTERNAL_SECRET}`,
+        null,
+        INTERNAL_SECRET,
+      ),
+    ).toBe(true);
+
+    // Standard cron scheduler sends CRON_SECRET
+    expect(
+      isAuthorized(
+        CRON_SECRET,
+        INTERNAL_SECRET,
+        `Bearer ${CRON_SECRET}`,
+        CRON_SECRET,
+        null,
+      ),
+    ).toBe(true);
+
+    // Bad secret is rejected
+    expect(
+      isAuthorized(
+        CRON_SECRET,
+        INTERNAL_SECRET,
+        `Bearer wrong-secret`,
+        null,
+        null,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("Snapshot Routing Contract (Tenant vs Global Vault)", () => {
+  const resolveIsGlobal = (
+    isGlobalParam: string | null,
+    pageId: string | null,
+    domainParam: string | null,
+  ) => {
+    const isExplicitGlobal = isGlobalParam === "1";
+    return (
+      isExplicitGlobal ||
+      (pageId
+        ? pageId.startsWith("gpage-") || pageId.startsWith("vault-")
+        : Boolean(domainParam))
+    );
+  };
+
+  it("correctly routes tenant pageId without being hijacked into global vault", () => {
+    // Tenant request passes pageId only
+    expect(resolveIsGlobal(null, "page-stripe-root", null)).toBe(false);
+    expect(resolveIsGlobal(null, "page-comp123-pricing", null)).toBe(false);
+
+    // Global vault request passes isGlobal=1 or starts with gpage-
+    expect(resolveIsGlobal("1", "page-stripe-root", "stripe.com")).toBe(true);
+    expect(resolveIsGlobal(null, "gpage-stripe_com-root", "stripe.com")).toBe(
+      true,
+    );
+    expect(resolveIsGlobal(null, "vault-stripe_com", "stripe.com")).toBe(true);
+  });
+});

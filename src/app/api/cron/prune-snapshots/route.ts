@@ -3,30 +3,43 @@ import { db, schema } from "@/lib/db";
 import { lt, notInArray, sql } from "drizzle-orm";
 import { storageService } from "@/lib/services/storage";
 
-const CRON_SECRET =
-  process.env.CRON_SECRET || process.env.INTERNAL_API_SECRET || "";
+const CRON_SECRET = process.env.CRON_SECRET || "";
+const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
 
 function isAuthorized(request: Request): boolean {
-  if (process.env.NODE_ENV === "production" && !CRON_SECRET) {
+  if (
+    process.env.NODE_ENV === "production" &&
+    !CRON_SECRET &&
+    !INTERNAL_API_SECRET
+  ) {
     console.error(
-      "[CRON] CRON_SECRET is not configured in production. Rejecting request.",
+      "[CRON] Neither CRON_SECRET nor INTERNAL_API_SECRET configured in production. Rejecting request.",
     );
     return false;
   }
-  if (!CRON_SECRET) {
+  if (!CRON_SECRET && !INTERNAL_API_SECRET) {
     return process.env.NODE_ENV !== "production";
   }
 
   const authHeader = request.headers.get("Authorization");
   const xSecret = request.headers.get("x-cron-secret");
+  const xInternal = request.headers.get("x-internal-secret");
   const { searchParams } = new URL(request.url);
   const querySecret = searchParams.get("secret");
 
-  return (
-    authHeader === `Bearer ${CRON_SECRET}` ||
-    xSecret === CRON_SECRET ||
-    querySecret === CRON_SECRET
-  );
+  const matchesCron =
+    Boolean(CRON_SECRET) &&
+    (authHeader === `Bearer ${CRON_SECRET}` ||
+      xSecret === CRON_SECRET ||
+      querySecret === CRON_SECRET);
+
+  const matchesInternal =
+    Boolean(INTERNAL_API_SECRET) &&
+    (authHeader === `Bearer ${INTERNAL_API_SECRET}` ||
+      xInternal === INTERNAL_API_SECRET ||
+      querySecret === INTERNAL_API_SECRET);
+
+  return matchesCron || matchesInternal;
 }
 
 export async function GET(request: Request) {

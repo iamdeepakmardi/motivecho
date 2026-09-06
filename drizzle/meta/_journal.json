@@ -22,6 +22,13 @@
       "when": 1788378174501,
       "tag": "0002_keen_puma",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1788385000000,
+      "tag": "0003_vault_and_settings",
+      "breakpoints": true
     }
   ]
 }
