@@ -64,15 +64,22 @@ export default function OnboardingPage() {
 
   // Load initial organization details if available
   useEffect(() => {
-    fetch("/api/onboarding")
+    fetch("/api/onboarding", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && data.data?.companyName) {
-          setCompanyName(data.data.companyName);
+        if (data.success) {
+          if (data.data?.onboardingCompleted) {
+            completeOnboarding();
+            window.location.href = "/app/overview";
+            return;
+          }
+          if (data.data?.companyName) {
+            setCompanyName(data.data.companyName);
+          }
         }
       })
       .catch(() => {});
-  }, []);
+  }, [completeOnboarding]);
 
   const handleAddCustom = () => {
     const raw = customInput.trim();
@@ -138,7 +145,7 @@ export default function OnboardingPage() {
           ? "Workspace ready! Explore with sample data."
           : "Workspace set up! Starting automated competitor scans...",
       );
-      router.push("/app/overview");
+      window.location.href = "/app/overview";
     } catch {
       toast.error("Something went wrong. Please try again.");
       setLoading(false);

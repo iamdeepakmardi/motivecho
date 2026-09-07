@@ -22,7 +22,7 @@ export default function AppShellLayout({
 
     async function checkAuth() {
       try {
-        const res = await fetch("/api/auth/me");
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
         if (!res.ok) {
           router.push("/login");
           return;
@@ -39,14 +39,17 @@ export default function AppShellLayout({
           setImpersonatedEmail(user?.email || "");
         }
 
+        const isSuperadminOrg = user?.orgId === "platform-superadmin-org";
+        const hasCompleted = Boolean(org?.onboardingCompleted || isSuperadminOrg);
+
         setAuthState({
           isLoggedIn: true,
-          hasCompletedOnboarding: org?.onboardingCompleted ?? false,
+          hasCompletedOnboarding: hasCompleted,
           userName: user?.name,
           userEmail: user?.email,
         });
 
-        if (!org?.onboardingCompleted && window.location.pathname !== "/onboarding") {
+        if (!hasCompleted && window.location.pathname !== "/onboarding") {
           router.push("/onboarding");
           return;
         }

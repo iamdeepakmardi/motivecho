@@ -140,7 +140,7 @@ export default function AdminTieringPage() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 max-w-4xl gap-6">
         {Object.entries(tiers).map(([key, tier]) => (
           <Card key={key} className="border flex flex-col justify-between">
             <div>
@@ -149,24 +149,20 @@ export default function AdminTieringPage() {
                   <div>
                     <CardTitle className="text-lg">{tier.name}</CardTitle>
                     <CardDescription className="text-xs">
-                      {key === "starter"
-                        ? "Individual & trial monitoring"
-                        : key === "pro"
-                          ? "Professional intelligence"
-                          : "High-volume enterprise & API"}
+                      {key === "pro"
+                        ? "Professional competitive intelligence ($49 regular / 50% promo)"
+                        : "Essential starter & trial monitoring"}
                     </CardDescription>
                   </div>
                   <Badge
                     variant="outline"
                     className={
-                      key === "enterprise"
-                        ? "bg-purple-500/10 text-purple-400 border-purple-500/30"
-                        : key === "pro"
-                          ? "bg-blue-500/10 text-blue-400 border-blue-500/30"
-                          : "bg-muted text-muted-foreground"
+                      key === "pro"
+                        ? "bg-amber-500/10 text-amber-500 border-amber-500/30 font-semibold"
+                        : "bg-muted text-muted-foreground"
                     }
                   >
-                    ${tier.priceMonthly}/mo
+                    ${tier.priceMonthly}/mo {key === "pro" ? "(50% Promo)" : ""}
                   </Badge>
                 </div>
               </CardHeader>

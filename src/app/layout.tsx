@@ -22,37 +22,37 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: {
-    default: "Competitor Radar | Automated Competitive Intelligence & Visual Change Tracking",
-    template: "%s | Competitor Radar",
+    default: "Motivecho | Autonomous Competitor Motive Intelligence & AI Battlecards",
+    template: "%s | Motivecho",
   },
   description:
-    "Autonomous 24/7 competitive intelligence engine that detects website copy changes, pricing shifts, and feature releases with pixel-level visual diffs and AI analysis.",
+    "Autonomous 24/7 competitive intelligence engine that detects competitor pricing shifts, positioning pivots, and feature releases with turnkey sales battlecards.",
   keywords: [
+    "motive intelligence",
     "competitor monitoring",
-    "visual diffs",
     "pricing intelligence",
-    "market intelligence",
+    "sales battlecards",
     "competitor tracking",
     "SaaS intelligence",
     "website change detector",
   ],
-  authors: [{ name: "Competitor Radar Intelligence" }],
-  creator: "Competitor Radar",
+  authors: [{ name: "Motivecho Intelligence" }],
+  creator: "Motivecho",
   openGraph: {
     type: "website",
     locale: "en_US",
     url: APP_URL,
-    title: "Competitor Radar | Autonomous Competitive Intelligence Engine",
+    title: "Motivecho | Autonomous Competitor Motive Intelligence",
     description:
-      "Track every competitor pricing shift, feature launch, and messaging pivot before they announce it. Powered by AI and pixel-accurate visual diffing.",
-    siteName: "Competitor Radar",
+      "Track every competitor pricing shift, feature launch, and messaging pivot before they announce it. Powered by Gemini AI motive decoders and turnkey battlecards.",
+    siteName: "Motivecho",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Competitor Radar | Autonomous Competitive Intelligence Engine",
+    title: "Motivecho | Autonomous Competitor Motive Intelligence",
     description:
       "Track every competitor pricing shift, feature launch, and messaging pivot before they announce it.",
-    creator: "@competitorradar",
+    creator: "@motivecho",
   },
   icons: {
     icon: "/favicon.ico",

@@ -14,10 +14,17 @@ import {
 export const organizations = pgTable("organizations", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  tier: varchar("tier", { length: 32 }).notNull().default("pro"),
+  tier: varchar("tier", { length: 32 }).notNull().default("free"), // "free" | "pro"
   status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "suspended"
   maxCompetitorsLimit: integer("max_competitors_limit"),
   vaultUnlockedUntil: timestamp("vault_unlocked_until", { withTimezone: true }),
+  dodoCustomerId: text("dodo_customer_id"),
+  dodoSubscriptionId: text("dodo_subscription_id"),
+  subscriptionStatus: varchar("subscription_status", { length: 32 })
+    .notNull()
+    .default("free"), // "free" | "active" | "on_hold" | "cancelled" | "expired"
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
   industry: text("industry"),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -505,3 +512,31 @@ export const platformSettings = pgTable("platform_settings", {
     .defaultNow()
     .notNull(),
 });
+
+// ---------------------------------------------------------------------------
+// Dodo Payments Billing Transactions Ledger
+// ---------------------------------------------------------------------------
+export const billingTransactions = pgTable(
+  "billing_transactions",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    dodoPaymentId: text("dodo_payment_id"),
+    dodoSubscriptionId: text("dodo_subscription_id"),
+    dodoCustomerId: text("dodo_customer_id"),
+    amount: integer("amount").notNull(), // in cents (e.g. 2450 = $24.50)
+    currency: varchar("currency", { length: 8 }).notNull().default("USD"),
+    status: varchar("status", { length: 32 }).notNull().default("succeeded"),
+    invoiceUrl: text("invoice_url"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("billing_txn_org_idx").on(table.orgId),
+    index("billing_txn_sub_idx").on(table.dodoSubscriptionId),
+  ],
+);
+

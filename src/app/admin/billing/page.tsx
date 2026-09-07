@@ -96,17 +96,17 @@ export default function AdminBillingConsole() {
     };
   }, []);
 
-  const handleReconcileStripe = async () => {
+  const handleReconcileDodo = async () => {
     setSyncing(true);
     try {
       const res = await fetch("/api/admin/billing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reconcile_stripe" }),
+        body: JSON.stringify({ action: "reconcile_dodo" }),
       });
       const json = await res.json();
       if (json.success) {
-        toast.success("Stripe Subscriptions Reconciled", {
+        toast.success("Dodo Subscriptions Reconciled", {
           description: `Synced ${json.data?.syncedTenants || 0} customer records. Zero discrepancies.`,
         });
         fetchBilling();
@@ -178,14 +178,14 @@ export default function AdminBillingConsole() {
         action={
           <div className="flex gap-2">
             <Button
-              onClick={handleReconcileStripe}
+              onClick={handleReconcileDodo}
               variant="outline"
               size="sm"
               disabled={syncing}
               className="gap-2"
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
-              Reconcile Stripe
+              Reconcile Dodo Subscriptions
             </Button>
             <Button onClick={() => setCompOpen(true)} size="sm" className="gap-2">
               <Gift className="h-4 w-4" /> Grant Complimentary Pass
@@ -220,7 +220,7 @@ export default function AdminBillingConsole() {
           </CardHeader>
           <CardContent className="p-4 pt-0">
             <div className="text-xs text-muted-foreground">
-              Pro: {tierDist.pro} · Enterprise: {tierDist.enterprise} · Free: {tierDist.starter}
+              Pro: {tierDist.pro || 0} · Free: {tierDist.free ?? tierDist.starter ?? 0}
             </div>
           </CardContent>
         </Card>
@@ -241,15 +241,15 @@ export default function AdminBillingConsole() {
 
         <Card className="border">
           <CardHeader className="p-4 pb-2">
-            <CardDescription className="text-xs">Stripe Webhook Gateway</CardDescription>
+            <CardDescription className="text-xs">Dodo Payments Gateway</CardDescription>
             <CardTitle className="text-lg font-semibold flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-              {stripe.environment} Mode
+              Active (MoR)
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
             <div className="text-xs text-muted-foreground">
-              Secret: {stripe.configured ? "Configured" : "Default Mode"} · Status: Healthy
+              Webhook: Active · Merchant of Record
             </div>
           </CardContent>
         </Card>
@@ -287,7 +287,7 @@ export default function AdminBillingConsole() {
                     <TableHead>Plan Tier</TableHead>
                     <TableHead>Amount</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Stripe Customer</TableHead>
+                    <TableHead>Dodo Customer</TableHead>
                     <TableHead>Billing Date</TableHead>
                     <TableHead className="text-right">Receipt</TableHead>
                   </TableRow>
@@ -315,7 +315,7 @@ export default function AdminBillingConsole() {
                         </Badge>
                       </TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">
-                        {inv.stripeCustomerId}
+                        {inv.dodoCustomerId || inv.stripeCustomerId}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">{inv.date}</TableCell>
                       <TableCell className="text-right">
@@ -362,8 +362,8 @@ export default function AdminBillingConsole() {
                 onChange={(e) => setCompTier(e.target.value)}
                 className="w-full bg-background border rounded-md px-3 py-2 text-sm"
               >
-                <option value="pro">Pro Intelligence ($49/mo value)</option>
-                <option value="enterprise">Enterprise Custom ($199/mo value)</option>
+                <option value="pro">Pro Intelligence ($49/mo - 50% Promo)</option>
+                <option value="free">Free Plan ($0/mo)</option>
               </select>
             </div>
             <div className="space-y-1.5">

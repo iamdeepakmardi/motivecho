@@ -25,14 +25,20 @@ export async function GET(request: Request) {
           try {
             const { data: org } = await supabase
               .from("organizations")
-              .select("id, name, tier, onboarding_completed, industry")
+              .select("id, name, tier, onboarding_completed, industry, dodo_customer_id, dodo_subscription_id, subscription_status, current_period_end, vault_unlocked_until, cancel_at_period_end")
               .eq("id", session.user.orgId)
               .maybeSingle();
             if (org) {
               orgDetails = {
                 id: org.id,
                 name: org.name,
-                tier: org.tier,
+                tier: org.tier || "free",
+                subscriptionStatus: org.subscription_status || "free",
+                dodoCustomerId: org.dodo_customer_id || null,
+                dodoSubscriptionId: org.dodo_subscription_id || null,
+                currentPeriodEnd: org.current_period_end || null,
+                vaultUnlockedUntil: org.vault_unlocked_until || null,
+                cancelAtPeriodEnd: org.cancel_at_period_end ?? false,
                 onboardingCompleted: org.onboarding_completed ?? false,
                 industry: org.industry ?? undefined,
               };
@@ -51,7 +57,13 @@ export async function GET(request: Request) {
               orgDetails = {
                 id: org.id,
                 name: org.name,
-                tier: org.tier,
+                tier: org.tier || "free",
+                subscriptionStatus: org.subscriptionStatus || "free",
+                dodoCustomerId: org.dodoCustomerId || null,
+                dodoSubscriptionId: org.dodoSubscriptionId || null,
+                currentPeriodEnd: org.currentPeriodEnd ? org.currentPeriodEnd.toISOString() : null,
+                vaultUnlockedUntil: org.vaultUnlockedUntil ? org.vaultUnlockedUntil.toISOString() : null,
+                cancelAtPeriodEnd: org.cancelAtPeriodEnd ?? false,
                 onboardingCompleted: org.onboardingCompleted ?? false,
                 industry: org.industry ?? undefined,
               };
@@ -74,12 +86,19 @@ export async function GET(request: Request) {
           }
         }
 
+        const isPlatformSuperadminOrg = session.user.orgId === "platform-superadmin-org";
+        if (orgDetails && isPlatformSuperadminOrg) {
+          orgDetails.onboardingCompleted = true;
+        }
+
         return {
           user: { ...session.user, emailVerified },
           organization: orgDetails || {
             id: session.user.orgId,
-            name: "Workspace",
-            tier: "pro",
+            name: isPlatformSuperadminOrg ? "Platform Governance" : "Workspace",
+            tier: isPlatformSuperadminOrg ? "enterprise" : "free",
+            subscriptionStatus: isPlatformSuperadminOrg ? "active" : "free",
+            onboardingCompleted: isPlatformSuperadminOrg ? true : false,
           },
         };
       },
@@ -87,10 +106,19 @@ export async function GET(request: Request) {
       [`user:${session.user.id}`],
     );
 
-    return NextResponse.json({
-      success: true,
-      data,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+          Pragma: "no-cache",
+          Expires: "0",
+        },
+      },
+    );
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : "Failed to fetch session";

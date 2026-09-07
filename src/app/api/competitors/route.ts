@@ -160,8 +160,8 @@ export async function POST(request: Request) {
         existingCount = existingCompetitors.length;
       }
 
-      const maxAllowed =
-        tier === "starter" ? 3 : tier === "pro" ? 15 : Infinity;
+      const isPro = tier.toLowerCase() === "pro";
+      const maxAllowed = isPro ? 15 : 3;
 
       if (existingCount >= maxAllowed) {
         return NextResponse.json(

@@ -13,6 +13,7 @@ import {
   monitoringJobs,
   userNotificationSettings,
   auditLogs,
+  billingTransactions,
 } from "./schema";
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
@@ -22,6 +23,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   alerts: many(alerts),
   reports: many(reports),
   auditLogs: many(auditLogs),
+  billingTransactions: many(billingTransactions),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -137,3 +139,14 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
     references: [users.id],
   }),
 }));
+
+export const billingTransactionsRelations = relations(
+  billingTransactions,
+  ({ one }) => ({
+    organization: one(organizations, {
+      fields: [billingTransactions.orgId],
+      references: [organizations.id],
+    }),
+  }),
+);
+

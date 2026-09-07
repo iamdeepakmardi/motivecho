@@ -9,6 +9,7 @@ import {
 import { verifyPassword } from "@/lib/auth/password";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { isSuperAdminUser } from "@/lib/auth/server";
+import { MemoryCache } from "@/lib/cache/memory-cache";
 
 export async function POST(request: Request) {
   try {
@@ -107,8 +108,14 @@ export async function POST(request: Request) {
                 id: superAdminOrgId,
                 name: "Platform Governance",
                 tier: "enterprise",
+                onboardingCompleted: true,
               })
-              .onConflictDoNothing();
+              .onConflictDoUpdate({
+                target: schema.organizations.id,
+                set: {
+                  onboardingCompleted: true,
+                },
+              });
 
             await db
               .insert(schema.users)
@@ -134,6 +141,28 @@ export async function POST(request: Request) {
             console.warn("[Login] Superadmin DB sync notice:", dbErr);
           }
         }
+
+        const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+        if (supabase) {
+          try {
+            await supabase.from("organizations").upsert(
+              {
+                id: superAdminOrgId,
+                name: "Platform Governance",
+                tier: "enterprise",
+                onboarding_completed: true,
+                status: "active",
+              },
+              { onConflict: "id" },
+            );
+          } catch (sbErr) {
+            console.warn("[Login] Superadmin Supabase sync notice:", sbErr);
+          }
+        }
+
+        MemoryCache.invalidateTag(`user:${superAdminId}`);
+        MemoryCache.invalidateKey(`auth_me:${superAdminId}`);
+        MemoryCache.invalidateTag(`org:${superAdminOrgId}`);
 
         userToAuth = {
           id: superAdminId,

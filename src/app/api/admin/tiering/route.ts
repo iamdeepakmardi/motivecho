@@ -20,7 +20,7 @@ export interface PlanTierConfig {
 const DEFAULT_TIERS: Record<string, PlanTierConfig> = {
   starter: {
     id: "starter",
-    name: "Starter",
+    name: "Free Plan",
     priceMonthly: 0,
     maxCompetitors: 3,
     maxPagesPerCompetitor: 3,
@@ -43,19 +43,6 @@ const DEFAULT_TIERS: Record<string, PlanTierConfig> = {
     webhooksEnabled: true,
     headlessBrowserEnabled: true,
     prioritySupport: false,
-  },
-  enterprise: {
-    id: "enterprise",
-    name: "Enterprise Custom",
-    priceMonthly: 199,
-    maxCompetitors: -1,
-    maxPagesPerCompetitor: 50,
-    allowedCrawlFrequencies: ["15m", "hourly", "daily", "weekly"],
-    aiModel: "gemini-1.5-pro",
-    pdfExportEnabled: true,
-    webhooksEnabled: true,
-    headlessBrowserEnabled: true,
-    prioritySupport: true,
   },
 };
 

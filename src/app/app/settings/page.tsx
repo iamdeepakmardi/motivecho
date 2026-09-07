@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/lib/mock-data/store";
+import { SubscriptionBillingCard } from "@/components/billing/SubscriptionBillingCard";
 
 interface NotificationSettings {
   highImpactEmail: boolean;
@@ -265,6 +266,9 @@ export default function Settings() {
         </div>
       ) : (
         <div className="space-y-6">
+          {/* Subscription & Billing Section */}
+          <SubscriptionBillingCard />
+
           {/* 1. User Profile Form */}
           <form onSubmit={handleProfileSave}>
             <Card>

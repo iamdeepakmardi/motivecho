@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useState } from "react";
 import {
   Crown,
   CheckCircle2,
@@ -18,6 +19,7 @@ import {
   Zap,
   ShieldCheck,
   ArrowRight,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -34,13 +36,36 @@ export function PaywallModal({
   domainName,
   lockedCount,
 }: PaywallModalProps) {
-  const handleUpgrade = () => {
-    toast.success("Coming Soon!", {
-      description:
-        "Radar Vault Pro is launching soon. You've been added to priority early access!",
-      duration: 5000,
-    });
-    onOpenChange(false);
+  const [loading, setLoading] = useState(false);
+
+  const handleUpgrade = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          returnUrl: typeof window !== "undefined" ? window.location.href : undefined,
+        }),
+      });
+
+      const json = await res.json();
+      if (res.status === 401) {
+        toast.error("Please sign in to upgrade your workspace.");
+        window.location.href = "/login?redirect=/app/vault";
+        return;
+      }
+
+      if (json.success && json.data?.checkoutUrl) {
+        window.location.href = json.data.checkoutUrl;
+      } else {
+        toast.error(json.error || "Unable to start checkout session.");
+      }
+    } catch {
+      toast.error("Network error while connecting to payment gateway");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -53,9 +78,14 @@ export function PaywallModal({
               <Crown className="h-3.5 w-3.5 fill-current" />
               <span>RADAR VAULT PRO</span>
             </div>
-            <Badge variant="outline" className="text-xs font-mono">
-              $49 / month
-            </Badge>
+            <div className="flex items-center gap-1.5">
+              <Badge className="bg-amber-500 text-white text-[11px] font-bold border-none">
+                50% OFF
+              </Badge>
+              <Badge variant="outline" className="text-xs font-mono">
+                $24.50 / mo <span className="line-through text-muted-foreground ml-1">$49</span>
+              </Badge>
+            </div>
           </div>
 
           <DialogHeader className="mt-3 text-left">
@@ -148,9 +178,19 @@ export function PaywallModal({
             <Button
               className="flex-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-semibold shadow-lg shadow-amber-500/20"
               onClick={handleUpgrade}
+              disabled={loading}
             >
-              <Crown className="mr-2 h-4 w-4 fill-current" />
-              Upgrade to Vault Pro — $49/mo
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Connecting to Dodo Checkout...
+                </>
+              ) : (
+                <>
+                  <Crown className="mr-2 h-4 w-4 fill-current" />
+                  Upgrade to Vault Pro — $24.50/mo (50% Off)
+                </>
+              )}
             </Button>
             <Button
               variant="outline"

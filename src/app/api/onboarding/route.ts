@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
 import { createCompetitor } from "@/lib/services/competitors";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { MemoryCache } from "@/lib/cache/memory-cache";
 
 const onboardingSchema = z.object({
   companyName: z.string().optional(),
@@ -58,8 +59,6 @@ export async function POST(request: Request) {
 
     // 1. Update/Upsert organization profile via Supabase PostgREST (primary edge persistence)
     const supabase = getSupabaseAdmin();
-    let orgUpdated = false;
-
     if (supabase) {
       try {
         const { error: sbErr } = await supabase
@@ -75,9 +74,7 @@ export async function POST(request: Request) {
             { onConflict: "id" },
           );
 
-        if (!sbErr) {
-          orgUpdated = true;
-        } else {
+        if (sbErr) {
           console.warn("[Onboarding] Supabase organization upsert warning:", sbErr);
         }
       } catch (err) {
@@ -85,8 +82,8 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Fallback to direct Drizzle if Supabase was unavailable or didn't execute
-    if (!orgUpdated && db) {
+    // 2. Also ensure direct Drizzle is updated to keep both data layers in sync
+    if (db) {
       try {
         await db
           .insert(schema.organizations)
@@ -106,13 +103,17 @@ export async function POST(request: Request) {
               updatedAt: new Date(),
             },
           });
-        orgUpdated = true;
       } catch (dbErr) {
         console.warn("[Onboarding] Drizzle organization update notice:", dbErr);
       }
     }
 
-    // 3. Add selected competitors
+    // 3. Invalidate MemoryCache so subsequent auth/me queries immediately see onboarding completed
+    MemoryCache.invalidateTag(`user:${session.user.id}`);
+    MemoryCache.invalidateKey(`auth_me:${session.user.id}`);
+    MemoryCache.invalidateTag(`org:${orgId}`);
+
+    // 4. Add selected competitors
     const createdCompetitors = [];
     for (const comp of competitors) {
       const domain = comp.domain
@@ -136,13 +137,20 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      message: "Onboarding completed",
-      data: {
-        competitors: createdCompetitors,
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Onboarding completed",
+        data: {
+          competitors: createdCompetitors,
+        },
       },
-    });
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      },
+    );
   } catch (error: any) {
     console.error("POST /api/onboarding error:", error?.message, "cause:", error?.cause);
     return NextResponse.json(
@@ -164,6 +172,24 @@ export async function GET(request: Request) {
 
     const orgId = session.user.orgId || "demo-org";
 
+    if (orgId === "platform-superadmin-org") {
+      return NextResponse.json(
+        {
+          success: true,
+          data: {
+            onboardingCompleted: true,
+            companyName: "Platform Governance",
+            industry: "Technology",
+          },
+        },
+        {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+          },
+        },
+      );
+    }
+
     // 1. Try Supabase PostgREST
     const supabase = getSupabaseAdmin();
     if (supabase) {
@@ -175,14 +201,21 @@ export async function GET(request: Request) {
           .maybeSingle();
 
         if (!error && org) {
-          return NextResponse.json({
-            success: true,
-            data: {
-              onboardingCompleted: org.onboarding_completed ?? false,
-              companyName: org.name,
-              industry: org.industry,
+          return NextResponse.json(
+            {
+              success: true,
+              data: {
+                onboardingCompleted: org.onboarding_completed ?? false,
+                companyName: org.name,
+                industry: org.industry,
+              },
             },
-          });
+            {
+              headers: {
+                "Cache-Control": "no-store, no-cache, must-revalidate",
+              },
+            },
+          );
         }
       } catch (sbErr) {
         console.warn("[GET /api/onboarding] Supabase fetch fallback:", sbErr);
@@ -198,28 +231,42 @@ export async function GET(request: Request) {
         });
 
         if (org) {
-          return NextResponse.json({
-            success: true,
-            data: {
-              onboardingCompleted: org.onboardingCompleted ?? false,
-              companyName: org.name,
-              industry: org.industry,
+          return NextResponse.json(
+            {
+              success: true,
+              data: {
+                onboardingCompleted: org.onboardingCompleted ?? false,
+                companyName: org.name,
+                industry: org.industry,
+              },
             },
-          });
+            {
+              headers: {
+                "Cache-Control": "no-store, no-cache, must-revalidate",
+              },
+            },
+          );
         }
       } catch (dbErr) {
         console.warn("[GET /api/onboarding] Drizzle fetch fallback:", dbErr);
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        onboardingCompleted: false,
-        companyName: undefined,
-        industry: undefined,
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          onboardingCompleted: false,
+          companyName: undefined,
+          industry: undefined,
+        },
       },
-    });
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      },
+    );
   } catch (error) {
     console.error("GET /api/onboarding error:", error);
     return NextResponse.json(

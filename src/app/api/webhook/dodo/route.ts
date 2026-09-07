@@ -1,0 +1,300 @@
+import { NextResponse } from "next/server";
+import { verifyDodoWebhook } from "@/lib/payments/dodo";
+import { db, schema, withDbTimeout } from "@/lib/db";
+import { eq } from "drizzle-orm";
+
+export async function POST(request: Request) {
+  const webhookId = request.headers.get("webhook-id");
+  const webhookSignature = request.headers.get("webhook-signature");
+  const webhookTimestamp = request.headers.get("webhook-timestamp");
+
+  if (!webhookId || !webhookSignature || !webhookTimestamp) {
+    return NextResponse.json(
+      { success: false, error: "Missing required standard webhook headers" },
+      { status: 400 },
+    );
+  }
+
+  // 1. Read raw payload text (CRITICAL: Do NOT parse JSON before verification)
+  const rawBody = await request.text();
+
+  // 2. Cryptographic signature verification
+  let event: any;
+  try {
+    event = verifyDodoWebhook(rawBody, {
+      id: webhookId,
+      signature: webhookSignature,
+      timestamp: webhookTimestamp,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Invalid signature";
+    console.error("[Dodo Webhook] Verification failed:", msg);
+    return NextResponse.json({ success: false, error: msg }, { status: 401 });
+  }
+
+  const eventType: string = event.type;
+  const data: any = event.data || {};
+  console.log(`[Dodo Webhook] Received ${eventType} (${webhookId})`);
+
+  try {
+    // 3. Idempotency Check
+    if (db) {
+      const alreadyProcessed = await withDbTimeout(
+        db.query.auditLogs.findFirst({
+          where: eq(schema.auditLogs.id, `audit-wh-${webhookId}`),
+        }),
+        1500,
+        null,
+      );
+      if (alreadyProcessed) {
+        console.log(`[Dodo Webhook] Event ${webhookId} already processed.`);
+        return NextResponse.json({ received: true, deduplicated: true });
+      }
+    }
+
+    const orgId = data.metadata?.orgId;
+    const customerId = data.customer?.customer_id;
+    const subscriptionId = data.subscription_id;
+
+    // Resolve target organization
+    let targetOrgId = orgId;
+    if (!targetOrgId && customerId && db) {
+      const foundOrg = await withDbTimeout(
+        db.query.organizations.findFirst({
+          where: eq(schema.organizations.dodoCustomerId, customerId),
+          columns: { id: true },
+        }),
+        1500,
+        null,
+      );
+      if (foundOrg) targetOrgId = foundOrg.id;
+    }
+
+    // Process Lifecycle Events
+    switch (eventType) {
+      case "subscription.active": {
+        if (targetOrgId) {
+          const nextBilling = data.next_billing_date
+            ? new Date(data.next_billing_date)
+            : new Date(Date.now() + 30 * 86400000);
+
+          // Full 1-year Vault unlock or subscription renewal end
+          const vaultUnlock = new Date(Date.now() + 365 * 86400000);
+
+          const supabase = (
+            await import("@/lib/supabase/admin")
+          ).getSupabaseAdmin();
+          if (supabase) {
+            try {
+              await supabase
+                .from("organizations")
+                .update({
+                  tier: "pro",
+                  subscription_status: "active",
+                  dodo_customer_id: customerId,
+                  dodo_subscription_id: subscriptionId,
+                  current_period_end: nextBilling.toISOString(),
+                  vault_unlocked_until: vaultUnlock.toISOString(),
+                  cancel_at_period_end: false,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", targetOrgId);
+            } catch (sbErr) {
+              console.warn("[Dodo Webhook] Supabase update notice:", sbErr);
+            }
+          }
+
+          if (db) {
+            await withDbTimeout(
+              db
+                .update(schema.organizations)
+                .set({
+                  tier: "pro",
+                  subscriptionStatus: "active",
+                  dodoCustomerId: customerId,
+                  dodoSubscriptionId: subscriptionId,
+                  currentPeriodEnd: nextBilling,
+                  vaultUnlockedUntil: vaultUnlock,
+                  cancelAtPeriodEnd: false,
+                  updatedAt: new Date(),
+                })
+                .where(eq(schema.organizations.id, targetOrgId)),
+              2000,
+              null,
+            );
+          }
+          console.log(
+            `[Dodo Webhook] Upgraded org ${targetOrgId} to Pro Intelligence.`,
+          );
+        }
+        break;
+      }
+
+      case "subscription.renewed": {
+        if (targetOrgId) {
+          const nextBilling = data.next_billing_date
+            ? new Date(data.next_billing_date)
+            : new Date(Date.now() + 30 * 86400000);
+
+          const vaultUnlock = new Date(Date.now() + 365 * 86400000);
+
+          if (db) {
+            await withDbTimeout(
+              db
+                .update(schema.organizations)
+                .set({
+                  tier: "pro",
+                  subscriptionStatus: "active",
+                  currentPeriodEnd: nextBilling,
+                  vaultUnlockedUntil: vaultUnlock,
+                  updatedAt: new Date(),
+                })
+                .where(eq(schema.organizations.id, targetOrgId)),
+              2000,
+              null,
+            );
+          }
+          console.log(
+            `[Dodo Webhook] Subscription renewed for org ${targetOrgId}`,
+          );
+        }
+        break;
+      }
+
+      case "subscription.on_hold": {
+        if (targetOrgId && db) {
+          await withDbTimeout(
+            db
+              .update(schema.organizations)
+              .set({
+                subscriptionStatus: "on_hold",
+                updatedAt: new Date(),
+              })
+              .where(eq(schema.organizations.id, targetOrgId)),
+            2000,
+            null,
+          );
+        }
+        break;
+      }
+
+      case "subscription.cancelled": {
+        if (targetOrgId && db) {
+          await withDbTimeout(
+            db
+              .update(schema.organizations)
+              .set({
+                subscriptionStatus: "cancelled",
+                cancelAtPeriodEnd: true,
+                updatedAt: new Date(),
+              })
+              .where(eq(schema.organizations.id, targetOrgId)),
+            2000,
+            null,
+          );
+        }
+        break;
+      }
+
+      case "subscription.expired": {
+        if (targetOrgId && db) {
+          await withDbTimeout(
+            db
+              .update(schema.organizations)
+              .set({
+                tier: "free",
+                subscriptionStatus: "expired",
+                updatedAt: new Date(),
+              })
+              .where(eq(schema.organizations.id, targetOrgId)),
+            2000,
+            null,
+          );
+        }
+        break;
+      }
+
+      case "payment.succeeded": {
+        if (targetOrgId && db) {
+          const paymentId = data.payment_id || `pay_${Date.now()}`;
+          const amountCents = data.total_amount || 2450;
+          await withDbTimeout(
+            db.insert(schema.billingTransactions).values({
+              id: `txn_${paymentId}`,
+              orgId: targetOrgId,
+              dodoPaymentId: paymentId,
+              dodoSubscriptionId: subscriptionId || null,
+              dodoCustomerId: customerId || null,
+              amount: amountCents,
+              currency: data.currency || "USD",
+              status: "succeeded",
+              invoiceUrl: data.invoice_url || null,
+              createdAt: new Date(),
+            }),
+            2000,
+            null,
+          );
+        }
+        break;
+      }
+
+      case "payment.failed": {
+        if (targetOrgId && db) {
+          const paymentId = data.payment_id || `pay_fail_${Date.now()}`;
+          await withDbTimeout(
+            db.insert(schema.billingTransactions).values({
+              id: `txn_${paymentId}`,
+              orgId: targetOrgId,
+              dodoPaymentId: paymentId,
+              dodoSubscriptionId: subscriptionId || null,
+              dodoCustomerId: customerId || null,
+              amount: data.total_amount || 0,
+              currency: data.currency || "USD",
+              status: "failed",
+              invoiceUrl: null,
+              createdAt: new Date(),
+            }),
+            2000,
+            null,
+          );
+        }
+        break;
+      }
+
+      default:
+        console.log(`[Dodo Webhook] Handled unmonitored event: ${eventType}`);
+    }
+
+    // 4. Record Audit Log for Idempotency
+    if (db) {
+      await withDbTimeout(
+        db.insert(schema.auditLogs).values({
+          id: `audit-wh-${webhookId}`,
+          orgId: targetOrgId || "platform",
+          action: `dodo.${eventType}`,
+          actorEmail: data.customer?.email || "dodo-webhook@system",
+          targetType: "subscription",
+          targetId: subscriptionId || customerId || webhookId,
+          details: {
+            eventType,
+            subscriptionId,
+            customerId,
+            totalAmount: data.total_amount,
+          },
+          ipAddress: request.headers.get("cf-connecting-ip") || "127.0.0.1",
+          userAgent: request.headers.get("user-agent") || "DodoPayments/1.0",
+        }),
+        2000,
+        null,
+      );
+    }
+
+    return NextResponse.json({ received: true });
+  } catch (procErr: unknown) {
+    console.error("[Dodo Webhook] Processing error:", procErr);
+    return NextResponse.json(
+      { received: true, warning: "Processed with background errors" },
+      { status: 200 }, // Always return 200 to prevent retry storms once signature verified
+    );
+  }
+}

@@ -62,13 +62,17 @@ export async function GET(request: Request) {
         try {
           const { data: org, error: orgErr } = await supabase
             .from("organizations")
-            .select("vault_unlocked_until")
+            .select("tier, vault_unlocked_until")
             .eq("id", userOrgId)
             .maybeSingle();
 
           if (!orgErr && org) {
             verifiedViaSupabase = true;
-            if (org.vault_unlocked_until && new Date(org.vault_unlocked_until) > new Date()) {
+            if (
+              org.tier === "pro" ||
+              (org.vault_unlocked_until &&
+                new Date(org.vault_unlocked_until) > new Date())
+            ) {
               isVaultUnlocked = true;
             }
           }
@@ -105,8 +109,9 @@ export async function GET(request: Request) {
           );
 
           if (
-            org?.vaultUnlockedUntil &&
-            new Date(org.vaultUnlockedUntil) > new Date()
+            org?.tier === "pro" ||
+            (org?.vaultUnlockedUntil &&
+              new Date(org.vaultUnlockedUntil) > new Date())
           ) {
             isVaultUnlocked = true;
           }
