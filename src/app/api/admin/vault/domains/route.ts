@@ -43,10 +43,77 @@ export async function GET(request: Request) {
       } catch {}
     }
 
+    // Fetch page counts per domain from Supabase or Drizzle
+    const pageCountsMap = new Map<string, { total: number; sitemap: number }>();
+    if (supabase) {
+      try {
+        const { data: gPages } = await supabase
+          .from("global_domain_pages")
+          .select("domain, discovered_via");
+        if (gPages) {
+          for (const p of gPages) {
+            const current = pageCountsMap.get(p.domain) || { total: 0, sitemap: 0 };
+            current.total++;
+            if (p.discovered_via === "sitemap") current.sitemap++;
+            pageCountsMap.set(p.domain, current);
+          }
+        }
+      } catch {}
+    } else if (db) {
+      try {
+        const gPages = await withDbTimeout(
+          db.query.globalDomainPages.findMany({
+            columns: { domain: true, discoveredVia: true },
+          }),
+          1500,
+          [],
+        );
+        if (gPages) {
+          for (const p of gPages) {
+            const current = pageCountsMap.get(p.domain) || { total: 0, sitemap: 0 };
+            current.total++;
+            if (p.discoveredVia === "sitemap") current.sitemap++;
+            pageCountsMap.set(p.domain, current);
+          }
+        }
+      } catch {}
+    }
+
+    const now = Date.now();
+    const enrichedDomains = domains.map((d) => {
+      const pageInfo = pageCountsMap.get(d.domain) || { total: 1, sitemap: 0 };
+      const lastScanMs = d.lastScannedAt ? new Date(d.lastScannedAt).getTime() : 0;
+      const diffHours = (now - lastScanMs) / (1000 * 60 * 60);
+      const freshness: "fresh" | "moderate" | "stale" =
+        !d.lastScannedAt || diffHours > 168
+          ? "stale"
+          : diffHours < 24
+            ? "fresh"
+            : "moderate";
+
+      return {
+        ...d,
+        pagesCount: pageInfo.total,
+        sitemapPagesCount: pageInfo.sitemap,
+        freshness,
+      };
+    });
+
+    const totalPagesDiscovered = enrichedDomains.reduce(
+      (acc, d) => acc + (d.pagesCount || 1),
+      0,
+    );
+
+    const freshCount = enrichedDomains.filter((d) => d.freshness === "fresh").length;
+    const crawlHealthRate =
+      domains.length > 0 ? Math.round((freshCount / domains.length) * 100) : 100;
+
     const stats = {
       totalDomains: domains.length,
       activeDomains: domains.filter((d) => d.status === "active").length,
       pausedDomains: domains.filter((d) => d.status === "paused").length,
+      totalPagesDiscovered,
+      crawlHealthRate,
       totalChanges: domains.reduce((acc, d) => acc + (d.totalChangesCount || 0), 0),
       premiumUsersCount,
       freeUsersCount,
@@ -55,7 +122,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       data: {
-        domains,
+        domains: enrichedDomains,
         stats,
       },
     });

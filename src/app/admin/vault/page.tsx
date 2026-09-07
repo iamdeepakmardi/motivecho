@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -12,13 +12,19 @@ import {
   ExternalLink,
   Trash2,
   Activity,
-  Layers,
+  FileCode,
   Users,
   ShieldCheck,
   CheckCircle2,
   Globe,
   Loader2,
   Search,
+  Filter,
+  Layers,
+  Sparkles,
+  Clock,
+  ChevronRight,
+  SlidersHorizontal,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
@@ -57,16 +63,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SiteDetailsDrawer } from "./components/SiteDetailsDrawer";
 import { GlobalDomainItem } from "@/lib/services/vault";
-import { format } from "date-fns";
+import { formatDistanceToNow, format } from "date-fns";
 import { toast } from "sonner";
 
+interface EnrichedDomainItem extends GlobalDomainItem {
+  pagesCount?: number;
+  sitemapPagesCount?: number;
+  freshness?: "fresh" | "moderate" | "stale";
+}
+
 export default function AdminVaultDashboard() {
-  const [domains, setDomains] = useState<GlobalDomainItem[]>([]);
+  const [domains, setDomains] = useState<EnrichedDomainItem[]>([]);
   const [stats, setStats] = useState<{
     totalDomains: number;
     activeDomains: number;
     pausedDomains: number;
+    totalPagesDiscovered?: number;
+    crawlHealthRate?: number;
     totalChanges: number;
     premiumUsersCount: number;
     freeUsersCount: number;
@@ -74,6 +89,8 @@ export default function AdminVaultDashboard() {
     totalDomains: 0,
     activeDomains: 0,
     pausedDomains: 0,
+    totalPagesDiscovered: 0,
+    crawlHealthRate: 100,
     totalChanges: 0,
     premiumUsersCount: 0,
     freeUsersCount: 0,
@@ -81,16 +98,25 @@ export default function AdminVaultDashboard() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused" | "stale">("all");
+  const [industryFilter, setIndustryFilter] = useState<string>("all");
   const [addOpen, setAddOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [scanningDomain, setScanningDomain] = useState<string | null>(null);
+  const [syncingDomain, setSyncingDomain] = useState<string | null>(null);
+  const [isBatchSyncing, setIsBatchSyncing] = useState(false);
+
+  // Inspector Drawer State
+  const [inspectDomain, setInspectDomain] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<string>("sitemaps");
 
   // Form State
   const [formDomain, setFormDomain] = useState("");
   const [formName, setFormName] = useState("");
   const [formIndustry, setFormIndustry] = useState("Technology");
+  const [formCustomSitemap, setFormCustomSitemap] = useState("");
 
-  async function fetchVaultData() {
+  const fetchVaultData = useCallback(async () => {
     try {
       const res = await fetch("/api/admin/vault/domains");
       const json = await res.json();
@@ -103,7 +129,7 @@ export default function AdminVaultDashboard() {
     } finally {
       setIsLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -146,11 +172,22 @@ export default function AdminVaultDashboard() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success("Domain added to 24/7 Global Vault!", {
-          description: `Now continuously tracking ${formDomain}`,
+        toast.success("Domain added to Radar Vault!", {
+          description: `Registered ${formDomain}. Initializing sitemap scans...`,
         });
+
+        // Trigger automatic initial sitemap scan
+        try {
+          await fetch(`/api/admin/vault/domains/${encodeURIComponent(formDomain)}/sitemap`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ customSitemapUrl: formCustomSitemap || undefined }),
+          });
+        } catch {}
+
         setFormDomain("");
         setFormName("");
+        setFormCustomSitemap("");
         setAddOpen(false);
         fetchVaultData();
       } else {
@@ -177,9 +214,6 @@ export default function AdminVaultDashboard() {
       if (res.ok) {
         toast.success(
           `Domain ${nextStatus === "active" ? "Resumed" : "Paused"}`,
-          {
-            description: `Tracking for ${domain} is now ${nextStatus}.`,
-          },
         );
         setDomains((prev) =>
           prev.map((d) =>
@@ -192,26 +226,54 @@ export default function AdminVaultDashboard() {
     }
   };
 
-  const handleTriggerScan = async (domain: string) => {
-    setScanningDomain(domain);
-    toast.info(`Initiating Global Crawl for ${domain}...`);
+  const handleTriggerSync = async (domain: string) => {
+    setSyncingDomain(domain);
+    toast.info(`Syncing live pages for ${domain}...`);
     try {
-      const res = await fetch("/api/admin/vault/scan", {
+      const res = await fetch(
+        `/api/admin/vault/domains/${encodeURIComponent(domain)}/sync`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ maxPages: 5 }),
+        },
+      );
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Sync Complete & Logged to Vault!", {
+          description: data.message || `Refreshed checkpoints for ${domain}`,
+        });
+        fetchVaultData();
+      } else {
+        toast.error("Sync failed", { description: data.error });
+      }
+    } catch {
+      toast.error("Manual sync failed");
+    } finally {
+      setSyncingDomain(null);
+    }
+  };
+
+  const handleBatchSyncAll = async () => {
+    setIsBatchSyncing(true);
+    toast.info("Triggering batch sync across all active domains in the Radar Vault...");
+    try {
+      const res = await fetch("/api/admin/vault/sync-all", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ domain }),
       });
       const data = await res.json();
       if (data.success) {
-        toast.success("Crawl Complete & Logged to Vault!", {
-          description: data.data?.title || `Recorded new update for ${domain}`,
+        toast.success("Batch sync complete!", {
+          description: data.message,
         });
         fetchVaultData();
+      } else {
+        toast.error("Batch sync failed", { description: data.error });
       }
     } catch {
-      toast.error("Manual crawl failed");
+      toast.error("Batch sync network error");
     } finally {
-      setScanningDomain(null);
+      setIsBatchSyncing(false);
     }
   };
 
@@ -239,15 +301,44 @@ export default function AdminVaultDashboard() {
     }
   };
 
-  const filteredDomains = domains.filter(
-    (d) =>
+  const openDrawer = (domain: string, tab: string = "sitemaps") => {
+    setInspectDomain(domain);
+    setDrawerTab(tab);
+    setDrawerOpen(true);
+  };
+
+  const industries = useMemo(() => {
+    const set = new Set<string>();
+    domains.forEach((d) => {
+      if (d.industry) set.add(d.industry);
+    });
+    return Array.from(set);
+  }, [domains]);
+
+  const filteredDomains = domains.filter((d) => {
+    const matchesSearch =
       d.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       d.domain.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      d.industry.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+      d.industry.toLowerCase().includes(searchQuery.toLowerCase());
+
+    const matchesStatus =
+      statusFilter === "all"
+        ? true
+        : statusFilter === "active"
+          ? d.status === "active"
+          : statusFilter === "paused"
+            ? d.status === "paused"
+            : d.freshness === "stale";
+
+    const matchesIndustry =
+      industryFilter === "all" ? true : d.industry === industryFilter;
+
+    return matchesSearch && matchesStatus && matchesIndustry;
+  });
 
   return (
     <div className="space-y-6">
+      {/* Header & Main Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/30 text-xs font-semibold mb-1">
@@ -256,327 +347,495 @@ export default function AdminVaultDashboard() {
           </div>
           <PageHeader
             title="Radar Vault Admin Console"
-            description="Manage background global crawlers, tracked domain registry, and tenant access tiers."
+            description="Manage background 24/7 global crawlers, XML sitemaps, tracked domain routes, and capture telemetry."
           />
         </div>
 
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger
-            render={
-              <Button className="bg-primary text-primary-foreground font-medium shadow-sm" />
-            }
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleBatchSyncAll}
+            disabled={isBatchSyncing || domains.length === 0}
+            className="h-9 gap-1.5 text-xs"
+            title="Run batch sync across all active sites"
           >
-            <Plus className="mr-2 h-4 w-4" />
-            Add Tracked Domain
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Add Global Tracked Domain</DialogTitle>
-              <DialogDescription>
-                The global crawler will monitor this domain 24/7 forever and log
-                changes into the Radar Vault.
-              </DialogDescription>
-            </DialogHeader>
+            {isBatchSyncing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5 text-primary" />
+            )}
+            <span>Batch Sync All</span>
+          </Button>
 
-            <form onSubmit={handleAddDomain} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="domain">Domain Name / URL</Label>
-                <Input
-                  id="domain"
-                  placeholder="e.g. openai.com or resend.com"
-                  value={formDomain}
-                  onChange={(e) => {
-                    const clean = e.target.value
-                      .replace(/^https?:\/\//, "")
-                      .replace(/\/.*$/, "");
-                    setFormDomain(clean);
-                    if (!formName && clean) {
-                      const capitalized = clean.split(".")[0];
-                      setFormName(
-                        capitalized.charAt(0).toUpperCase() +
-                          capitalized.slice(1),
-                      );
-                    }
-                  }}
-                  required
-                />
-              </div>
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger
+              render={
+                <Button className="h-9 bg-primary text-primary-foreground font-medium shadow-xs text-xs gap-1.5" />
+              }
+            >
+              <Plus className="h-4 w-4" />
+              Add Tracked Site
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Add Global Tracked Site</DialogTitle>
+                <DialogDescription>
+                  The global crawler will monitor this domain 24/7, inspect its
+                  site.xml sitemaps, and record content diffs into the Radar Vault.
+                </DialogDescription>
+              </DialogHeader>
 
-              <div className="space-y-2">
-                <Label htmlFor="name">Company Name</Label>
-                <Input
-                  id="name"
-                  placeholder="e.g. OpenAI"
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  required
-                />
-              </div>
+              <form onSubmit={handleAddDomain} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="domain">Domain Name / URL</Label>
+                  <Input
+                    id="domain"
+                    placeholder="e.g. openai.com or resend.com"
+                    value={formDomain}
+                    onChange={(e) => {
+                      const clean = e.target.value
+                        .replace(/^https?:\/\//, "")
+                        .replace(/\/.*$/, "");
+                      setFormDomain(clean);
+                      if (!formName && clean) {
+                        const capitalized = clean.split(".")[0];
+                        setFormName(
+                          capitalized.charAt(0).toUpperCase() +
+                            capitalized.slice(1),
+                        );
+                      }
+                    }}
+                    required
+                  />
+                </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="industry">Industry Category</Label>
-                <Select
-                  value={formIndustry}
-                  onValueChange={(val) => setFormIndustry(val ?? "Technology")}
-                >
-                  <SelectTrigger id="industry">
-                    <SelectValue placeholder="Select industry" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Fintech">Fintech</SelectItem>
-                    <SelectItem value="Productivity">Productivity</SelectItem>
-                    <SelectItem value="Developer Tools">
-                      Developer Tools
-                    </SelectItem>
-                    <SelectItem value="Infrastructure">
-                      Infrastructure
-                    </SelectItem>
-                    <SelectItem value="Design">Design</SelectItem>
-                    <SelectItem value="CRM">CRM</SelectItem>
-                    <SelectItem value="Customer Success">
-                      Customer Success
-                    </SelectItem>
-                    <SelectItem value="Artificial Intelligence">
-                      Artificial Intelligence
-                    </SelectItem>
-                    <SelectItem value="E-Commerce">E-Commerce</SelectItem>
-                    <SelectItem value="Technology">Technology</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                <div className="space-y-2">
+                  <Label htmlFor="name">Company Name</Label>
+                  <Input
+                    id="name"
+                    placeholder="e.g. OpenAI"
+                    value={formName}
+                    onChange={(e) => setFormName(e.target.value)}
+                    required
+                  />
+                </div>
 
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setAddOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isSubmitting || !formDomain}>
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />{" "}
-                      Adding...
-                    </>
-                  ) : (
-                    "Add to Global Radar"
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+                <div className="space-y-2">
+                  <Label htmlFor="custom-sitemap">Custom site.xml / sitemap (optional)</Label>
+                  <Input
+                    id="custom-sitemap"
+                    placeholder="e.g. /site.xml or /sitemap.xml"
+                    value={formCustomSitemap}
+                    onChange={(e) => setFormCustomSitemap(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="industry">Industry Category</Label>
+                  <Select
+                    value={formIndustry}
+                    onValueChange={(val) => setFormIndustry(val ?? "Technology")}
+                  >
+                    <SelectTrigger id="industry">
+                      <SelectValue placeholder="Select industry" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Fintech">Fintech</SelectItem>
+                      <SelectItem value="Productivity">Productivity</SelectItem>
+                      <SelectItem value="Developer Tools">Developer Tools</SelectItem>
+                      <SelectItem value="Infrastructure">Infrastructure</SelectItem>
+                      <SelectItem value="Design">Design</SelectItem>
+                      <SelectItem value="CRM">CRM</SelectItem>
+                      <SelectItem value="Customer Success">Customer Success</SelectItem>
+                      <SelectItem value="Artificial Intelligence">Artificial Intelligence</SelectItem>
+                      <SelectItem value="E-Commerce">E-Commerce</SelectItem>
+                      <SelectItem value="Technology">Technology</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAddOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={isSubmitting || !formDomain}>
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Adding...
+                      </>
+                    ) : (
+                      "Add to Radar Vault"
+                    )}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
-      {/* Vault Telemetry Stats */}
-      <div className="grid gap-4 md:grid-cols-4">
+      {/* Vault Telemetry KPI Stats */}
+      <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
         <StatCard
-          title="Total Domains Tracked"
+          title="Total Tracked Sites"
           value={domains.length}
+          description={`${stats.activeDomains} active • ${stats.pausedDomains} paused`}
           icon={<Globe className="h-4 w-4 text-primary" />}
         />
         <StatCard
-          title="Total Changes in Vault"
+          title="Discovered Routes (site.xml)"
+          value={stats.totalPagesDiscovered || domains.length}
+          description="Routes discovered via XML sitemaps"
+          icon={<FileCode className="h-4 w-4 text-emerald-500" />}
+        />
+        <StatCard
+          title="Vault Changes Recorded"
           value={stats.totalChanges}
-          icon={<Activity className="h-4 w-4 text-amber-500" />}
+          description="Monetized competitive moves"
+          icon={<Sparkles className="h-4 w-4 text-amber-500" />}
         />
         <StatCard
-          title="Vault Pro Users"
-          value={stats.premiumUsersCount}
-          icon={<Crown className="h-4 w-4 text-amber-500" />}
-        />
-        <StatCard
-          title="Free Tier Users"
-          value={stats.freeUsersCount}
-          icon={<Users className="h-4 w-4 text-muted-foreground" />}
+          title="Crawl Health &amp; Freshness"
+          value={`${stats.crawlHealthRate ?? 100}%`}
+          description={`${stats.premiumUsersCount} Pro users subscribed`}
+          icon={<Activity className="h-4 w-4 text-indigo-500" />}
         />
       </div>
 
       {/* Domain Registry Table Card */}
-      <Card className="border shadow-sm">
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-4">
-          <div>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Globe className="h-5 w-5 text-primary" />
-              Global Tracked Domain Registry ({domains.length})
-            </CardTitle>
-            <CardDescription>
-              Admin-managed silent crawler registry. Changes captured here are
-              automatically monetized in Radar Vault.
-            </CardDescription>
+      <Card className="border shadow-xs">
+        <CardHeader className="flex flex-col gap-4 border-b pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Globe className="h-4 w-4 text-primary" />
+                Global Tracked Site Registry ({domains.length})
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Inspect discovered pages from site.xml/sitemaps, trigger manual live syncs, and monitor crawl telemetry.
+              </CardDescription>
+            </div>
+
+            {/* Search Input */}
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Search site, domain, industry..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8 h-8 text-xs bg-card"
+              />
+            </div>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              placeholder="Filter domains..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 h-8 text-xs bg-card"
-            />
+          {/* Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t text-xs">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-muted-foreground mr-1 text-[11px] uppercase font-mono">
+                Status:
+              </span>
+              <Button
+                variant={statusFilter === "all" ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setStatusFilter("all")}
+              >
+                All ({domains.length})
+              </Button>
+              <Button
+                variant={statusFilter === "active" ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-2.5 text-xs text-emerald-600 dark:text-emerald-400"
+                onClick={() => setStatusFilter("active")}
+              >
+                ● Active ({stats.activeDomains})
+              </Button>
+              <Button
+                variant={statusFilter === "paused" ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-2.5 text-xs text-muted-foreground"
+                onClick={() => setStatusFilter("paused")}
+              >
+                Paused ({stats.pausedDomains})
+              </Button>
+              <Button
+                variant={statusFilter === "stale" ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-2.5 text-xs text-amber-500"
+                onClick={() => setStatusFilter("stale")}
+              >
+                Needs Sync
+              </Button>
+            </div>
+
+            {industries.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground text-[11px] uppercase font-mono">
+                  Industry:
+                </span>
+                <Select
+                  value={industryFilter}
+                  onValueChange={(val) => setIndustryFilter(val || "all")}
+                >
+                  <SelectTrigger className="h-7 text-xs w-36">
+                    <SelectValue placeholder="All Industries" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Industries</SelectItem>
+                    {industries.map((ind) => (
+                      <SelectItem key={ind} value={ind}>
+                        {ind}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
         </CardHeader>
 
         <CardContent className="p-0">
           <Table>
             <TableHeader>
-              <TableRow>
-                <TableHead>Domain & Company</TableHead>
+              <TableRow className="text-xs bg-muted/30">
+                <TableHead>Domain &amp; Company</TableHead>
                 <TableHead>Industry</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Discovered Routes</TableHead>
                 <TableHead>Changes in Vault</TableHead>
-                <TableHead>Last Scan</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>Last Crawled</TableHead>
+                <TableHead className="text-right">Admin Controls</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredDomains.length === 0 ? (
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-16">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mb-2" />
+                    <span className="text-xs text-muted-foreground">
+                      Loading Radar Vault registry...
+                    </span>
+                  </TableCell>
+                </TableRow>
+              ) : filteredDomains.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={6}
-                    className="text-center py-12 text-muted-foreground text-sm"
+                    colSpan={7}
+                    className="text-center py-12 text-muted-foreground text-xs"
                   >
-                    No domains found matching &quot;{searchQuery}&quot;.
+                    No tracked sites found matching current filters.
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredDomains.map((dom) => (
-                  <TableRow key={dom.id} className="hover:bg-muted/40">
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-lg bg-muted border flex items-center justify-center overflow-hidden shrink-0">
-                          {dom.logoUrl ? (
-                            <Image
-                              src={dom.logoUrl}
-                              alt={dom.name}
-                              width={20}
-                              height={20}
-                              unoptimized
-                              className="h-5 w-5 object-contain"
-                            />
+                filteredDomains.map((dom) => {
+                  const isSyncing = syncingDomain === dom.domain;
+                  return (
+                    <TableRow key={dom.id} className="hover:bg-muted/40 text-xs">
+                      {/* Domain & Company */}
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div className="h-8 w-8 rounded-lg bg-muted border flex items-center justify-center overflow-hidden shrink-0">
+                            {dom.logoUrl ? (
+                              <Image
+                                src={dom.logoUrl}
+                                alt={dom.name}
+                                width={20}
+                                height={20}
+                                unoptimized
+                                className="h-5 w-5 object-contain"
+                              />
+                            ) : (
+                              <Globe className="h-4 w-4 text-muted-foreground" />
+                            )}
+                          </div>
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => openDrawer(dom.domain, "sitemaps")}
+                              className="font-semibold text-sm hover:text-primary transition-colors text-left block"
+                            >
+                              {dom.name}
+                            </button>
+                            <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-1">
+                              <span>{dom.domain}</span>
+                              <a
+                                href={`https://${dom.domain}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="hover:text-primary inline-flex items-center"
+                                title="Visit target site"
+                              >
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      </TableCell>
+
+                      {/* Industry */}
+                      <TableCell>
+                        <Badge variant="outline" className="text-[10px] capitalize">
+                          {dom.industry}
+                        </Badge>
+                      </TableCell>
+
+                      {/* Status */}
+                      <TableCell>
+                        <Badge
+                          variant={
+                            dom.status === "active" ? "default" : "secondary"
+                          }
+                          className="text-[10px] capitalize"
+                        >
+                          {dom.status === "active" ? "● Active" : "Paused"}
+                        </Badge>
+                      </TableCell>
+
+                      {/* Discovered Routes (Clickable) */}
+                      <TableCell>
+                        <button
+                          type="button"
+                          onClick={() => openDrawer(dom.domain, "sitemaps")}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/60 hover:bg-muted text-[11px] font-mono transition-colors border border-transparent hover:border-border"
+                          title="Click to view discovered site.xml routes"
+                        >
+                          <FileCode className="h-3 w-3 text-emerald-500" />
+                          <span>{dom.pagesCount ?? 1} routes</span>
+                        </button>
+                      </TableCell>
+
+                      {/* Changes in Vault */}
+                      <TableCell>
+                        <button
+                          type="button"
+                          onClick={() => openDrawer(dom.domain, "changes")}
+                          className="flex items-center gap-1.5 font-medium hover:text-primary transition-colors"
+                        >
+                          <Activity className="h-3.5 w-3.5 text-amber-500" />
+                          <span>{dom.totalChangesCount}</span>
+                        </button>
+                      </TableCell>
+
+                      {/* Last Crawl status */}
+                      <TableCell className="text-muted-foreground">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              dom.freshness === "fresh"
+                                ? "bg-emerald-500"
+                                : dom.freshness === "stale"
+                                  ? "bg-amber-500"
+                                  : "bg-blue-500"
+                            }`}
+                          />
+                          <span>
+                            {dom.lastScannedAt
+                              ? formatDistanceToNow(new Date(dom.lastScannedAt), {
+                                  addSuffix: true,
+                                })
+                              : "Pending"}
+                          </span>
+                        </div>
+                      </TableCell>
+
+                      {/* Actions */}
+                      <TableCell className="text-right space-x-1">
+                        {/* Instant Live Sync Button */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => handleTriggerSync(dom.domain)}
+                          disabled={isSyncing}
+                          title="Trigger live re-crawl for this site"
+                        >
+                          {isSyncing ? (
+                            <Loader2 className="h-3 w-3 animate-spin text-primary mr-1" />
                           ) : (
-                            <Globe className="h-4 w-4 text-muted-foreground" />
+                            <RefreshCw className="h-3 w-3 mr-1" />
                           )}
-                        </div>
-                        <div>
-                          <div className="font-semibold text-sm">
-                            {dom.name}
-                          </div>
-                          <div className="text-xs text-muted-foreground font-mono">
-                            {dom.domain}
-                          </div>
-                        </div>
-                      </div>
-                    </TableCell>
+                          <span className="hidden sm:inline">Sync Again</span>
+                        </Button>
 
-                    <TableCell>
-                      <Badge variant="outline" className="text-xs capitalize">
-                        {dom.industry}
-                      </Badge>
-                    </TableCell>
+                        {/* Sitemaps Drawer Trigger */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                          onClick={() => openDrawer(dom.domain, "sitemaps")}
+                          title="View site.xml &amp; discovered routes"
+                        >
+                          <FileCode className="h-3 w-3 mr-1 text-primary" />
+                          <span className="hidden sm:inline">site.xml</span>
+                        </Button>
 
-                    <TableCell>
-                      <Badge
-                        variant={
-                          dom.status === "active" ? "default" : "secondary"
-                        }
-                        className="text-[10px] capitalize"
-                      >
-                        {dom.status === "active" ? "● Active" : "Paused"}
-                      </Badge>
-                    </TableCell>
+                        {/* Full In-Admin Dossier View (STRICTLY IN ADMIN!) */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                          asChild
+                        >
+                          <Link href={`/admin/vault/${encodeURIComponent(dom.domain)}`}>
+                            <ExternalLink className="h-3 w-3 mr-1" />
+                            <span className="hidden sm:inline">Inspect</span>
+                          </Link>
+                        </Button>
 
-                    <TableCell>
-                      <div className="flex items-center gap-1.5 font-medium text-sm">
-                        <Activity className="h-3.5 w-3.5 text-primary" />
-                        <span>{dom.totalChangesCount}</span>
-                      </div>
-                    </TableCell>
-
-                    <TableCell className="text-xs text-muted-foreground">
-                      {dom.lastScannedAt
-                        ? format(new Date(dom.lastScannedAt), "MMM d, h:mm a")
-                        : "Pending"}
-                    </TableCell>
-
-                    <TableCell className="text-right space-x-1">
-                      {/* Trigger Scan Button */}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 px-2 text-xs"
-                        onClick={() => handleTriggerScan(dom.domain)}
-                        disabled={scanningDomain === dom.domain}
-                        title="Trigger immediate live crawl"
-                      >
-                        {scanningDomain === dom.domain ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                        ) : (
-                          <RefreshCw className="h-3.5 w-3.5" />
-                        )}
-                        <span className="ml-1 hidden sm:inline">Scan</span>
-                      </Button>
-
-                      {/* Pause / Resume */}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 px-2 text-xs"
-                        onClick={() =>
-                          handleToggleStatus(dom.domain, dom.status)
-                        }
-                        title={
-                          dom.status === "active"
-                            ? "Pause tracking"
-                            : "Resume tracking"
-                        }
-                      >
-                        {dom.status === "active" ? (
-                          <>
-                            <Pause className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="ml-1 hidden sm:inline">Pause</span>
-                          </>
-                        ) : (
-                          <>
+                        {/* Pause / Resume */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 w-7 p-0 text-muted-foreground"
+                          onClick={() =>
+                            handleToggleStatus(dom.domain, dom.status)
+                          }
+                          title={
+                            dom.status === "active"
+                              ? "Pause tracking"
+                              : "Resume tracking"
+                          }
+                        >
+                          {dom.status === "active" ? (
+                            <Pause className="h-3.5 w-3.5" />
+                          ) : (
                             <Play className="h-3.5 w-3.5 text-emerald-500" />
-                            <span className="ml-1 hidden sm:inline text-emerald-500">
-                              Resume
-                            </span>
-                          </>
-                        )}
-                      </Button>
+                          )}
+                        </Button>
 
-                      {/* View Vault Timeline */}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 px-2 text-xs"
-                        asChild
-                      >
-                        <Link href={`/app/vault/${dom.domain}`} target="_blank">
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          <span className="ml-1 hidden sm:inline">Vault</span>
-                        </Link>
-                      </Button>
-
-                      {/* Delete */}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => handleDeleteDomain(dom.domain)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
+                        {/* Delete */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                          onClick={() => handleDeleteDomain(dom.domain)}
+                          title="Remove domain"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
+
+      {/* In-Admin Sliding Drawer */}
+      <SiteDetailsDrawer
+        domain={inspectDomain}
+        open={drawerOpen}
+        initialTab={drawerTab}
+        onOpenChange={setDrawerOpen}
+        onDomainUpdated={fetchVaultData}
+      />
     </div>
   );
 }

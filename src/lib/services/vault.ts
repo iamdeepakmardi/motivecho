@@ -48,7 +48,7 @@ export async function getGlobalDomains(): Promise<GlobalDomainItem[]> {
   }
 
   // 2. Secondary: Drizzle live query with fail-fast timeout
-  if (db) {
+  if (db?.query?.globalDomains) {
     try {
       const rows = await withDbTimeout(
         db.query.globalDomains.findMany({
@@ -124,7 +124,7 @@ export async function addGlobalDomain(item: Partial<GlobalDomainItem> & { domain
   }
 
   // 2. Secondary: Drizzle live insert
-  if (db) {
+  if (db?.insert) {
     try {
       await withDbTimeout(
         db.insert(schema.globalDomains).values({
@@ -179,7 +179,7 @@ export async function updateGlobalDomainStatus(domain: string, status: "active" 
     }
   }
 
-  if (db) {
+  if (db?.update) {
     try {
       await withDbTimeout(
         db.update(schema.globalDomains)
@@ -213,7 +213,7 @@ export async function deleteGlobalDomain(domain: string): Promise<boolean> {
     }
   }
 
-  if (db) {
+  if (db?.delete) {
     try {
       await withDbTimeout(
         db.delete(schema.globalDomains).where(eq(schema.globalDomains.domain, domain)),
@@ -273,7 +273,7 @@ export async function recordGlobalChange(change: Partial<GlobalTimelineItem> & {
   }
 
   // 2. Secondary write to Drizzle PostgreSQL with onConflictDoNothing to avoid PK collisions
-  if (db) {
+  if (db?.insert) {
     try {
       await withDbTimeout(
         db.insert(schema.globalChangeTimeline).values({
@@ -299,7 +299,7 @@ export async function recordGlobalChange(change: Partial<GlobalTimelineItem> & {
   }
 
   // 3. Atomically recalculate and synchronize domain change counter in PostgreSQL
-  if (db) {
+  if (db?.update) {
     try {
       await withDbTimeout(
         db.update(schema.globalDomains)
@@ -409,7 +409,7 @@ export async function getDomainTimeline(
   }
 
   // 2. Secondary: Drizzle live query with fail-fast timeout
-  if (!loadedFromSupabase && db) {
+  if (!loadedFromSupabase && db?.query?.globalChangeTimeline) {
     try {
       const rows = await withDbTimeout(
         db.query.globalChangeTimeline.findMany({
@@ -540,7 +540,7 @@ export async function recordGlobalSnapshot(params: {
     }
   }
 
-  if (db) {
+  if (db?.insert) {
     try {
       await withDbTimeout(
         db.insert(schema.globalSnapshots).values({
@@ -569,8 +569,8 @@ export async function saveGlobalDomainPages(
     path: string;
     pageType?: string;
     discoveredVia?: string;
-    lastSnapshotHash?: string;
-    lastScreenshotUrl?: string;
+    lastSnapshotHash?: string | null;
+    lastScreenshotUrl?: string | null;
   }>,
 ): Promise<void> {
   const cleanDomain = domain.toLowerCase();
@@ -618,7 +618,7 @@ export async function saveGlobalDomainPages(
     }
   }
 
-  if (db) {
+  if (db?.insert) {
     try {
       for (const rec of records) {
         await withDbTimeout(
@@ -644,5 +644,483 @@ export async function saveGlobalDomainPages(
       console.warn("[VaultService] DB globalDomainPages notice:", err);
     }
   }
+
+  // Update in-memory fallback
+  if (!runtimePages[cleanDomain]) {
+    runtimePages[cleanDomain] = [];
+  }
+  for (const rec of records) {
+    const item: GlobalDomainPageItem = {
+      id: rec.id,
+      domain: rec.domain,
+      url: rec.url,
+      path: rec.path,
+      pageType: rec.pageType,
+      discoveredVia: rec.discoveredVia as any,
+      lastCrawledAt: rec.lastCrawledAt.toISOString(),
+      lastSnapshotHash: rec.lastSnapshotHash,
+      lastScreenshotUrl: rec.lastScreenshotUrl,
+      status: rec.status,
+    };
+    const existing = runtimePages[cleanDomain].findIndex((p) => p.id === rec.id || p.path === rec.path);
+    if (existing >= 0) {
+      runtimePages[cleanDomain][existing] = item;
+    } else {
+      runtimePages[cleanDomain].push(item);
+    }
+  }
 }
+
+export interface GlobalDomainPageItem {
+  id: string;
+  domain: string;
+  url: string;
+  path: string;
+  pageType: string;
+  discoveredVia: "sitemap" | "navigation" | "manual";
+  lastCrawledAt: string | null;
+  lastSnapshotHash?: string | null;
+  lastScreenshotUrl?: string | null;
+  status: "active" | "paused";
+  createdAt?: string;
+}
+
+let runtimePages: Record<string, GlobalDomainPageItem[]> = {};
+
+export async function getGlobalDomainPages(domain: string): Promise<GlobalDomainPageItem[]> {
+  const cleanDomain = domain.toLowerCase().trim();
+
+  // 1. Supabase PostgREST
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      const { data: rows, error: sbErr } = await supabase
+        .from("global_domain_pages")
+        .select("*")
+        .eq("domain", cleanDomain)
+        .order("last_crawled_at", { ascending: false });
+
+      if (!sbErr && rows && rows.length > 0) {
+        return rows.map((r: any) => ({
+          id: r.id,
+          domain: r.domain,
+          url: r.url,
+          path: r.path,
+          pageType: r.page_type || "homepage",
+          discoveredVia: (r.discovered_via as any) || "sitemap",
+          lastCrawledAt: safeIsoString(r.last_crawled_at),
+          lastSnapshotHash: r.last_snapshot_hash,
+          lastScreenshotUrl: r.last_screenshot_url,
+          status: (r.status as "active" | "paused") || "active",
+          createdAt: safeIsoString(r.created_at),
+        }));
+      }
+    } catch (sbErr) {
+      console.warn("[VaultService] Supabase global_domain_pages query notice:", sbErr);
+    }
+  }
+
+  // 2. Drizzle DB
+  if (db?.query?.globalDomainPages) {
+    try {
+      const rows = await withDbTimeout(
+        db.query.globalDomainPages.findMany({
+          where: eq(schema.globalDomainPages.domain, cleanDomain),
+          orderBy: [desc(schema.globalDomainPages.lastCrawledAt)],
+        }),
+        2000,
+        [],
+      );
+      if (rows && rows.length > 0) {
+        return rows.map((r) => ({
+          id: r.id,
+          domain: r.domain,
+          url: r.url,
+          path: r.path,
+          pageType: r.pageType,
+          discoveredVia: r.discoveredVia as any,
+          lastCrawledAt: safeIsoString(r.lastCrawledAt),
+          lastSnapshotHash: r.lastSnapshotHash,
+          lastScreenshotUrl: r.lastScreenshotUrl,
+          status: r.status as any,
+          createdAt: safeIsoString(r.createdAt),
+        }));
+      }
+    } catch (err) {
+      console.warn("[VaultService] DB globalDomainPages query fallback:", err);
+    }
+  }
+
+  // 3. Fallback memory store
+  if (runtimePages[cleanDomain] && runtimePages[cleanDomain].length > 0) {
+    return runtimePages[cleanDomain];
+  }
+
+  // Default initial root page
+  const defaultPage: GlobalDomainPageItem = {
+    id: `gpage-${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}-root`,
+    domain: cleanDomain,
+    url: `https://${cleanDomain}`,
+    path: "/",
+    pageType: "homepage",
+    discoveredVia: "manual",
+    lastCrawledAt: null,
+    status: "active",
+  };
+  return [defaultPage];
+}
+
+export async function addGlobalDomainPage(
+  domain: string,
+  page: { path: string; url?: string; pageType?: string; discoveredVia?: string },
+): Promise<GlobalDomainPageItem> {
+  const cleanDomain = domain.toLowerCase().trim();
+  const rawPath = page.path.startsWith("/") ? page.path : `/${page.path}`;
+  const fullUrl = page.url || `https://${cleanDomain}${rawPath === "/" ? "" : rawPath}`;
+  const pathSlug = rawPath === "/" ? "root" : rawPath.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+  const id = `gpage-${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}-${pathSlug}`;
+
+  const newPage: GlobalDomainPageItem = {
+    id,
+    domain: cleanDomain,
+    url: fullUrl,
+    path: rawPath,
+    pageType: page.pageType || "other",
+    discoveredVia: (page.discoveredVia as any) || "manual",
+    lastCrawledAt: null,
+    status: "active",
+    createdAt: new Date().toISOString(),
+  };
+
+  await saveGlobalDomainPages(cleanDomain, [newPage]);
+  return newPage;
+}
+
+export async function deleteGlobalDomainPage(domain: string, pageId: string): Promise<boolean> {
+  const cleanDomain = domain.toLowerCase().trim();
+
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase.from("global_domain_pages").delete().eq("id", pageId);
+    } catch (err) {
+      console.warn("[VaultService] Supabase delete global_domain_pages notice:", err);
+    }
+  }
+
+  if (db?.delete) {
+    try {
+      await withDbTimeout(
+        db.delete(schema.globalDomainPages).where(eq(schema.globalDomainPages.id, pageId)),
+        2000,
+        null,
+      );
+    } catch (err) {
+      console.warn("[VaultService] DB delete globalDomainPages notice:", err);
+    }
+  }
+
+  if (runtimePages[cleanDomain]) {
+    runtimePages[cleanDomain] = runtimePages[cleanDomain].filter((p) => p.id !== pageId);
+  }
+
+  return true;
+}
+
+export async function syncGlobalDomainSitemap(
+  domain: string,
+  customSitemapUrl?: string,
+): Promise<{
+  domain: string;
+  routes: Array<{
+    url: string;
+    path: string;
+    pageType: string;
+    discoveredVia: string;
+    priority: number;
+  }>;
+  count: number;
+}> {
+  const cleanDomain = domain.toLowerCase().trim();
+  const { discoverCompetitorRoutes } = await import("@/lib/services/crawler/sitemap");
+
+  const discoveredRoutes = await discoverCompetitorRoutes(cleanDomain, 25, customSitemapUrl);
+
+  if (discoveredRoutes.length > 0) {
+    await saveGlobalDomainPages(
+      cleanDomain,
+      discoveredRoutes.map((r) => ({
+        url: r.url,
+        path: r.path,
+        pageType: r.pageType,
+        discoveredVia: r.discoveredVia,
+      })),
+    );
+  }
+
+  return {
+    domain: cleanDomain,
+    routes: discoveredRoutes,
+    count: discoveredRoutes.length,
+  };
+}
+
+export async function syncGlobalDomainPage(
+  domain: string,
+  pageUrlOrPath: string,
+  pageType?: string,
+): Promise<{
+  success: boolean;
+  domain: string;
+  url: string;
+  path: string;
+  pageType: string;
+  hasChange: boolean;
+  isInitialBaseline?: boolean;
+  durationMs: number;
+  changeTitle?: string;
+  screenshotUrl?: string;
+}> {
+  const cleanDomain = domain.toLowerCase().trim();
+  const path = pageUrlOrPath.startsWith("http")
+    ? new URL(pageUrlOrPath).pathname
+    : pageUrlOrPath.startsWith("/")
+      ? pageUrlOrPath
+      : `/${pageUrlOrPath}`;
+  const targetUrl = pageUrlOrPath.startsWith("http")
+    ? pageUrlOrPath
+    : `https://${cleanDomain}${path === "/" ? "" : path}`;
+
+  const determinedPageType = (pageType || (path === "/" ? "homepage" : "other")) as any;
+  const { runCompetitorCrawl } = await import("@/lib/services/crawler/engine");
+
+  const result = await runCompetitorCrawl({
+    competitorId: `vault-${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}`,
+    competitorName: cleanDomain,
+    domain: cleanDomain,
+    url: targetUrl,
+    path: path,
+    pageType: determinedPageType,
+    forceScreenshot: false,
+  });
+
+  // Update page timestamp & snapshot hash in globalDomainPages
+  const pathSlug = path === "/" ? "root" : path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+  const pageId = `gpage-${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}-${pathSlug}`;
+
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase
+        .from("global_domain_pages")
+        .update({
+          last_crawled_at: new Date().toISOString(),
+          last_snapshot_hash: result.sha256Hash,
+          last_screenshot_url: result.screenshotUrl || null,
+        })
+        .eq("id", pageId);
+    } catch {}
+  }
+
+  if (db?.update) {
+    try {
+      await withDbTimeout(
+        db
+          .update(schema.globalDomainPages)
+          .set({
+            lastCrawledAt: new Date(),
+            lastSnapshotHash: result.sha256Hash,
+            lastScreenshotUrl: result.screenshotUrl || null,
+          })
+          .where(eq(schema.globalDomainPages.id, pageId)),
+        2000,
+        null,
+      );
+    } catch {}
+  }
+
+  return {
+    success: true,
+    domain: cleanDomain,
+    url: targetUrl,
+    path,
+    pageType: determinedPageType,
+    hasChange: Boolean(result.hasChange),
+    isInitialBaseline: Boolean(result.isInitialBaseline),
+    durationMs: result.durationMs,
+    changeTitle: result.change?.title,
+    screenshotUrl: result.screenshotUrl,
+  };
+}
+
+export async function syncGlobalDomainAllPages(
+  domain: string,
+  maxPages = 8,
+): Promise<{
+  domain: string;
+  totalPages: number;
+  crawledCount: number;
+  changesFound: number;
+  results: Array<{
+    path: string;
+    hasChange: boolean;
+    durationMs: number;
+    changeTitle?: string;
+  }>;
+}> {
+  const cleanDomain = domain.toLowerCase().trim();
+  const pages = await getGlobalDomainPages(cleanDomain);
+  const targetPages = pages.filter((p) => p.status === "active").slice(0, maxPages);
+
+  const results: Array<{
+    path: string;
+    hasChange: boolean;
+    durationMs: number;
+    changeTitle?: string;
+  }> = [];
+
+  let changesFound = 0;
+
+  // Crawl in sequential or small-batch order to avoid worker timeouts
+  for (const page of targetPages) {
+    try {
+      const res = await syncGlobalDomainPage(cleanDomain, page.url || page.path, page.pageType);
+      results.push({
+        path: page.path,
+        hasChange: res.hasChange,
+        durationMs: res.durationMs,
+        changeTitle: res.changeTitle,
+      });
+      if (res.hasChange) changesFound++;
+    } catch (crawlErr) {
+      console.warn(`[VaultService] Error crawling page ${page.path} for ${cleanDomain}:`, crawlErr);
+      results.push({
+        path: page.path,
+        hasChange: false,
+        durationMs: 0,
+      });
+    }
+  }
+
+  // Update domain scan timestamp
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      await supabase
+        .from("global_domains")
+        .update({ last_scanned_at: new Date().toISOString() })
+        .eq("domain", cleanDomain);
+    } catch {}
+  }
+
+  if (db?.update) {
+    try {
+      await withDbTimeout(
+        db
+          .update(schema.globalDomains)
+          .set({ lastScannedAt: new Date() })
+          .where(eq(schema.globalDomains.domain, cleanDomain)),
+        2000,
+        null,
+      );
+    } catch {}
+  }
+
+  return {
+    domain: cleanDomain,
+    totalPages: pages.length,
+    crawledCount: results.length,
+    changesFound,
+    results,
+  };
+}
+
+export async function getGlobalDomainDetails(domain: string): Promise<{
+  domainInfo: GlobalDomainItem | null;
+  pages: GlobalDomainPageItem[];
+  changes: GlobalTimelineItem[];
+  snapshots: Array<{
+    id: string;
+    pageType: string;
+    url: string;
+    rawHtmlHash: string;
+    screenshotUrl?: string | null;
+    scannedAt: string;
+  }>;
+  stats: {
+    totalPages: number;
+    activePages: number;
+    totalChanges: number;
+    lastScannedAt: string | null;
+  };
+}> {
+  const cleanDomain = domain.toLowerCase().trim();
+  const allDomains = await getGlobalDomains();
+  const domainInfo = allDomains.find((d) => d.domain === cleanDomain) || null;
+
+  // Admin gets all changes unmasked (no paywall locking for admin console)
+  const timelineRes = await getDomainTimeline(cleanDomain, null, true);
+  const pages = await getGlobalDomainPages(cleanDomain);
+
+  let snapshots: any[] = [];
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      const { data: snaps, error: snapErr } = await supabase
+        .from("global_snapshots")
+        .select("id, page_type, url, raw_html_hash, screenshot_url, scanned_at")
+        .eq("domain", cleanDomain)
+        .order("scanned_at", { ascending: false })
+        .limit(15);
+      if (!snapErr && snaps) {
+        snapshots = snaps.map((s: any) => ({
+          id: s.id,
+          pageType: s.page_type,
+          url: s.url,
+          rawHtmlHash: s.raw_html_hash,
+          screenshotUrl: s.screenshot_url,
+          scannedAt: safeIsoString(s.scanned_at),
+        }));
+      }
+    } catch {}
+  }
+
+  if (snapshots.length === 0 && db?.query?.globalSnapshots) {
+    try {
+      const snaps = await withDbTimeout(
+        db.query.globalSnapshots.findMany({
+          where: eq(schema.globalSnapshots.domain, cleanDomain),
+          orderBy: [desc(schema.globalSnapshots.scannedAt)],
+          limit: 15,
+        }),
+        2000,
+        [],
+      );
+      if (snaps) {
+        snapshots = snaps.map((s) => ({
+          id: s.id,
+          pageType: s.pageType,
+          url: s.url,
+          rawHtmlHash: s.rawHtmlHash,
+          screenshotUrl: s.screenshotUrl,
+          scannedAt: safeIsoString(s.scannedAt),
+        }));
+      }
+    } catch {}
+  }
+
+  return {
+    domainInfo,
+    pages,
+    changes: timelineRes.changes.map((c) => ({ ...c, isLocked: false })),
+    snapshots,
+    stats: {
+      totalPages: pages.length,
+      activePages: pages.filter((p) => p.status === "active").length,
+      totalChanges: timelineRes.totalTrackedChanges,
+      lastScannedAt: domainInfo?.lastScannedAt || null,
+    },
+  };
+}
+
 

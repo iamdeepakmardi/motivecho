@@ -137,3 +137,49 @@ describe("Radar Vault Paywall Gating & Security", () => {
     expect(lockedCount).toBe(1);
   });
 });
+
+describe("Radar Vault Admin Site & Sitemap Route Management", () => {
+  it("retrieves default root page when domain has no pages yet", async () => {
+    const { getGlobalDomainPages } = await import("./vault");
+    const pages = await getGlobalDomainPages("untracked-test-domain.com");
+    expect(pages).toBeDefined();
+    expect(pages.length).toBeGreaterThanOrEqual(1);
+    expect(pages[0].path).toBe("/");
+    expect(pages[0].pageType).toBe("homepage");
+  });
+
+  it("adds and retrieves monitored subpage for a domain", async () => {
+    const { addGlobalDomainPage, getGlobalDomainPages } = await import("./vault");
+    const newPage = await addGlobalDomainPage("testcorp.io", {
+      path: "/pricing",
+      pageType: "pricing",
+      discoveredVia: "sitemap",
+    });
+
+    expect(newPage.path).toBe("/pricing");
+    expect(newPage.pageType).toBe("pricing");
+    expect(newPage.domain).toBe("testcorp.io");
+
+    const pages = await getGlobalDomainPages("testcorp.io");
+    const found = pages.find((p) => p.path === "/pricing");
+    expect(found).toBeDefined();
+    expect(found?.pageType).toBe("pricing");
+  });
+
+  it("retrieves domain details with unmasked changes for superadmin inspection", async () => {
+    const { getGlobalDomainDetails, addGlobalDomain } = await import("./vault");
+    await addGlobalDomain({
+      domain: "admin-dossier-test.com",
+      name: "Admin Dossier Test",
+      industry: "Fintech",
+    });
+
+    const details = await getGlobalDomainDetails("admin-dossier-test.com");
+    expect(details.domainInfo).toBeDefined();
+    expect(details.domainInfo?.domain).toBe("admin-dossier-test.com");
+    expect(details.pages).toBeDefined();
+    expect(details.changes).toBeDefined();
+    expect(details.stats.totalPages).toBeGreaterThanOrEqual(1);
+  });
+});
+
