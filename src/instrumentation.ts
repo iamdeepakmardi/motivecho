@@ -13,7 +13,7 @@ export async function register() {
     }
 
     console.log(
-      "[Instrumentation] Competitor Radar runtime registered successfully.",
+      "[Instrumentation] Motivecho runtime registered successfully.",
     );
   }
 }

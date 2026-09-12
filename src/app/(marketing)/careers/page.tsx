@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowRight, MapPin, Briefcase, Sparkles, Shield, Cpu } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Careers | Competitor Radar",
+  title: "Careers | Motivecho",
   description: "Join us in building the next generation of autonomous competitive intelligence.",
 };
 

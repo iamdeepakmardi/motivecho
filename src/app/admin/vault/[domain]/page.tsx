@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, useCallback, use } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -11,25 +11,31 @@ import {
   Activity,
   History,
   ExternalLink,
-  ShieldCheck,
   Pause,
   Play,
   Loader2,
   Sparkles,
   Zap,
-  Calendar,
-  CheckCircle2,
 } from "lucide-react";
-import { PageHeader } from "@/components/dashboard/PageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DiscoveredRoutesList } from "../components/DiscoveredRoutesList";
 import { CrawlTelemetryFeed } from "../components/CrawlTelemetryFeed";
 import { SitemapDiscoveryModal } from "../components/SitemapDiscoveryModal";
-import { GlobalDomainItem, GlobalDomainPageItem, GlobalTimelineItem } from "@/lib/services/vault";
+import {
+  GlobalDomainItem,
+  GlobalDomainPageItem,
+  GlobalTimelineItem,
+} from "@/lib/services/vault";
 import { formatDistanceToNow, format } from "date-fns";
 import { toast } from "sonner";
 
@@ -53,9 +59,11 @@ export default function AdminDomainDossierPage({
   const [isSyncing, setIsSyncing] = useState(false);
   const [sitemapModalOpen, setSitemapModalOpen] = useState(false);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
-      const res = await fetch(`/api/admin/vault/domains/${encodeURIComponent(domain)}`);
+      const res = await fetch(
+        `/api/admin/vault/domains/${encodeURIComponent(domain)}`,
+      );
       const json = await res.json();
       if (json.success && json.data) {
         setDomainData(json.data);
@@ -67,11 +75,11 @@ export default function AdminDomainDossierPage({
     } finally {
       setIsLoading(false);
     }
-  }
+  }, [domain]);
 
   useEffect(() => {
     loadData();
-  }, [domain]);
+  }, [loadData]);
 
   const handleSyncDomain = async () => {
     setIsSyncing(true);
@@ -113,7 +121,9 @@ export default function AdminDomainDossierPage({
         body: JSON.stringify({ domain, status: nextStatus }),
       });
       if (res.ok) {
-        toast.success(`Domain ${nextStatus === "active" ? "Resumed" : "Paused"}`);
+        toast.success(
+          `Domain ${nextStatus === "active" ? "Resumed" : "Paused"}`,
+        );
         setDomainData((prev) =>
           prev
             ? {
@@ -155,7 +165,8 @@ export default function AdminDomainDossierPage({
         <Card className="p-8 text-center space-y-2">
           <h3 className="text-base font-semibold">Domain Not Found</h3>
           <p className="text-xs text-muted-foreground">
-            The domain &quot;{domain}&quot; is not currently registered in the Global Radar Vault.
+            The domain &quot;{domain}&quot; is not currently registered in the
+            Global Radar Vault.
           </p>
         </Card>
       </div>
@@ -238,7 +249,9 @@ export default function AdminDomainDossierPage({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xl font-bold tracking-tight">{info.name}</h2>
+                <h2 className="text-xl font-bold tracking-tight">
+                  {info.name}
+                </h2>
                 <Badge
                   variant={info.status === "active" ? "default" : "secondary"}
                   className="text-xs capitalize"
@@ -260,7 +273,10 @@ export default function AdminDomainDossierPage({
                   <ExternalLink className="h-3 w-3" />
                 </a>
                 <span>•</span>
-                <span>Tracked since {format(new Date(info.trackingSince), "MMM yyyy")}</span>
+                <span>
+                  Tracked since{" "}
+                  {format(new Date(info.trackingSince), "MMM yyyy")}
+                </span>
               </div>
             </div>
           </div>
@@ -283,7 +299,9 @@ export default function AdminDomainDossierPage({
           title="Last Scanned"
           value={
             info.lastScannedAt
-              ? formatDistanceToNow(new Date(info.lastScannedAt), { addSuffix: true })
+              ? formatDistanceToNow(new Date(info.lastScannedAt), {
+                  addSuffix: true,
+                })
               : "Pending"
           }
           icon={<Activity className="h-4 w-4 text-emerald-500" />}
@@ -300,7 +318,9 @@ export default function AdminDomainDossierPage({
         <TabsList className="h-10 bg-muted/60 p-1">
           <TabsTrigger value="sitemaps" className="text-xs gap-1.5 px-3">
             <FileCode className="h-3.5 w-3.5" />
-            <span>site.xml &amp; Tracked Pages ({domainData?.pages.length || 0})</span>
+            <span>
+              site.xml &amp; Tracked Pages ({domainData?.pages.length || 0})
+            </span>
           </TabsTrigger>
           <TabsTrigger value="telemetry" className="text-xs gap-1.5 px-3">
             <Activity className="h-3.5 w-3.5" />
@@ -323,7 +343,8 @@ export default function AdminDomainDossierPage({
                     Sitemap Feeds &amp; Monitored Routes
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Every subpage discovered via robots.txt, site.xml, or navigation links for {domain}.
+                    Every subpage discovered via robots.txt, site.xml, or
+                    navigation links for {domain}.
                   </CardDescription>
                 </div>
                 <Button
@@ -356,7 +377,8 @@ export default function AdminDomainDossierPage({
                 Raw Execution Telemetry &amp; Historical Checkpoints
               </CardTitle>
               <CardDescription className="text-xs">
-                Inspect SHA-256 hashes, DOM capture timestamps, and screenshot captures.
+                Inspect SHA-256 hashes, DOM capture timestamps, and screenshot
+                captures.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -377,13 +399,15 @@ export default function AdminDomainDossierPage({
                 Unmasked Competitive Change Dossier
               </CardTitle>
               <CardDescription className="text-xs">
-                Superadmin view of all detected changes recorded into the Radar Vault.
+                Superadmin view of all detected changes recorded into the Radar
+                Vault.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {domainData?.changes.length === 0 ? (
                 <div className="rounded-md border border-dashed py-12 text-center text-xs text-muted-foreground">
-                  No changes detected yet for {domain}. Scans compare live DOM against prior baseline checkpoints.
+                  No changes detected yet for {domain}. Scans compare live DOM
+                  against prior baseline checkpoints.
                 </div>
               ) : (
                 domainData?.changes.map((change) => (
@@ -444,7 +468,11 @@ export default function AdminDomainDossierPage({
 
                     <div className="text-[10px] text-muted-foreground pt-1 flex items-center justify-between">
                       <span>
-                        Recorded {format(new Date(change.detectedAt), "MMM d, yyyy h:mm:ss a")}
+                        Recorded{" "}
+                        {format(
+                          new Date(change.detectedAt),
+                          "MMM d, yyyy h:mm:ss a",
+                        )}
                       </span>
                       <span className="font-mono">{change.pageType}</span>
                     </div>

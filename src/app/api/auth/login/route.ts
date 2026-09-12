@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       const demoRole = role === "admin" ? "admin" : "user";
       const demoId = demoRole === "admin" ? "admin-demo-user" : "pro-demo-user";
       const demoEmail =
-        demoRole === "admin" ? "admin@competitorradar.io" : "demo@competitorradar.io";
+        demoRole === "admin" ? "admin@motivecho.com" : "demo@motivecho.com";
       const demoName = demoRole === "admin" ? "Admin User" : "Pro User";
       const orgId = demoRole === "admin" ? "admin-org" : "demo-org";
 

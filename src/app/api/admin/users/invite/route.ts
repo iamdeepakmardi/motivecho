@@ -170,14 +170,14 @@ export async function POST(request: Request) {
         await resend.emails.send({
           from:
             process.env.RESEND_FROM_EMAIL ||
-            "Competitor Radar <auth@resend.dev>",
+            "Motivecho <auth@resend.dev>",
           to: normalizedEmail,
-          subject: "🔐 You've been invited to Competitor Radar",
+          subject: "🔐 You've been invited to Motivecho",
           html: `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #111; max-width: 600px; margin: 0 auto;">
-              <h2 style="color: #0f172a;">Welcome to Competitor Radar</h2>
+              <h2 style="color: #0f172a;">Welcome to Motivecho</h2>
               <p>Hi ${name},</p>
-              <p>An administrator has provisioned an account for you on the Competitor Radar platform.</p>
+              <p>An administrator has provisioned an account for you on the Motivecho platform.</p>
               <div style="margin: 20px 0; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
                 <p style="margin: 0 0 8px 0;"><strong>Email:</strong> ${normalizedEmail}</p>
                 <p style="margin: 0;"><strong>Temporary Password:</strong> <code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px;">${tempPass}</code></p>

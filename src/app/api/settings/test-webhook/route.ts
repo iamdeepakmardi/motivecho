@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       changeType: "pricing",
       impact: "high",
       aiExplanation:
-        "This is an automated test broadcast from your Competitor Radar notification settings.",
+        "This is an automated test broadcast from your Motivecho notification settings.",
       whyItMatters:
         "Verifies that your incoming webhook pipeline is active and formatted correctly.",
       recommendedAction:

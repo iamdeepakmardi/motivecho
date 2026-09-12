@@ -1,4 +1,4 @@
-# Competitor Radar
+# Motivecho
 
 Automated competitive intelligence SaaS — monitors competitor websites, detects changes with AI analysis, and delivers alerts, reports, and a global Radar Vault timeline.
 
@@ -25,7 +25,7 @@ Automated competitive intelligence SaaS — monitors competitor websites, detect
 ```bash
 # 1. Clone and install
 git clone <repo-url>
-cd competitor-radar
+cd motivecho
 npm install
 
 # 2. Configure environment
@@ -54,7 +54,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `RESEND_FROM_EMAIL` | Yes | Sender email address |
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key |
-| `NEXT_PUBLIC_APP_URL` | Yes | Public app URL (e.g. https://competitorradar.io) |
+| `NEXT_PUBLIC_APP_URL` | Yes | Public app URL (e.g. https://motivecho.com) |
 | `ADMIN_RESET_KEY` | No | Dev-only DB reset key (min 32 chars) |
 
 See `.env.example` for the full list.

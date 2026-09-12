@@ -88,7 +88,7 @@ export const useAppStore = create<AppState>()(
       logout: () => {
         if (typeof window !== "undefined") {
           try {
-            localStorage.removeItem("competitor-radar-live-storage");
+            localStorage.removeItem("motivecho-live-storage");
           } catch {}
         }
         set({
@@ -581,7 +581,7 @@ export const useAppStore = create<AppState>()(
       },
     }),
     {
-      name: "competitor-radar-live-storage",
+      name: "motivecho-live-storage",
       storage: createJSONStorage(() =>
         typeof window !== "undefined"
           ? localStorage

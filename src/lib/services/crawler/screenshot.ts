@@ -28,7 +28,7 @@ export async function captureAndStoreScreenshot(
   const internalWorkerUrl =
     process.env.INTERNAL_CRAWLER_URL ||
     process.env.INTERNAL_SCREENSHOT_WORKER_URL ||
-    "https://competitor-radar-crawler.deepakmardi22.workers.dev";
+    "https://motivecho-crawler.deepakmardi22.workers.dev";
 
   const browserBudget = BrowserBudgetManager.canUseBrowser();
   if (!browserBudget.allowed) {

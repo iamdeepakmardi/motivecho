@@ -72,7 +72,7 @@ export async function GET() {
   return NextResponse.json(
     {
       status: isHealthy ? "healthy" : "degraded",
-      service: "competitor-radar-api",
+      service: "motivecho-api",
       version: "1.0.0",
       timestamp: new Date().toISOString(),
       checks,

@@ -40,7 +40,7 @@ async function getSitemapsFromRobotsTxt(domain: string): Promise<string[]> {
   try {
     const res = await fetch(robotsUrl, {
       headers: {
-        "User-Agent": "CompetitorRadarBot/1.0 (+https://motivecho.com)",
+        "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)",
       },
       signal: AbortSignal.timeout(6000),
     });
@@ -164,7 +164,7 @@ export async function discoverCompetitorRoutes(
       const res = await fetch(sitemapUrl, {
         headers: {
           "User-Agent":
-            "Mozilla/5.0 (compatible; CompetitorRadarBot/1.0; +https://competitorradar.io)",
+            "Mozilla/5.0 (compatible; MotivechoBot/1.0; +https://motivecho.com)",
           Accept:
             "text/xml,application/xml,application/xhtml+xml,text/html;q=0.9",
         },
@@ -263,7 +263,7 @@ export async function discoverCompetitorRoutes(
       const homeRes = await fetch(`https://${cleanDomain}`, {
         headers: {
           "User-Agent":
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CompetitorRadar/1.0",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Motivecho/1.0",
         },
         signal: AbortSignal.timeout(8000),
       });

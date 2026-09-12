@@ -84,7 +84,7 @@ function UnsubscribeContent() {
         </h1>
         <p className="text-sm text-muted-foreground">
           You will no longer receive automated competitive intelligence alerts
-          or weekly digests from Competitor Radar.
+          or weekly digests from Motivecho.
         </p>
         <p className="text-xs text-muted-foreground pt-2">
           Changed your mind? You can re-enable notification preferences anytime
@@ -109,7 +109,7 @@ function UnsubscribeContent() {
         </h1>
         <p className="text-sm text-muted-foreground">
           Confirm to stop receiving high-impact change alerts and weekly
-          intelligence digest emails from Competitor Radar.
+          intelligence digest emails from Motivecho.
         </p>
       </div>
 

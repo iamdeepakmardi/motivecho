@@ -168,7 +168,7 @@ export default function OnboardingPage() {
           <span>Quickstart Setup (10 seconds)</span>
         </div>
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
-          Set up your Competitor Radar
+          Set up your Motivecho
         </h1>
         <p className="text-muted-foreground text-sm max-w-md mx-auto">
           Start tracking competitor pricing shifts, messaging updates, and product launches in real time.

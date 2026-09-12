@@ -871,7 +871,7 @@ const crawlerWorker = {
       return new Response(
         JSON.stringify({
           status: "ok",
-          service: "competitor-radar-crawler",
+          service: "motivecho-crawler",
           timestamp: new Date().toISOString(),
         }),
         { headers: { "Content-Type": "application/json" } },

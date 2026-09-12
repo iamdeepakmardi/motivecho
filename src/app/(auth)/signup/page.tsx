@@ -65,7 +65,7 @@ export default function Signup() {
       login();
       await syncFromBackend();
       toast.success("Account created successfully!", {
-        description: "Welcome to Competitor Radar.",
+        description: "Welcome to Motivecho.",
       });
       router.push("/onboarding");
       router.refresh();

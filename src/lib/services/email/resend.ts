@@ -21,7 +21,7 @@ function getResendClient(): Resend | null {
 export function getFromEmail(): string {
   return (
     process.env.RESEND_FROM_EMAIL ||
-    "Competitor Radar <alerts@iamdeepakmardi.xyz>"
+    "Motivecho <alerts@iamdeepakmardi.xyz>"
   );
 }
 
@@ -34,7 +34,7 @@ function getAppUrl(): string {
  */
 export function generateUnsubscribeToken(email: string): string {
   const secret =
-    process.env.SESSION_SECRET || "competitor-radar-dev-secret-key-32chars";
+    process.env.SESSION_SECRET || "motivecho-dev-secret-key-32chars";
   const normalized = email.toLowerCase().trim();
   const signature = createHmac("sha256", secret)
     .update(normalized)
@@ -53,7 +53,7 @@ export function verifyUnsubscribeToken(token: string): string | null {
     const [encodedEmail, signature] = parts;
     const email = Buffer.from(encodedEmail, "base64url").toString("utf8");
     const secret =
-      process.env.SESSION_SECRET || "competitor-radar-dev-secret-key-32chars";
+      process.env.SESSION_SECRET || "motivecho-dev-secret-key-32chars";
     const expected = createHmac("sha256", secret)
       .update(email.toLowerCase().trim())
       .digest("hex");
@@ -70,8 +70,8 @@ function emailFooter(unsubscribeUrl?: string): string {
   const settingsUrl = `${getAppUrl()}/app/settings?tab=notifications`;
   return `
     <div style="font-size: 12px; color: #71717a; text-align: center; margin-top: 32px; line-height: 1.6; border-top: 1px solid #27272a; padding-top: 20px;">
-      <p style="margin: 0 0 6px 0;">Sent by Competitor Radar Intelligence Engine</p>
-      <p style="margin: 0 0 6px 0; color: #52525b;">Competitor Radar Intelligence Inc. • Automated System Notifications</p>
+      <p style="margin: 0 0 6px 0;">Sent by Motivecho Intelligence Engine</p>
+      <p style="margin: 0 0 6px 0; color: #52525b;">Motivecho Intelligence Inc. • Automated System Notifications</p>
       <a href="${settingsUrl}" style="color: #60a5fa; text-decoration: underline;">Manage notification preferences</a>
       ${unsubscribeUrl ? ` · <a href="${unsubscribeUrl}" style="color: #60a5fa; text-decoration: underline;">Unsubscribe</a>` : ""}
     </div>
@@ -95,7 +95,7 @@ export async function sendVerificationEmail(params: {
         <div style="max-width: 600px; margin: 0 auto; background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 32px;">
           <h1 style="font-size: 22px; color: #fafafa; margin: 0 0 8px;">Verify your email</h1>
           <p style="color: #a1a1aa; font-size: 14px; line-height: 1.6;">
-            Hi ${params.name}, welcome to Competitor Radar! Please verify your email address to activate your account.
+            Hi ${params.name}, welcome to Motivecho! Please verify your email address to activate your account.
           </p>
           <a href="${verifyUrl}" style="display: inline-block; background: #3b82f6; color: #fff; font-weight: 600; text-decoration: none; padding: 12px 24px; border-radius: 8px; margin-top: 20px;">
             Verify Email Address
@@ -119,7 +119,7 @@ export async function sendVerificationEmail(params: {
     const result = await resend.emails.send({
       from: fromEmail,
       to: params.to,
-      subject: "Verify your Competitor Radar account",
+      subject: "Verify your Motivecho account",
       html,
     });
     return { success: true, data: result };

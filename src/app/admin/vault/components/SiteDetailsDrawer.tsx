@@ -21,10 +21,8 @@ import {
   History,
   Settings,
   ExternalLink,
-  ShieldCheck,
   Pause,
   Play,
-  Trash2,
   Loader2,
   Sparkles,
   Zap,
@@ -32,7 +30,11 @@ import {
 import { DiscoveredRoutesList } from "./DiscoveredRoutesList";
 import { CrawlTelemetryFeed } from "./CrawlTelemetryFeed";
 import { SitemapDiscoveryModal } from "./SitemapDiscoveryModal";
-import { GlobalDomainItem, GlobalDomainPageItem, GlobalTimelineItem } from "@/lib/services/vault";
+import {
+  GlobalDomainItem,
+  GlobalDomainPageItem,
+  GlobalTimelineItem,
+} from "@/lib/services/vault";
 import { formatDistanceToNow, format } from "date-fns";
 import { toast } from "sonner";
 
@@ -52,6 +54,13 @@ export function SiteDetailsDrawer({
   onDomainUpdated,
 }: SiteDetailsDrawerProps) {
   const [activeTab, setActiveTab] = useState(initialTab);
+  const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
+
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
+    setActiveTab(initialTab);
+  }
+
   const [domainData, setDomainData] = useState<{
     domainInfo: GlobalDomainItem | null;
     pages: GlobalDomainPageItem[];
@@ -63,10 +72,6 @@ export function SiteDetailsDrawer({
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncingDomain, setIsSyncingDomain] = useState(false);
   const [sitemapModalOpen, setSitemapModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (initialTab) setActiveTab(initialTab);
-  }, [initialTab]);
 
   const fetchDomainDetails = useCallback(async (dom: string) => {
     setIsLoading(true);
@@ -138,7 +143,9 @@ export function SiteDetailsDrawer({
         body: JSON.stringify({ domain, status: nextStatus }),
       });
       if (res.ok) {
-        toast.success(`Domain ${nextStatus === "active" ? "Resumed" : "Paused"}`);
+        toast.success(
+          `Domain ${nextStatus === "active" ? "Resumed" : "Paused"}`,
+        );
         setDomainData((prev) =>
           prev
             ? {
@@ -300,7 +307,9 @@ export function SiteDetailsDrawer({
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                <span className="text-xs">Loading vault dossier for {domain}...</span>
+                <span className="text-xs">
+                  Loading vault dossier for {domain}...
+                </span>
               </div>
             ) : (
               <Tabs
@@ -352,13 +361,15 @@ export function SiteDetailsDrawer({
                       Captured Vault Changes ({domainData?.changes.length || 0})
                     </h4>
                     <p className="text-xs text-muted-foreground">
-                      Full unmasked strategic diffs and competitor moves recorded for {domain}.
+                      Full unmasked strategic diffs and competitor moves
+                      recorded for {domain}.
                     </p>
                   </div>
 
                   {domainData?.changes.length === 0 ? (
                     <div className="rounded-md border border-dashed py-12 text-center text-xs text-muted-foreground">
-                      No changes detected yet. The crawl engine runs comparisons against prior snapshots on each scan.
+                      No changes detected yet. The crawl engine runs comparisons
+                      against prior snapshots on each scan.
                     </div>
                   ) : (
                     domainData?.changes.map((change) => (
@@ -420,7 +431,10 @@ export function SiteDetailsDrawer({
                         <div className="text-[10px] text-muted-foreground pt-1 flex items-center justify-between">
                           <span>
                             Detected{" "}
-                            {format(new Date(change.detectedAt), "MMM d, yyyy h:mm a")}
+                            {format(
+                              new Date(change.detectedAt),
+                              "MMM d, yyyy h:mm a",
+                            )}
                           </span>
                           <span className="font-mono">{change.pageType}</span>
                         </div>
@@ -430,14 +444,20 @@ export function SiteDetailsDrawer({
                 </TabsContent>
 
                 {/* Tab 4: Settings */}
-                <TabsContent value="settings" className="mt-4 space-y-4 text-xs">
+                <TabsContent
+                  value="settings"
+                  className="mt-4 space-y-4 text-xs"
+                >
                   <div className="rounded-lg border bg-card/60 p-4 space-y-3">
                     <h5 className="font-semibold text-sm">Tracking Status</h5>
                     <p className="text-muted-foreground">
-                      Pause or resume background automated monitoring for this site.
+                      Pause or resume background automated monitoring for this
+                      site.
                     </p>
                     <Button
-                      variant={info?.status === "active" ? "outline" : "default"}
+                      variant={
+                        info?.status === "active" ? "outline" : "default"
+                      }
                       size="sm"
                       onClick={handleToggleStatus}
                       className="gap-1.5"
@@ -457,7 +477,9 @@ export function SiteDetailsDrawer({
                   </div>
 
                   <div className="rounded-lg border bg-card/60 p-4 space-y-2">
-                    <h5 className="font-semibold text-sm">Monitoring Frequency</h5>
+                    <h5 className="font-semibold text-sm">
+                      Monitoring Frequency
+                    </h5>
                     <p className="text-muted-foreground">
                       Current frequency:{" "}
                       <span className="font-semibold text-foreground capitalize">
@@ -465,7 +487,8 @@ export function SiteDetailsDrawer({
                       </span>
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      Continuous background workers crawl sitemaps and pages according to this cadence.
+                      Continuous background workers crawl sitemaps and pages
+                      according to this cadence.
                     </p>
                   </div>
                 </TabsContent>

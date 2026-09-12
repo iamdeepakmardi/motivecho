@@ -20,4 +20,9 @@ export default defineConfig([
     ],
   },
   ...next,
+  {
+    rules: {
+      "react-hooks/set-state-in-effect": "warn",
+    },
+  },
 ]);

@@ -13,11 +13,11 @@ describe("RBAC Authorization Decoupling", () => {
   });
 
   it("identifies configured superadmin email regardless of tenant role", () => {
-    process.env.SUPERADMIN_EMAILS = "deepak@iamdeepakmardi.xyz,admin@competitorradar.io";
+    process.env.SUPERADMIN_EMAILS = "deepak@iamdeepakmardi.xyz,admin@motivecho.com";
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
 
     expect(isSuperAdminUser({ email: "deepak@iamdeepakmardi.xyz", role: "user" })).toBe(true);
-    expect(isSuperAdminUser({ email: "admin@competitorradar.io", role: "admin" })).toBe(true);
+    expect(isSuperAdminUser({ email: "admin@motivecho.com", role: "admin" })).toBe(true);
     expect(isSuperAdminUser({ email: "DEEPAK@iamdeepakmardi.xyz" })).toBe(true);
   });
 

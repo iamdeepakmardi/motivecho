@@ -78,7 +78,7 @@ function LoginForm() {
       toast.success("Signed in successfully", {
         description: data.isSuperAdmin
           ? "Welcome to Motivecho Platform Governance Console."
-          : "Welcome back to Competitor Radar.",
+          : "Welcome back to Motivecho.",
       });
 
       // If logging into admin context or user is superadmin and redirect was generic /app/overview
@@ -167,7 +167,7 @@ function LoginForm() {
           <>
             <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
             <p className="text-muted-foreground text-sm">
-              Sign in to your Competitor Radar workspace
+              Sign in to your Motivecho workspace
             </p>
           </>
         )}

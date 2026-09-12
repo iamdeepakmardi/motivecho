@@ -1,5 +1,5 @@
 /**
- * Structured Telemetry & Logger Utility for Competitor Radar
+ * Structured Telemetry & Logger Utility for Motivecho
  */
 
 export type LogLevel = "debug" | "info" | "warn" | "error";

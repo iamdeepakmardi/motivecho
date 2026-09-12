@@ -210,7 +210,7 @@ export default function Settings() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `competitor-radar-export-${new Date().toISOString().split("T")[0]}.json`;
+      a.download = `motivecho-export-${new Date().toISOString().split("T")[0]}.json`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);

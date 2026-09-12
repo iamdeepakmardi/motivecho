@@ -36,7 +36,7 @@ export default function NotFound() {
       </div>
 
       <div className="mt-16 text-xs text-muted-foreground font-mono">
-        Competitor Radar Autonomous Intelligence Engine
+        Motivecho Autonomous Intelligence Engine
       </div>
     </div>
   );

@@ -61,15 +61,16 @@ export function CrawlTelemetryFeed({
           Crawl Execution Telemetry &amp; Snapshots ({snapshots.length})
         </h4>
         <p className="text-xs text-muted-foreground">
-          Historical DOM capture checkpoints and visual hashes recorded by
-          the 24/7 Radar Vault engine.
+          Historical DOM capture checkpoints and visual hashes recorded by the
+          24/7 Radar Vault engine.
         </p>
       </div>
 
       {snapshots.length === 0 ? (
         <div className="rounded-md border border-dashed py-12 text-center text-xs text-muted-foreground">
           <Clock className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50 animate-pulse" />
-          No crawl runs recorded yet for {domain}. Trigger a live sync to capture the initial baseline checkpoint.
+          No crawl runs recorded yet for {domain}. Trigger a live sync to
+          capture the initial baseline checkpoint.
         </div>
       ) : (
         <div className="space-y-2">
@@ -100,7 +101,9 @@ export function CrawlTelemetryFeed({
                   </div>
 
                   <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-mono">
-                    <span className="truncate">Hash: {snap.rawHtmlHash.slice(0, 20)}...</span>
+                    <span className="truncate">
+                      Hash: {snap.rawHtmlHash.slice(0, 20)}...
+                    </span>
                     <button
                       type="button"
                       onClick={() => handleCopyHash(snap.rawHtmlHash)}
@@ -113,7 +116,9 @@ export function CrawlTelemetryFeed({
                         <Copy className="h-3 w-3" />
                       )}
                     </button>
-                    <span className="text-[10px] text-muted-foreground">({exactTime})</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      ({exactTime})
+                    </span>
                   </div>
                 </div>
 
@@ -123,17 +128,25 @@ export function CrawlTelemetryFeed({
                       variant="outline"
                       size="sm"
                       className="h-7 text-[11px] gap-1.5"
-                      onClick={() => setSelectedScreenshot(snap.screenshotUrl || null)}
+                      onClick={() =>
+                        setSelectedScreenshot(snap.screenshotUrl || null)
+                      }
                     >
                       <Camera className="h-3 w-3 text-primary" />
                       Screenshot
                     </Button>
                   ) : (
-                    <Badge variant="secondary" className="text-[10px] text-muted-foreground">
+                    <Badge
+                      variant="secondary"
+                      className="text-[10px] text-muted-foreground"
+                    >
                       DOM text-only
                     </Badge>
                   )}
-                  <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-500/20 bg-emerald-500/10">
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] text-emerald-600 border-emerald-500/20 bg-emerald-500/10"
+                  >
                     <CheckCircle2 className="h-2.5 w-2.5 mr-1" />
                     Verified
                   </Badge>
@@ -158,6 +171,7 @@ export function CrawlTelemetryFeed({
           </DialogHeader>
           <div className="mt-2 rounded-lg border bg-muted/40 overflow-hidden max-h-[70vh] overflow-y-auto">
             {selectedScreenshot && (
+              /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={selectedScreenshot}
                 alt={`Screenshot for ${domain}`}

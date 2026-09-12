@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { PricingTable } from "@/components/marketing/PricingTable";
 
 export const metadata = {
-  title: "Pricing Plans — Free & Pro Intelligence | Competitor Radar",
+  title: "Pricing Plans — Free & Pro Intelligence | Motivecho",
   description:
     "Simple, transparent pricing for 24/7 autonomous competitor tracking. Start free or upgrade to Pro with 50% discount.",
 };

@@ -165,7 +165,7 @@ export async function requireAuth(req?: Request): Promise<ServerSession> {
 }
 
 /**
- * Checks if a user is a Platform Superadmin (operator of Competitor Radar).
+ * Checks if a user is a Platform Superadmin (operator of Motivecho).
  * Allows access to the cross-tenant /admin console and /api/admin/* endpoints.
  */
 export function isSuperAdminUser(user: { email: string; role?: string }): boolean {

@@ -19,7 +19,7 @@ export interface SessionPayload extends SessionUser {
 
 import { getSessionSecret } from "./secret";
 
-export const SESSION_COOKIE_NAME = "competitor_radar_session";
+export const SESSION_COOKIE_NAME = "motivecho_session";
 
 function getSecret(): string {
   return getSessionSecret();

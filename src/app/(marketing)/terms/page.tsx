@@ -1,8 +1,8 @@
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | Competitor Radar",
-  description: "Terms and conditions governing your use of the Competitor Radar platform.",
+  title: "Terms of Service | Motivecho",
+  description: "Terms and conditions governing your use of the Motivecho platform.",
 };
 
 export default function TermsOfService() {
@@ -21,14 +21,14 @@ export default function TermsOfService() {
         <section className="space-y-3">
           <h2 className="text-xl font-semibold text-foreground">1. Acceptance of Terms</h2>
           <p className="text-muted-foreground">
-            By creating an account or accessing Competitor Radar (&quot;the Platform&quot;), you agree to be bound by these Terms of Service. If you are entering into this agreement on behalf of a company or legal entity, you represent that you possess the authority to bind such entity.
+            By creating an account or accessing Motivecho (&quot;the Platform&quot;), you agree to be bound by these Terms of Service. If you are entering into this agreement on behalf of a company or legal entity, you represent that you possess the authority to bind such entity.
           </p>
         </section>
 
         <section className="space-y-3">
           <h2 className="text-xl font-semibold text-foreground">2. Permitted Use & Scraping Policy</h2>
           <p className="text-muted-foreground">
-            Competitor Radar provides automated public website observation and AI-synthesized change reporting. You agree to utilize the Platform solely for lawful business intelligence purposes in compliance with all applicable laws and regulations.
+            Motivecho provides automated public website observation and AI-synthesized change reporting. You agree to utilize the Platform solely for lawful business intelligence purposes in compliance with all applicable laws and regulations.
           </p>
           <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
             <li>You will not configure the Platform to monitor private, non-public, or credential-protected endpoints.</li>
@@ -54,7 +54,7 @@ export default function TermsOfService() {
         <section className="space-y-3">
           <h2 className="text-xl font-semibold text-foreground">5. Limitation of Liability</h2>
           <p className="text-muted-foreground">
-            To the maximum extent permitted by law, Competitor Radar and its operators shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of profits or revenues resulting from your use of or inability to use the Service.
+            To the maximum extent permitted by law, Motivecho and its operators shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of profits or revenues resulting from your use of or inability to use the Service.
           </p>
         </section>
 
@@ -69,8 +69,8 @@ export default function TermsOfService() {
           <h2 className="text-xl font-semibold text-foreground">7. Contact</h2>
           <p className="text-muted-foreground">
             For questions concerning these Terms, contact our legal team at{" "}
-            <a href="mailto:legal@competitorradar.io" className="text-primary hover:underline font-medium">
-              legal@competitorradar.io
+            <a href="mailto:legal@motivecho.com" className="text-primary hover:underline font-medium">
+              legal@motivecho.com
             </a>.
           </p>
         </section>

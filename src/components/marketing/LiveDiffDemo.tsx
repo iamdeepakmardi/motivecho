@@ -97,7 +97,7 @@ export function LiveDiffDemo() {
             <div className="w-3 h-3 rounded-full bg-emerald-500/80" />
           </div>
           <span className="text-xs font-mono text-muted-foreground">
-            competitor-radar://diff-inspector/live-feed
+            motivecho://diff-inspector/live-feed
           </span>
         </div>
 

@@ -3,8 +3,8 @@ import { Badge } from "@/components/ui/badge";
 import { Sparkles, Zap, Shield, Globe } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Changelog | Competitor Radar",
-  description: "Product updates, new features, and improvements shipped to Competitor Radar.",
+  title: "Changelog | Motivecho",
+  description: "Product updates, new features, and improvements shipped to Motivecho.",
 };
 
 const entries = [
@@ -64,7 +64,7 @@ export default function ChangelogPage() {
           Changelog
         </h1>
         <p className="text-lg text-muted-foreground">
-          Follow the latest features, engine enhancements, and security updates shipped to Competitor Radar.
+          Follow the latest features, engine enhancements, and security updates shipped to Motivecho.
         </p>
       </div>
 

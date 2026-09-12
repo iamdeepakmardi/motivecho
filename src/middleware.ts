@@ -12,7 +12,7 @@ export async function middleware(request: NextRequest) {
     session = await verifySessionToken(sessionCookie.value);
   }
 
-  // Detect admin subdomain (e.g. admin.competitorradar.io, admin.localhost:3000, admin.localhost)
+  // Detect admin subdomain (e.g. admin.motivecho.com, admin.localhost:3000, admin.localhost)
   const isAdminSubdomain =
     host.startsWith("admin.") ||
     host.startsWith("admin-") ||
@@ -25,7 +25,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/reset-password";
 
   // ---------------------------------------------------------------------------
-  // Case A: Request is on the Admin Subdomain (e.g. admin.competitorradar.io)
+  // Case A: Request is on the Admin Subdomain (e.g. admin.motivecho.com)
   // ---------------------------------------------------------------------------
   const configuredEmails = [
     process.env.SUPERADMIN_EMAIL,
@@ -49,7 +49,7 @@ export async function middleware(request: NextRequest) {
     : false;
 
   // ---------------------------------------------------------------------------
-  // Case A: Request is on the Admin Subdomain (e.g. admin.competitorradar.io)
+  // Case A: Request is on the Admin Subdomain (e.g. admin.motivecho.com)
   // ---------------------------------------------------------------------------
   if (isAdminSubdomain) {
     // 1. If unauthenticated, allow /login directly on the admin subdomain or redirect to it
@@ -118,7 +118,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // ---------------------------------------------------------------------------
-  // Case B: Request is on the Main Domain (e.g. competitorradar.io / localhost:3000)
+  // Case B: Request is on the Main Domain (e.g. motivecho.com / localhost:3000)
   // ---------------------------------------------------------------------------
 
   // 1. If user navigates to /admin/* on the main domain, redirect to the Admin Subdomain

@@ -1,8 +1,8 @@
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | Competitor Radar",
-  description: "Learn how Competitor Radar collects, uses, and safeguards your information.",
+  title: "Privacy Policy | Motivecho",
+  description: "Learn how Motivecho collects, uses, and safeguards your information.",
 };
 
 export default function PrivacyPolicy() {
@@ -21,7 +21,7 @@ export default function PrivacyPolicy() {
         <section className="space-y-3">
           <h2 className="text-xl font-semibold text-foreground">1. Overview</h2>
           <p className="text-muted-foreground">
-            Competitor Radar (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;) is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your personal information when you use our web application, intelligence APIs, and automated competitor monitoring services (collectively, the &quot;Service&quot;).
+            Motivecho (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;) is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your personal information when you use our web application, intelligence APIs, and automated competitor monitoring services (collectively, the &quot;Service&quot;).
           </p>
         </section>
 
@@ -63,8 +63,8 @@ export default function PrivacyPolicy() {
           <h2 className="text-xl font-semibold text-foreground">6. Your Rights (GDPR / CCPA)</h2>
           <p className="text-muted-foreground">
             Depending on your jurisdiction, you possess rights to access, rectify, port, or request deletion of your personal data. You may exercise these rights at any time by contacting us at{" "}
-            <a href="mailto:privacy@competitorradar.io" className="text-primary hover:underline font-medium">
-              privacy@competitorradar.io
+            <a href="mailto:privacy@motivecho.com" className="text-primary hover:underline font-medium">
+              privacy@motivecho.com
             </a>.
           </p>
         </section>
@@ -73,8 +73,8 @@ export default function PrivacyPolicy() {
           <h2 className="text-xl font-semibold text-foreground">7. Contact Information</h2>
           <p className="text-muted-foreground">
             If you have questions or concerns regarding this Privacy Policy, please email us at{" "}
-            <a href="mailto:legal@competitorradar.io" className="text-primary hover:underline font-medium">
-              legal@competitorradar.io
+            <a href="mailto:legal@motivecho.com" className="text-primary hover:underline font-medium">
+              legal@motivecho.com
             </a>.
           </p>
         </section>

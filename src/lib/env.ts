@@ -17,7 +17,7 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().default("gemini-2.0-flash"),
 
   RESEND_API_KEY: z.string().optional(),
-  RESEND_FROM_EMAIL: z.string().default("Competitor Radar <alerts@iamdeepakmardi.xyz>"),
+  RESEND_FROM_EMAIL: z.string().default("Motivecho <alerts@iamdeepakmardi.xyz>"),
   ALERT_EMAIL: z.string().optional(),
   CONTACT_EMAIL: z.string().optional(),
 

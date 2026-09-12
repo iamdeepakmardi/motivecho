@@ -275,14 +275,14 @@ export async function POST(request: Request) {
     const acceptInviteUrl = `${appUrl}/accept-invite?token=${inviteToken}&email=${encodeURIComponent(normalizedEmail)}`;
     const fromEmail =
       process.env.RESEND_FROM_EMAIL ||
-      "Competitor Radar <alerts@iamdeepakmardi.xyz>";
+      "Motivecho <alerts@iamdeepakmardi.xyz>";
 
     if (resend) {
       try {
         await resend.emails.send({
           from: fromEmail,
           to: normalizedEmail,
-          subject: `👋 You've been invited to join ${session.user.name}'s workspace on Competitor Radar`,
+          subject: `👋 You've been invited to join ${session.user.name}'s workspace on Motivecho`,
           html: `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 28px; color: #111; max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0;">
               <h2 style="color: #0f172a; margin-top: 0;">Workspace Invitation</h2>
@@ -294,7 +294,7 @@ export async function POST(request: Request) {
               </div>
               <p style="font-size: 13px; color: #64748b;">If the button does not work, copy and paste this link into your browser:<br/><a href="${acceptInviteUrl}" style="color: #6366f1;">${acceptInviteUrl}</a></p>
               <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
-              <p style="font-size: 12px; color: #94a3b8;">Competitor Radar Intelligence Engine • Automated Security Notification</p>
+              <p style="font-size: 12px; color: #94a3b8;">Motivecho Intelligence Engine • Automated Security Notification</p>
             </div>
           `,
         });

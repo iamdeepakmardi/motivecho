@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     const recipientEmail =
       process.env.CONTACT_EMAIL ||
       process.env.ALERT_EMAIL ||
-      "team@competitorradar.io";
+      "team@motivecho.com";
     const fromEmail = getFromEmail();
 
     const resend = getResendClient();

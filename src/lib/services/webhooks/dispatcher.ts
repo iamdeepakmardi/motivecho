@@ -52,7 +52,7 @@ export async function sendDiscordWebhook(
       },
     ],
     footer: {
-      text: "Competitor Radar Intelligence Engine",
+      text: "Motivecho Intelligence Engine",
     },
     timestamp: new Date().toISOString(),
   };
@@ -62,7 +62,7 @@ export async function sendDiscordWebhook(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        username: "Competitor Radar",
+        username: "Motivecho",
         embeds: [embed],
       }),
       signal: AbortSignal.timeout(8000),

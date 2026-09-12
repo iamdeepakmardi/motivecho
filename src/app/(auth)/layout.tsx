@@ -13,7 +13,7 @@ export default function AuthLayout({
         className="absolute top-8 left-8 flex items-center space-x-2"
       >
         <Radar className="h-5 w-5 text-primary" />
-        <span className="font-semibold tracking-tight">Competitor Radar</span>
+        <span className="font-semibold tracking-tight">Motivecho</span>
       </Link>
       <div className="w-full max-w-lg">{children}</div>
     </div>

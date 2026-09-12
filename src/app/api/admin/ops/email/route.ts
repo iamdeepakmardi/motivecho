@@ -114,7 +114,7 @@ export async function POST(request: Request) {
         changeType: "pricing",
         impact: "high",
         aiExplanation:
-          "This is an operational test dispatch triggered from the Competitor Radar Admin Console to verify production Resend delivery headers, SPF, DKIM, and DMARC compliance.",
+          "This is an operational test dispatch triggered from the Motivecho Admin Console to verify production Resend delivery headers, SPF, DKIM, and DMARC compliance.",
         whyItMatters:
           "Verifies that real-time alert delivery pipeline is active and unblocked for mission-critical notifications.",
         recommendedAction:

@@ -67,7 +67,7 @@ export function AppSidebar() {
       <div className="p-4 md:p-6 flex items-center gap-2 shrink-0">
         <Radar className="h-6 w-6 text-primary" />
         <span className="font-semibold tracking-tight text-lg">
-          Competitor Radar
+          Motivecho
         </span>
       </div>
 

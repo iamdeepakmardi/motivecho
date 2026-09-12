@@ -132,7 +132,7 @@ export async function DELETE(request: Request) {
 
     // Clear session cookie
     response.cookies.set({
-      name: "competitor_radar_session",
+      name: "motivecho_session",
       value: "",
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

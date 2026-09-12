@@ -133,18 +133,18 @@ export async function POST(request: Request) {
           await resend.emails.send({
             from: fromEmail,
             to: email,
-            subject: "🔐 Reset your Competitor Radar password",
+            subject: "🔐 Reset your Motivecho password",
             html: `
               <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #111; max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px;">
                 <h2 style="color: #0f172a; margin-top: 0;">Password Reset Request</h2>
                 <p>Hi ${user.name},</p>
-                <p>We received a request to reset your password for your Competitor Radar workspace account.</p>
+                <p>We received a request to reset your password for your Motivecho workspace account.</p>
                 <div style="margin: 24px 0;">
                   <a href="${resetUrl}" style="background-color: #6366f1; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600; display: inline-block;">Reset Password</a>
                 </div>
                 <p style="font-size: 13px; color: #64748b;">This link is valid for 60 minutes. If you did not request a password reset, you can safely ignore this email.</p>
                 <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
-                <p style="font-size: 12px; color: #94a3b8;">Competitor Radar Intelligence Engine • Automated Security Notification</p>
+                <p style="font-size: 12px; color: #94a3b8;">Motivecho Intelligence Engine • Automated Security Notification</p>
               </div>
             `,
           });

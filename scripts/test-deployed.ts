@@ -1,8 +1,8 @@
 import { createSessionToken } from "../src/lib/auth/session";
 
-process.env.SESSION_SECRET = "competitor-radar-production-jwt-secret-key-32-chars-long";
+process.env.SESSION_SECRET = "motivecho-production-jwt-secret-key-32-chars-long";
 
-const TARGET_HOST = process.env.TEST_HOST || "https://competitor-radar.deepakmardi22.workers.dev";
+const TARGET_HOST = process.env.TEST_HOST || "https://motivecho.deepakmardi22.workers.dev";
 const CUSTOM_DOMAIN = "https://motivecho.com";
 const ADMIN_DOMAIN = "https://admin.motivecho.com";
 
@@ -22,7 +22,7 @@ async function main() {
 
   const headers = {
     "Authorization": `Bearer ${token}`,
-    "Cookie": `competitor_radar_session=${token}`,
+    "Cookie": `motivecho_session=${token}`,
     "Content-Type": "application/json",
   };
 

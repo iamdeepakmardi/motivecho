@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
 
-const COOKIE_CONSENT_KEY = "competitor_radar_cookie_consent";
+const COOKIE_CONSENT_KEY = "motivecho_cookie_consent";
 
 export function CookieConsent() {
   const [visible, setVisible] = useState(false);
