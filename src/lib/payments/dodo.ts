@@ -38,12 +38,44 @@ export const PRO_PLAN_CONFIG = {
     process.env.NEXT_PUBLIC_DODO_PRODUCT_ID ||
     process.env.DODO_PAYMENTS_PRODUCT_ID ||
     "pdt_pro_radar_vault",
-  name: "Pro Intelligence",
-  basePriceUsd: 49,
-  discountPercentage: 50,
-  discountedPriceUsd: 24.5,
+  name: "Growth Intelligence",
+  basePriceUsd: 199,
+  discountPercentage: 0,
+  discountedPriceUsd: 199,
   billingInterval: "month",
-  maxCompetitors: 15,
+  maxCompetitors: 25,
+};
+
+export const PRICING_TIERS = {
+  starter: {
+    name: "Starter",
+    priceUsd: 49,
+    maxDomains: 5,
+    frequency: "Daily automated crawls",
+    target: "Indie founders & solo builders",
+  },
+  growth: {
+    name: "Growth",
+    priceUsd: 199,
+    maxDomains: 25,
+    frequency: "Hourly crawls + Slack integration",
+    target: "Series A & B scaling startups",
+    popular: true,
+  },
+  scale: {
+    name: "Scale",
+    priceUsd: 799,
+    maxDomains: 100,
+    frequency: "Real-time crawls + CRM & API",
+    target: "High-growth scale-ups",
+  },
+  enterprise: {
+    name: "Enterprise",
+    priceUsd: "Custom",
+    maxDomains: "Unlimited",
+    frequency: "Custom SLAs + SSO & SAML",
+    target: "Public companies & large enterprises",
+  },
 };
 
 export interface CreateCheckoutSessionParams {

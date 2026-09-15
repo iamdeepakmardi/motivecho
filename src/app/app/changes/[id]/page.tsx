@@ -13,11 +13,18 @@ import {
   FileText,
   CheckCircle2,
   Loader2,
+  Sparkles,
+  Zap,
+  Copy,
+  Check,
+  Send,
+  Share2,
 } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
+import { toast } from "sonner";
 import { VisualDiffViewer, ChangeTimelineEvent } from "@/components/dashboard/VisualDiffViewer";
 
 export default function ChangeDetail({
@@ -32,11 +39,67 @@ export default function ChangeDetail({
   const [directChange, setDirectChange] = useState<Change | null>(null);
   const [directComp, setDirectComp] = useState<Competitor | null>(null);
   const [loadingDirect, setLoadingDirect] = useState(true);
+  const [dispatchingSlack, setDispatchingSlack] = useState(false);
+  const [copiedBattlecard, setCopiedBattlecard] = useState(false);
 
   const storedChange = changes.find((c) => c.id === id);
   const change = storedChange || directChange;
   const storedComp = competitors.find((c) => c?.id === change?.competitorId);
   const comp = storedComp || directComp;
+
+  const handlePushSlack = async () => {
+    if (!change) return;
+    setDispatchingSlack(true);
+    try {
+      const res = await fetch(`/api/changes/${change.id}/dispatch-slack`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success("Battlecard pushed to Slack!", {
+          description: "Posted directly to your configured sales channel.",
+        });
+      } else {
+        toast.error("Slack dispatch failed", {
+          description: data.error || "Please check your Slack settings.",
+        });
+      }
+    } catch {
+      toast.error("Network error pushing to Slack.");
+    } finally {
+      setDispatchingSlack(false);
+    }
+  };
+
+  const handleCopyBattlecard = async () => {
+    if (!change || !comp) return;
+    const battlecardMarkdown = `⚔️ MOTIVECHO SALES BATTLECARD
+Competitor: ${comp.name} (${comp.domain})
+Detected Move: ${change.title}
+Threat Score: ${change.threatScore || 85}/100
+
+🧠 MOTIVE DECODED:
+${change.motiveDecoded || change.whyItMatters}
+
+🎯 SALES COUNTER-SCRIPT & OBJECTION PLAY:
+${change.salesCounterScript || change.recommendedAction}
+
+🛡️ RECOMMENDED COUNTER-MOVE:
+${change.counterMove || change.recommendedAction}
+
+Inspect Battlecard: ${window.location.origin}/battlecards/${change.id}`;
+
+    try {
+      await navigator.clipboard.writeText(battlecardMarkdown);
+      setCopiedBattlecard(true);
+      toast.success("Battlecard copied to clipboard!", {
+        description: "Formatted for Slack, email, or CRM deal notes.",
+      });
+      setTimeout(() => setCopiedBattlecard(false), 2000);
+    } catch {
+      toast.error("Failed to copy to clipboard.");
+    }
+  };
 
   // Sibling changes for this competitor to power date selector
   const siblingChanges: ChangeTimelineEvent[] = useMemo(() => {
@@ -152,14 +215,62 @@ export default function ChangeDetail({
           title={change.title}
           description={`Detected on ${format(new Date(change.detectedAt), "MMM d, yyyy 'at' h:mm a")} • ${comp.name}`}
           action={
-            <Button asChild variant="outline">
-              <a href={change.sourceUrl} target="_blank" rel="noreferrer">
-                View Source <ExternalLink className="ml-2 h-4 w-4" />
-              </a>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild size="sm" className="gap-1.5 font-medium">
+                <Link href={`/battlecards/${change.id}`} target="_blank">
+                  <Zap className="h-3.5 w-3.5" />
+                  Open Battlecard
+                  <ExternalLink className="h-3 w-3 ml-0.5" />
+                </Link>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCopyBattlecard}
+                className="gap-1.5 text-xs"
+              >
+                {copiedBattlecard ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedBattlecard ? "Copied" : "Copy"}
+              </Button>
+              <Button
+                size="sm"
+                onClick={handlePushSlack}
+                disabled={dispatchingSlack}
+                className="gap-1.5 text-xs bg-[#4A154B] hover:bg-[#611f69] text-white border-none"
+              >
+                {dispatchingSlack ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Send className="h-3.5 w-3.5" />
+                )}
+                Slack
+              </Button>
+              <Button asChild variant="ghost" size="sm">
+                <a href={change.sourceUrl} target="_blank" rel="noreferrer">
+                  Source <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
+                </a>
+              </Button>
+            </div>
           }
         />
-        <div className="flex gap-2 mt-2">
+        <div className="flex flex-wrap items-center gap-2 mt-2">
+          <Badge
+            variant="outline"
+            className={`font-semibold uppercase tracking-wider text-xs px-2.5 py-0.5 ${
+              (change.threatScore || 85) > 75
+                ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+                : (change.threatScore || 60) > 40
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+            }`}
+          >
+            <ShieldAlert className="h-3 w-3 mr-1 inline" />
+            Threat: {change.threatScore || (change.impact === "high" ? 88 : change.impact === "medium" ? 62 : 35)}/100
+          </Badge>
           <Badge
             variant={
               change.impact === "high"
@@ -301,6 +412,18 @@ export default function ChangeDetail({
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
+              {/* Motive Decoded Callout */}
+              <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 dark:bg-purple-950/20 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                  <Sparkles className="h-4 w-4" />
+                  Competitor Motive Decoded (The &quot;Why&quot;)
+                </div>
+                <p className="text-sm font-medium text-foreground leading-relaxed">
+                  {change.motiveDecoded ||
+                    `${comp.name} executed this move to address pipeline velocity and reposition their offering against agile competitors.`}
+                </p>
+              </div>
+
               <div>
                 <h4 className="font-semibold mb-1 text-primary">
                   What changed & AI Explanation
@@ -329,18 +452,84 @@ export default function ChangeDetail({
           </Card>
         </div>
 
+        {/* Right Column: Turnkey Sales Battlecard & Objection Handling */}
         <div className="space-y-6">
-          <Card className="bg-primary/5 border-primary/20">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5 text-primary" />
-                Recommended Action
-              </CardTitle>
+          <Card className="border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-950/20 shadow-sm">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-base text-emerald-600 dark:text-emerald-400">
+                  <Zap className="h-5 w-5" />
+                  Sales Counter-Script
+                </CardTitle>
+                <Badge className="bg-emerald-600 text-white text-[10px]">
+                  Turnkey Play
+                </Badge>
+              </div>
             </CardHeader>
-            <CardContent>
-              <p className="text-sm font-medium">{change.recommendedAction}</p>
-              <div className="mt-6 pt-6 border-t border-primary/10">
-                <Button className="w-full">Create Sales Play</Button>
+            <CardContent className="space-y-4">
+              <div className="p-3.5 rounded-xl border border-emerald-500/20 bg-background/90 space-y-2 shadow-inner">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                  AE Talking Points & Objection Handler
+                </span>
+                <p className="text-xs md:text-sm font-medium italic text-foreground leading-relaxed">
+                  &ldquo;
+                  {change.salesCounterScript ||
+                    `When the prospect mentions ${comp.name}'s update, highlight that our solution provides enterprise durability, compliance guarantees, and direct support without unbundled fees.`}
+                  &rdquo;
+                </p>
+              </div>
+
+              <div>
+                <h5 className="text-xs font-semibold text-muted-foreground uppercase mb-1">
+                  Strategic Counter-Move
+                </h5>
+                <p className="text-xs text-foreground font-medium leading-relaxed">
+                  {change.counterMove || change.recommendedAction}
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-emerald-500/20">
+                <Button
+                  size="sm"
+                  className="w-full text-xs gap-1.5 bg-[#4A154B] hover:bg-[#611f69] text-white border-none shadow-sm"
+                  onClick={handlePushSlack}
+                  disabled={dispatchingSlack}
+                >
+                  {dispatchingSlack ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5" />
+                  )}
+                  Push Battlecard to Slack
+                </Button>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full text-xs gap-1.5"
+                  onClick={handleCopyBattlecard}
+                >
+                  {copiedBattlecard ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedBattlecard ? "Copied to Clipboard!" : "Copy Battlecard Markdown"}
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="w-full text-xs gap-1.5"
+                  asChild
+                >
+                  <Link href={`/battlecards/${change.id}`} target="_blank">
+                    <Share2 className="h-3.5 w-3.5" />
+                    Open Public Shareable Battlecard
+                    <ExternalLink className="h-3 w-3 ml-auto opacity-70" />
+                  </Link>
+                </Button>
               </div>
             </CardContent>
           </Card>

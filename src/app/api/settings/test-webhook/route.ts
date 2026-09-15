@@ -29,16 +29,24 @@ export async function POST(request: Request) {
       competitorName: "Stripe",
       domain: "stripe.com",
       changeTitle:
-        "Live Webhook Test: Intelligence Alert Delivered Successfully",
+        "Updated Enterprise Checkout Pricing & Volume Tier Add-ons",
       changeType: "pricing",
       impact: "high",
+      threatScore: 88,
+      motiveDecoded:
+        "Reacting to self-serve churn in mid-market accounts by unbundling premium fraud detection & dedicated support into separate line-item fees.",
+      salesCounterScript:
+        'When prospect brings up Stripe\'s lower entry rate: "Notice that their base rate excludes custom routing and 24/7 phone support. We provide full compliance, dedicated SLA, and zero surcharge fees out of the box."',
+      counterMove:
+        "Equip sales engineering with transparent TCO comparison table showing hidden add-on costs.",
       aiExplanation:
-        "This is an automated test broadcast from your Motivecho notification settings.",
+        "Stripe restructured their enterprise processing fees and added new line items for premium fraud prevention tools.",
       whyItMatters:
-        "Verifies that your incoming webhook pipeline is active and formatted correctly.",
+        "Provides an immediate opening to position against hidden fees on your upcoming renewal calls.",
       recommendedAction:
-        "No action required. Your alerts are ready to stream live.",
+        "Distribute updated sales battlecard to SDRs handling Stripe comparisons.",
       changeUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"}/app/overview`,
+      battlecardUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"}/battlecards/demo-stripe-pricing`,
     };
 
     let delivered = false;

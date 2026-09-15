@@ -18,6 +18,7 @@ export interface Competitor {
   domain: string;
   logoUrl?: string;
   industry: string;
+  domainType?: "competitor" | "own" | "partner" | "market_signal";
   monitoringFrequency: "hourly" | "daily" | "weekly";
   status: "active" | "paused" | "error";
   riskScore: number;
@@ -47,6 +48,10 @@ export interface Change {
   whyItMatters: string;
   competitiveImplication: string;
   recommendedAction: string;
+  motiveDecoded?: string;
+  threatScore?: number; // 0 to 100
+  salesCounterScript?: string;
+  counterMove?: string;
   impact: "low" | "medium" | "high";
   detectedAt: string;
   sourceUrl: string;

@@ -9,6 +9,10 @@ export interface ChangeAnalysisOutput {
     | "homepage"
     | "landing-page";
   impact: "low" | "medium" | "high";
+  motiveDecoded: string; // The strategic "WHY" (growth panic, downmarket defense, pricing test, enterprise push)
+  threatScore: number; // 0-100 quantitative risk score
+  salesCounterScript: string; // Ready-to-use AE objection handling script
+  counterMove: string; // Actionable product/GTM counter-move recommendation
   beforeSnippet: string;
   afterSnippet: string;
   aiExplanation: string;
@@ -56,7 +60,7 @@ export async function analyzeCompetitorChange(params: {
   ) {
     try {
       const prompt = `
-You are a Principal Competitive Intelligence Analyst.
+You are the Chief Intelligence Officer and Sales Enablement Lead at an elite B2B enterprise.
 Analyze the following change detected on competitor website ${params.competitorName} (${params.domain}).
 Page Type: ${params.pageType}
 URL: ${params.url}
@@ -71,18 +75,24 @@ Removed Content:
 ${params.removedLines.slice(0, 40).join("\n")}
 </competitor_diff>
 
+Your objective is NOT just to report what changed, but to decode their MOTIVE ("Why they did it"), calculate a Competitive Threat Score (0-100), and write a word-for-word Sales Counter-Script that an Account Executive (AE) can immediately use on live sales calls.
+
 Return a valid JSON object matching this schema (do NOT include markdown code blocks or backticks, just raw JSON):
 {
   "isMeaningfulChange": true,
   "title": "Short punchy headline of what happened",
   "type": "pricing" | "product" | "messaging" | "content" | "homepage" | "landing-page",
   "impact": "low" | "medium" | "high",
+  "threatScore": 85,
+  "motiveDecoded": "Unfiltered strategic analysis of WHY the competitor made this move (e.g. growth panic, downmarket churn defense, pricing test, aggressive enterprise up-market push)",
+  "salesCounterScript": "When prospect mentions this change or objects, respond: \\"...specific talking points exposing competitor weaknesses or hidden trade-offs...\\"",
+  "counterMove": "Actionable counter-move for product & marketing leadership (what you should respond with)",
   "beforeSnippet": "Relevant snippet of previous text",
   "afterSnippet": "Relevant snippet of new text",
   "aiExplanation": "Clear, direct explanation of the detected update",
-  "whyItMatters": "Why this is critical context for product/marketing leadership",
+  "whyItMatters": "Why this is critical context for leadership",
   "competitiveImplication": "How this impacts deal velocity, positioning, or buyer perceptions",
-  "recommendedAction": "Actionable counter-play or sales play",
+  "recommendedAction": "Actionable sales play summary",
   "updatedHeadline": "Extracted headline if visible, or null",
   "riskScoreDelta": 5
 }
@@ -115,7 +125,14 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
               .replace(/\n?```$/, "")
               .trim();
           }
-          return JSON.parse(cleaned);
+          const parsed = JSON.parse(cleaned);
+          return {
+            ...parsed,
+            threatScore: typeof parsed.threatScore === "number" ? parsed.threatScore : (parsed.impact === "high" ? 85 : parsed.impact === "medium" ? 60 : 35),
+            motiveDecoded: parsed.motiveDecoded || "Strategic repositioning to capture category market share.",
+            salesCounterScript: parsed.salesCounterScript || "Highlight your architecture stability, comprehensive feature set, and transparent pricing in discovery calls.",
+            counterMove: parsed.counterMove || "Update sales battlecard and run targeted comparison campaign highlighting unbundled feature costs.",
+          };
         }
       }
     } catch (err) {
@@ -137,6 +154,19 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
         l.toLowerCase().includes("plan"),
     );
 
+  const threatScore = isPricing ? 88 : params.pageType === "homepage" ? 72 : 55;
+  const motiveDecoded = isPricing
+    ? `${params.competitorName} is executing an aggressive packaging shift — likely reacting to pipeline compression and attempting to capture self-serve top-of-funnel conversion by unbundling premium features.`
+    : `${params.competitorName} is repositioning their core value proposition to align with enterprise buyer demands and counter category commoditization.`;
+
+  const salesCounterScript = isPricing
+    ? `When prospect brings up ${params.competitorName}'s pricing: "Their recent price change stripped dedicated SLAs and compliance safeguards into expensive add-on tiers. We deliver complete enterprise reliability without hidden overage penalties."`
+    : `When prospect evaluates ${params.competitorName}: "Notice how their messaging focuses on broad claims. Ask them to demonstrate actual production throughput and edge uptime during their live demo."`;
+
+  const counterMove = isPricing
+    ? `Launch a Total Cost of Ownership (TCO) calculator highlighting hidden add-ons in ${params.competitorName}'s revised structure.`
+    : `Publish an updated feature comparison matrix proving deeper API depth and zero-lock-in export capabilities.`;
+
   return {
     isMeaningfulChange: true,
     title: isPricing
@@ -148,6 +178,10 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
         ? "messaging"
         : "product",
     impact: isPricing ? "high" : "medium",
+    threatScore,
+    motiveDecoded,
+    salesCounterScript,
+    counterMove,
     beforeSnippet:
       params.removedLines.slice(0, 5).join("\n") ||
       "Standard tier offering previous feature set.",

@@ -100,6 +100,9 @@ export const competitors = pgTable(
     domain: text("domain").notNull(),
     logoUrl: text("logo_url"),
     industry: text("industry").notNull(),
+    domainType: varchar("domain_type", { length: 32 })
+      .notNull()
+      .default("competitor"), // "competitor" | "own" | "partner" | "market_signal"
     monitoringFrequency: varchar("monitoring_frequency", { length: 32 })
       .notNull()
       .default("daily"), // "hourly" | "daily" | "weekly"
@@ -128,6 +131,7 @@ export const competitors = pgTable(
   (table) => [
     index("competitor_org_idx").on(table.orgId),
     index("competitor_domain_idx").on(table.domain),
+    index("competitor_domain_type_idx").on(table.domainType),
   ],
 );
 
@@ -234,6 +238,10 @@ export const changes = pgTable(
     whyItMatters: text("why_it_matters").notNull(),
     competitiveImplication: text("competitive_implication").notNull(),
     recommendedAction: text("recommended_action").notNull(),
+    motiveDecoded: text("motive_decoded"),
+    threatScore: integer("threat_score").notNull().default(50), // 0 to 100
+    salesCounterScript: text("sales_counter_script"),
+    counterMove: text("counter_move"),
     impact: varchar("impact", { length: 16 }).notNull().default("medium"), // "low" | "medium" | "high"
     sourceUrl: text("source_url").notNull(),
     reviewed: boolean("reviewed").notNull().default(false),
@@ -244,6 +252,7 @@ export const changes = pgTable(
   (table) => [
     index("changes_comp_idx").on(table.competitorId),
     index("changes_impact_idx").on(table.impact),
+    index("changes_threat_score_idx").on(table.threatScore),
     index("changes_detected_idx").on(table.detectedAt),
   ],
 );

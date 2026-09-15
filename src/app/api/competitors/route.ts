@@ -182,6 +182,7 @@ export async function POST(request: Request) {
         name: body.name.trim(),
         domain: cleanDomain,
         industry: body.industry.trim(),
+        domainType: body.domainType || "competitor",
         monitoringFrequency: body.monitoringFrequency || "daily",
       },
       orgId,

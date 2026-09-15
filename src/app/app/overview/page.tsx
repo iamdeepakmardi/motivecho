@@ -11,6 +11,8 @@ import {
   ArrowUpRight,
   Plus,
   Sparkles,
+  ShieldAlert,
+  Globe,
 } from "lucide-react";
 import {
   Card,
@@ -32,6 +34,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { format, subDays } from "date-fns";
+import { useMemo } from "react";
 
 export default function Overview() {
   const { competitors, changes, alerts } = useAppStore();
@@ -44,8 +47,26 @@ export default function Overview() {
   ).length;
   const unreadAlerts = alerts.filter((a) => !a.read).length;
 
+  const competitorCount = competitors.filter(
+    (c) => (c.domainType || "competitor") === "competitor",
+  ).length;
+  const ownAndPartnersCount = competitors.filter(
+    (c) => c.domainType && c.domainType !== "competitor",
+  ).length;
+
+  const avgThreatScore = useMemo(() => {
+    if (changes.length === 0) return 65;
+    const scores = changes.map(
+      (c) =>
+        c.threatScore ||
+        (c.impact === "high" ? 85 : c.impact === "medium" ? 60 : 35),
+    );
+    const sum = scores.reduce((acc, s) => acc + s, 0);
+    return Math.round(sum / scores.length);
+  }, [changes]);
+
   const highImpactChanges = changes
-    .filter((c) => c.impact === "high")
+    .filter((c) => c.impact === "high" || (c.threatScore && c.threatScore >= 75))
     .sort(
       (a, b) =>
         new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
@@ -82,13 +103,13 @@ export default function Overview() {
     <div className="space-y-6">
       <PageHeader
         title="Overview"
-        description="Here's what's happening in your competitive landscape today."
+        description="Autonomous market intelligence, threat index, and sales battlecards."
         action={
           <div className="flex items-center gap-2">
             <Button asChild variant="outline">
               <Link href="/app/competitors">
                 <Plus className="h-4 w-4 mr-1.5" />
-                Add Competitor
+                Add Domain
               </Link>
             </Button>
             <Button asChild>
@@ -100,28 +121,28 @@ export default function Overview() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          title="Active Competitors"
-          value={activeCompetitors}
-          icon={<Target className="h-4 w-4" />}
-          description="currently monitored"
+          title="Threat Radar Index"
+          value={`${avgThreatScore}/100`}
+          icon={<ShieldAlert className={`h-4 w-4 ${avgThreatScore > 75 ? "text-red-500" : "text-amber-500"}`} />}
+          description={avgThreatScore > 75 ? "critical threat level" : avgThreatScore > 50 ? "elevated category move" : "stable baseline"}
         />
         <StatCard
-          title="Changes (Last 7d)"
-          value={recentChanges}
-          icon={<Activity className="h-4 w-4" />}
-          description="across tracked domains"
+          title="Monitored Domains"
+          value={competitors.length}
+          icon={<Globe className="h-4 w-4 text-primary" />}
+          description={`${competitorCount} rivals • ${ownAndPartnersCount} own/partners`}
         />
         <StatCard
-          title="High Impact Events"
+          title="High Impact Shifts"
           value={highImpactChanges.length}
-          icon={<Zap className="h-4 w-4" />}
-          description="needs review"
+          icon={<Zap className="h-4 w-4 text-amber-500" />}
+          description="requiring sales plays"
         />
         <StatCard
-          title="Unread Alerts"
-          value={unreadAlerts}
-          icon={<AlertTriangle className="h-4 w-4" />}
-          description="action required"
+          title="Sales Battlecards Ready"
+          value={changes.length}
+          icon={<Target className="h-4 w-4 text-emerald-500" />}
+          description="turnkey objection scripts"
         />
       </div>
 
@@ -268,13 +289,16 @@ export default function Overview() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle>High Impact Changes</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Zap className="h-5 w-5 text-amber-500" />
+              Armed Sales Battlecards & Critical Shifts
+            </CardTitle>
             <CardDescription>
-              Recent competitor updates requiring your attention
+              High-threat competitor moves with ready-to-dispatch objection plays
             </CardDescription>
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link href="/app/changes">View All</Link>
+            <Link href="/app/changes">View All Changes</Link>
           </Button>
         </CardHeader>
         <CardContent>
@@ -291,25 +315,42 @@ export default function Overview() {
                 const competitor = competitors.find(
                   (c) => c.id === change.competitorId,
                 );
+                const score = change.threatScore || 85;
                 return (
                   <div
                     key={change.id}
-                    className="flex items-start justify-between p-4 border rounded-lg hover:bg-muted/30 transition-colors"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border rounded-xl hover:bg-muted/30 transition-all gap-4"
                   >
-                    <div className="flex gap-4">
+                    <div className="flex gap-3">
                       <div className="mt-0.5">
-                        <Badge variant="destructive" className="capitalize">
-                          {change.impact}
+                        <Badge
+                          variant="outline"
+                          className={`font-semibold text-xs whitespace-nowrap ${
+                            score > 75
+                              ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+                              : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          Threat {score}/100
                         </Badge>
                       </div>
-                      <div>
-                        <Link
-                          href={`/app/changes/${change.id}`}
-                          className="font-semibold hover:underline"
-                        >
-                          {change.title}
-                        </Link>
-                        <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Link
+                            href={`/app/changes/${change.id}`}
+                            className="font-semibold hover:underline text-sm md:text-base"
+                          >
+                            {change.title}
+                          </Link>
+                        </div>
+
+                        {change.motiveDecoded && (
+                          <p className="text-xs text-muted-foreground line-clamp-1 italic">
+                            &quot;{change.motiveDecoded}&quot;
+                          </p>
+                        )}
+
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <span className="font-medium text-foreground">
                             {competitor?.name || "Competitor"}
                           </span>
@@ -325,11 +366,21 @@ export default function Overview() {
                         </div>
                       </div>
                     </div>
-                    <Button asChild variant="ghost" size="icon">
-                      <Link href={`/app/changes/${change.id}`}>
-                        <ArrowUpRight className="h-4 w-4" />
-                      </Link>
-                    </Button>
+
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                      <Button asChild size="sm" className="h-8 text-xs gap-1">
+                        <Link href={`/battlecards/${change.id}`} target="_blank">
+                          <Target className="h-3.5 w-3.5" />
+                          Battlecard
+                        </Link>
+                      </Button>
+                      <Button asChild variant="outline" size="sm" className="h-8 text-xs">
+                        <Link href={`/app/changes/${change.id}`}>
+                          Inspect Diff
+                          <ArrowUpRight className="h-3 w-3 ml-1" />
+                        </Link>
+                      </Button>
+                    </div>
                   </div>
                 );
               })}

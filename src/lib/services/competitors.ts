@@ -36,6 +36,7 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
           domain: r.domain,
           logoUrl: r.logo_url || undefined,
           industry: r.industry,
+          domainType: (r.domain_type || "competitor") as Competitor["domainType"],
           monitoringFrequency:
             (r.monitoring_frequency as "hourly" | "daily" | "weekly") ||
             "daily",
@@ -71,6 +72,7 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
+          domainType: (r.domainType || "competitor") as Competitor["domainType"],
           monitoringFrequency:
             (r.monitoringFrequency as "hourly" | "daily" | "weekly") || "daily",
           status: (r.status as "active" | "paused" | "error") || "active",
@@ -113,6 +115,7 @@ export async function getCompetitorById(
           domain: data.domain,
           logoUrl: data.logo_url || undefined,
           industry: data.industry,
+          domainType: (data.domain_type || "competitor") as Competitor["domainType"],
           monitoringFrequency:
             (data.monitoring_frequency as "hourly" | "daily" | "weekly") ||
             "daily",
@@ -154,6 +157,7 @@ export async function getCompetitorById(
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
+          domainType: (r.domainType || "competitor") as Competitor["domainType"],
           monitoringFrequency:
             (r.monitoringFrequency as "hourly" | "daily" | "weekly") || "daily",
           status: (r.status as "active" | "paused" | "error") || "active",
@@ -180,6 +184,7 @@ export async function createCompetitor(
     name: string;
     domain: string;
     industry: string;
+    domainType?: "competitor" | "own" | "partner" | "market_signal";
     monitoringFrequency?: "hourly" | "daily" | "weekly";
   },
   orgId: string = "default-org",
@@ -189,6 +194,7 @@ export async function createCompetitor(
     name: input.name,
     domain: input.domain.replace(/^https?:\/\//, "").replace(/\/$/, ""),
     industry: input.industry,
+    domainType: input.domainType || "competitor",
     monitoringFrequency: input.monitoringFrequency || "daily",
     status: "active",
     riskScore: 50,
@@ -223,6 +229,7 @@ export async function createCompetitor(
         name: newComp.name,
         domain: newComp.domain,
         industry: newComp.industry,
+        domain_type: newComp.domainType,
         monitoring_frequency: newComp.monitoringFrequency,
         status: newComp.status,
         risk_score: newComp.riskScore,
@@ -274,6 +281,7 @@ export async function createCompetitor(
           name: newComp.name,
           domain: newComp.domain,
           industry: newComp.industry,
+          domainType: newComp.domainType,
           monitoringFrequency: newComp.monitoringFrequency,
           status: newComp.status,
           riskScore: newComp.riskScore,

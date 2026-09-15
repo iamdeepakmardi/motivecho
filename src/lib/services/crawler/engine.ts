@@ -817,6 +817,10 @@ export async function runCompetitorCrawl(
     whyItMatters: aiOutput.whyItMatters,
     competitiveImplication: aiOutput.competitiveImplication,
     recommendedAction: aiOutput.recommendedAction,
+    motiveDecoded: aiOutput.motiveDecoded,
+    threatScore: aiOutput.threatScore,
+    salesCounterScript: aiOutput.salesCounterScript,
+    counterMove: aiOutput.counterMove,
     impact: aiOutput.impact,
     detectedAt: new Date().toISOString(),
     sourceUrl: targetUrl,
@@ -921,16 +925,22 @@ export async function runCompetitorCrawl(
             });
             if (!s) continue;
 
+            const battlecardUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"}/battlecards/${changeRecord.id}`;
             const webhookPayload = {
               competitorName,
               domain: cleanDomain,
               changeTitle: aiOutput.title,
               changeType: aiOutput.type,
               impact: aiOutput.impact,
+              threatScore: aiOutput.threatScore,
+              motiveDecoded: aiOutput.motiveDecoded,
+              salesCounterScript: aiOutput.salesCounterScript,
+              counterMove: aiOutput.counterMove,
               aiExplanation: aiOutput.aiExplanation,
               whyItMatters: aiOutput.whyItMatters,
               recommendedAction: aiOutput.recommendedAction,
               changeUrl,
+              battlecardUrl,
             };
 
             if (s.discordWebhookUrl) {

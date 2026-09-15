@@ -43,17 +43,21 @@ export default function CompetitorsList() {
   const { competitors, competitorPages, addCompetitor, deleteCompetitor } =
     useAppStore();
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<string>("all");
   const [open, setOpen] = useState(false);
   const [competitorToDelete, setCompetitorToDelete] =
     useState<Competitor | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const filteredCompetitors = competitors.filter(
-    (c) =>
+  const filteredCompetitors = competitors.filter((c) => {
+    const matchesSearch =
       c.name.toLowerCase().includes(search.toLowerCase()) ||
       c.industry.toLowerCase().includes(search.toLowerCase()) ||
-      c.domain.toLowerCase().includes(search.toLowerCase()),
-  );
+      c.domain.toLowerCase().includes(search.toLowerCase());
+    const matchesType =
+      typeFilter === "all" || (c.domainType || "competitor") === typeFilter;
+    return matchesSearch && matchesType;
+  });
 
   const handleDeleteCompetitor = async () => {
     if (!competitorToDelete) return;
@@ -85,13 +89,13 @@ export default function CompetitorsList() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Competitors"
-        description="Manage tracked companies, discover sitemap routes, and monitor changes across all pages."
+        title="Market Intelligence & Competitor Radar"
+        description="Monitor competitor moves, your own domain for drift & regressions, technology partners, and emerging market signals."
         action={
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger render={<Button />}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Competitor
+              Add Domain to Monitor
             </DialogTrigger>
             <AddCompetitorDialog
               competitors={competitors}
@@ -104,11 +108,55 @@ export default function CompetitorsList() {
         }
       />
 
+      {/* Filter Tabs for Domain Types */}
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        {[
+          { id: "all", label: "All Monitored Domains", count: competitors.length },
+          {
+            id: "competitor",
+            label: "Competitors 🎯",
+            count: competitors.filter(
+              (c) => (c.domainType || "competitor") === "competitor",
+            ).length,
+          },
+          {
+            id: "own",
+            label: "Own Sites 🏢",
+            count: competitors.filter((c) => c.domainType === "own").length,
+          },
+          {
+            id: "partner",
+            label: "Tech Partners 🤝",
+            count: competitors.filter((c) => c.domainType === "partner").length,
+          },
+          {
+            id: "market_signal",
+            label: "Market Signals 📡",
+            count: competitors.filter(
+              (c) => c.domainType === "market_signal",
+            ).length,
+          },
+        ].map((tab) => (
+          <Button
+            key={tab.id}
+            variant={typeFilter === tab.id ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => setTypeFilter(tab.id)}
+            className="text-xs h-8 gap-1.5"
+          >
+            <span>{tab.label}</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground font-mono">
+              {tab.count}
+            </span>
+          </Button>
+        ))}
+      </div>
+
       <div className="flex items-center gap-4 bg-card p-4 border rounded-lg">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search competitors or domains..."
+            placeholder="Search domains or companies..."
             className="pl-9"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -154,13 +202,30 @@ export default function CompetitorsList() {
                           {comp.name.charAt(0)}
                         </div>
                         <div>
-                          <Link
-                            href={`/app/competitors/${comp.id}`}
-                            className="font-medium hover:underline"
-                          >
-                            {comp.name}
-                          </Link>
-                          <div className="text-xs text-muted-foreground flex items-center gap-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Link
+                              href={`/app/competitors/${comp.id}`}
+                              className="font-medium hover:underline"
+                            >
+                              {comp.name}
+                            </Link>
+                            {comp.domainType === "own" && (
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/5 font-normal">
+                                Own Site 🏢
+                              </Badge>
+                            )}
+                            {comp.domainType === "partner" && (
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-purple-500/30 text-purple-600 dark:text-purple-400 bg-purple-500/5 font-normal">
+                                Partner 🤝
+                              </Badge>
+                            )}
+                            {comp.domainType === "market_signal" && (
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/5 font-normal">
+                                Signal 📡
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                             {comp.domain}
                             <a
                               href={`https://${comp.domain}`}
@@ -354,6 +419,9 @@ function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
   const [selectedDomain, setSelectedDomain] = useState("");
   const [nameInput, setNameInput] = useState("");
   const [industryInput, setIndustryInput] = useState("");
+  const [domainType, setDomainType] = useState<
+    "competitor" | "own" | "partner" | "market_signal"
+  >("competitor");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const normalized = normalizeDomainInput(domainInput);
@@ -390,6 +458,7 @@ function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
     setSelectedDomain("");
     setNameInput("");
     setIndustryInput("");
+    setDomainType("competitor");
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -404,6 +473,7 @@ function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
           name: nameInput.trim(),
           domain: selectedDomain,
           industry: industryInput.trim(),
+          domainType,
         }),
       });
       const data = await res.json();
@@ -582,6 +652,58 @@ function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
                 value={industryInput}
                 onChange={(e) => setIndustryInput(e.target.value)}
               />
+            </div>
+
+            {/* Domain Purpose Selector (Market Intelligence) */}
+            <div className="space-y-2 pt-1">
+              <Label>Domain Purpose (Market Intelligence Layer)</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  {
+                    type: "competitor",
+                    icon: "🎯",
+                    label: "Competitor",
+                    desc: "Pricing shifts, features & battlecards",
+                  },
+                  {
+                    type: "own",
+                    icon: "🏢",
+                    label: "Own Site",
+                    desc: "Regressions, copy drift & SEO traps",
+                  },
+                  {
+                    type: "partner",
+                    icon: "🤝",
+                    label: "Tech Partner",
+                    desc: "API limits, terms & partner pricing",
+                  },
+                  {
+                    type: "market_signal",
+                    icon: "📡",
+                    label: "Market Signal",
+                    desc: "VC-backed newcomers & threats",
+                  },
+                ].map((opt) => (
+                  <button
+                    key={opt.type}
+                    type="button"
+                    onClick={() => setDomainType(opt.type as any)}
+                    className={`flex flex-col items-start p-2 rounded-lg border text-left transition-all ${
+                      domainType === opt.type
+                        ? "border-primary bg-primary/10 ring-1 ring-primary"
+                        : "border-border bg-muted/40 hover:bg-muted"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <span>{opt.icon}</span>
+                      <span>{opt.label}</span>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
+                      {opt.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
