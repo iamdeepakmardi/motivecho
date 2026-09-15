@@ -6,6 +6,7 @@ import { getServerSession } from "@/lib/auth/server";
 import { createCompetitor } from "@/lib/services/competitors";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { safeWaitUntil } from "@/lib/edge/wait-until";
 
 const onboardingSchema = z.object({
   companyName: z.string().optional(),
@@ -54,28 +55,31 @@ export async function POST(request: Request) {
 
     const { companyName, industry, competitors } = parsed.data;
     const orgId = session.user.orgId || "demo-org";
-    const resolvedCompanyName = (companyName && companyName.trim()) || `${session.user.name || "My"}'s Workspace`;
+    const resolvedCompanyName =
+      (companyName && companyName.trim()) ||
+      `${session.user.name || "My"}'s Workspace`;
     const resolvedIndustry = (industry && industry.trim()) || "Technology";
 
     // 1. Update/Upsert organization profile via Supabase PostgREST (primary edge persistence)
     const supabase = getSupabaseAdmin();
     if (supabase) {
       try {
-        const { error: sbErr } = await supabase
-          .from("organizations")
-          .upsert(
-            {
-              id: orgId,
-              name: resolvedCompanyName,
-              industry: resolvedIndustry,
-              onboarding_completed: true,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "id" },
-          );
+        const { error: sbErr } = await supabase.from("organizations").upsert(
+          {
+            id: orgId,
+            name: resolvedCompanyName,
+            industry: resolvedIndustry,
+            onboarding_completed: true,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
 
         if (sbErr) {
-          console.warn("[Onboarding] Supabase organization upsert warning:", sbErr);
+          console.warn(
+            "[Onboarding] Supabase organization upsert warning:",
+            sbErr,
+          );
         }
       } catch (err) {
         console.warn("[Onboarding] Supabase update notice:", err);
@@ -133,8 +137,44 @@ export async function POST(request: Request) {
         );
         createdCompetitors.push(created);
       } catch (compErr) {
-        console.warn("[Onboarding] Failed creating competitor:", comp.name, compErr);
+        console.warn(
+          "[Onboarding] Failed creating competitor:",
+          comp.name,
+          compErr,
+        );
       }
+    }
+
+    // 5. Trigger immediate baseline crawl / screenshot capture for newly created competitors
+    if (createdCompetitors.length > 0) {
+      const crawlPromises = createdCompetitors.map(async (comp) => {
+        try {
+          const { runCompetitorCrawl } =
+            await import("@/lib/services/crawler/engine");
+          await runCompetitorCrawl({
+            competitorId: comp.id,
+            competitorName: comp.name,
+            domain: comp.domain,
+            url: `https://${comp.domain}`,
+            pageType: "homepage",
+            path: "/",
+            forceScreenshot: true,
+          });
+        } catch (crawlErr) {
+          console.warn(
+            `[Onboarding] Background baseline crawl notice for ${comp.domain}:`,
+            crawlErr,
+          );
+        }
+      });
+
+      const allCrawls = Promise.all(crawlPromises);
+      await Promise.race([
+        allCrawls,
+        new Promise((resolve) => setTimeout(resolve, 3500)),
+      ]);
+
+      safeWaitUntil(allCrawls, `onboarding-crawls-${orgId}`, 30000);
     }
 
     return NextResponse.json(
@@ -152,7 +192,12 @@ export async function POST(request: Request) {
       },
     );
   } catch (error: any) {
-    console.error("POST /api/onboarding error:", error?.message, "cause:", error?.cause);
+    console.error(
+      "POST /api/onboarding error:",
+      error?.message,
+      "cause:",
+      error?.cause,
+    );
     return NextResponse.json(
       { success: false, error: "Failed to complete onboarding" },
       { status: 500 },

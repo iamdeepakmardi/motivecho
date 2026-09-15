@@ -5,6 +5,8 @@ import { getServerSession } from "@/lib/auth/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { saveGlobalDomainPages } from "@/lib/services/vault";
 
 export async function POST(
   request: NextRequest,
@@ -36,7 +38,10 @@ export async function POST(
 
     const { id: competitorId } = await params;
 
-    const competitor = await getCompetitorById(competitorId, session.user.orgId);
+    const competitor = await getCompetitorById(
+      competitorId,
+      session.user.orgId,
+    );
     if (!competitor) {
       return NextResponse.json(
         { success: false, error: "Competitor not found" },
@@ -74,6 +79,37 @@ export async function POST(
       } catch (dbErr) {
         console.warn("[Screenshot API] DB update skipped:", dbErr);
       }
+    }
+
+    // Update Supabase PostgREST for edge persistence
+    const supabase = getSupabaseAdmin();
+    if (supabase && resolvedPageId) {
+      try {
+        await supabase
+          .from("competitor_pages")
+          .update({
+            last_screenshot_url: uploadResult.url,
+            last_crawled_at: new Date().toISOString(),
+          })
+          .eq("id", resolvedPageId);
+      } catch (sbErr) {
+        console.warn("[Screenshot API] Supabase update notice:", sbErr);
+      }
+    }
+
+    // Persist captured screenshot into Global Radar Vault Data Moat
+    try {
+      await saveGlobalDomainPages(competitor.domain, [
+        {
+          url,
+          path: "/",
+          pageType: "homepage",
+          discoveredVia: "manual",
+          lastScreenshotUrl: uploadResult.url,
+        },
+      ]);
+    } catch (vaultErr) {
+      console.warn("[Screenshot API] Vault sync notice:", vaultErr);
     }
 
     return NextResponse.json({

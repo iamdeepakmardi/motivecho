@@ -101,6 +101,13 @@ export default function OnboardingPage() {
     setCompetitors((prev) => [...prev, { name, domain }]);
     setCustomInput("");
     toast.success(`Added ${name} (${domain})`);
+
+    // Pre-warm domain in vault and start screenshot capture immediately in background
+    fetch("/api/vault/prewarm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain, name }),
+    }).catch(() => {});
   };
 
   const handleTogglePreset = (preset: CompetitorItem) => {
@@ -108,6 +115,12 @@ export default function OnboardingPage() {
       setCompetitors((prev) => prev.filter((c) => c.domain !== preset.domain));
     } else {
       setCompetitors((prev) => [...prev, preset]);
+      // Pre-warm preset domain
+      fetch("/api/vault/prewarm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain: preset.domain, name: preset.name }),
+      }).catch(() => {});
     }
   };
 
@@ -171,7 +184,8 @@ export default function OnboardingPage() {
           Set up your Motivecho
         </h1>
         <p className="text-muted-foreground text-sm max-w-md mx-auto">
-          Start tracking competitor pricing shifts, messaging updates, and product launches in real time.
+          Start tracking competitor pricing shifts, messaging updates, and
+          product launches in real time.
         </p>
       </div>
 
@@ -253,7 +267,8 @@ export default function OnboardingPage() {
             </div>
           ) : (
             <div className="p-3 rounded-xl border border-dashed text-center text-xs text-muted-foreground">
-              No competitors selected yet. Type a domain above or pick from popular suggestions below.
+              No competitors selected yet. Type a domain above or pick from
+              popular suggestions below.
             </div>
           )}
 

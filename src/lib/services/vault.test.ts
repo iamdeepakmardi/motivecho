@@ -181,5 +181,59 @@ describe("Radar Vault Admin Site & Sitemap Route Management", () => {
     expect(details.changes).toBeDefined();
     expect(details.stats.totalPages).toBeGreaterThanOrEqual(1);
   });
+
+  it("retrieves latest vault screenshot from domain pages or timeline", async () => {
+    const { getLatestVaultScreenshot, saveGlobalDomainPages } = await import("./vault");
+
+    // Initially null for unknown domain
+    const initial = await getLatestVaultScreenshot("untracked-screenshot-domain.xyz");
+    expect(initial).toBeNull();
+
+    // After adding a page with screenshot
+    await saveGlobalDomainPages("untracked-screenshot-domain.xyz", [
+      {
+        url: "https://untracked-screenshot-domain.xyz",
+        path: "/",
+        pageType: "homepage",
+        lastScreenshotUrl: "https://storage.supabase.co/mock-screenshot.webp",
+      },
+    ]);
+
+    const latest = await getLatestVaultScreenshot("untracked-screenshot-domain.xyz");
+    expect(latest).toBe("https://storage.supabase.co/mock-screenshot.webp");
+  });
+
+  it("unlocks index 0 (latest image/change) for free users monitoring a competitor", async () => {
+    const { getDomainTimeline, recordGlobalChange } = await import("./vault");
+
+    await recordGlobalChange({
+      domain: "free-tier-view-test.com",
+      title: "Latest pricing update",
+      aiExplanation: "New pricing plan introduced",
+      afterScreenshotUrl: "https://storage.supabase.co/latest-plan.webp",
+      detectedAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(), // 1 day ago
+    });
+
+    await recordGlobalChange({
+      domain: "free-tier-view-test.com",
+      title: "Older historical update",
+      aiExplanation: "Past messaging change",
+      afterScreenshotUrl: "https://storage.supabase.co/old-plan.webp",
+      detectedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 30).toISOString(), // 30 days ago
+    });
+
+    // Free user tracking date is NOW
+    const userTrackingDate = new Date();
+    const result = await getDomainTimeline("free-tier-view-test.com", userTrackingDate, false);
+
+    expect(result.changes.length).toBe(2);
+    // Index 0 (latest change) must be unlocked for free users
+    expect(result.changes[0].isLocked).toBe(false);
+    expect(result.changes[0].afterScreenshotUrl).toBe("https://storage.supabase.co/latest-plan.webp");
+
+    // Index 1 (older historical change) must be locked for free users
+    expect(result.changes[1].isLocked).toBe(true);
+    expect(result.changes[1].afterScreenshotUrl).toBeNull();
+  });
 });
 

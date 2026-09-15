@@ -103,6 +103,8 @@ export default function CompetitorDetail({
   );
   const [vaultLockedCount, setVaultLockedCount] = useState<number>(0);
   const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(false);
+  const [vaultTimelineChanges, setVaultTimelineChanges] = useState<any[]>([]);
+  const [hasAutoTriggeredCapture, setHasAutoTriggeredCapture] = useState(false);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeletingCompetitor, setIsDeletingCompetitor] = useState(false);
@@ -180,6 +182,9 @@ export default function CompetitorDetail({
                 : 0,
             );
             setIsVaultUnlocked(Boolean(data.data.isUnlocked));
+            if (Array.isArray(data.data.changes)) {
+              setVaultTimelineChanges(data.data.changes);
+            }
           }
         })
         .catch(() => {});
@@ -223,6 +228,29 @@ export default function CompetitorDetail({
       (a, b) =>
         new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
     );
+
+  const latestVaultChangeScreenshot =
+    vaultTimelineChanges.find(
+      (c) => c.afterScreenshotUrl || c.beforeScreenshotUrl,
+    )?.afterScreenshotUrl ||
+    vaultTimelineChanges.find((c) => c.beforeScreenshotUrl)
+      ?.beforeScreenshotUrl;
+
+  const displayedChanges =
+    compChanges.length > 0
+      ? compChanges
+      : vaultTimelineChanges.map((vc) => ({
+          id: vc.id,
+          competitorId: id,
+          type: vc.changeType || "messaging",
+          impact: vc.impact || "medium",
+          title: vc.title,
+          aiExplanation: vc.aiExplanation,
+          detectedAt: vc.detectedAt,
+          isLocked: Boolean(vc.isLocked),
+          afterScreenshotUrl: vc.afterScreenshotUrl,
+          beforeScreenshotUrl: vc.beforeScreenshotUrl,
+        }));
 
   // Live URL validation for manual route addition
   const validation = comp
@@ -406,7 +434,9 @@ export default function CompetitorDetail({
     const cleanPathSlug =
       validation.normalizedPath === "/" || !validation.normalizedPath
         ? "root"
-        : validation.normalizedPath.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+        : validation.normalizedPath
+            .replace(/^\//, "")
+            .replace(/[^a-zA-Z0-9]/g, "_") || "root";
     const pageId = `page-${comp.id}-${cleanPathSlug}`;
     const initialScreenshot = "";
 
@@ -457,6 +487,50 @@ export default function CompetitorDetail({
     setInputUrl("");
     setAddPageOpen(false);
   };
+
+  // Auto-sync vault screenshot to competitor page if available
+  useEffect(() => {
+    if (
+      comp?.id &&
+      activePreviewPage &&
+      !activePreviewPage.lastScreenshotUrl &&
+      latestVaultChangeScreenshot
+    ) {
+      updatePageScreenshot(
+        comp.id,
+        activePreviewPage.id,
+        latestVaultChangeScreenshot,
+      );
+    }
+  }, [
+    comp?.id,
+    activePreviewPage,
+    latestVaultChangeScreenshot,
+    updatePageScreenshot,
+  ]);
+
+  // Auto-capture screenshot if no screenshot exists yet
+  useEffect(() => {
+    if (
+      comp?.id &&
+      activePreviewPage &&
+      !activePreviewPage.lastScreenshotUrl &&
+      !latestVaultChangeScreenshot &&
+      !isRetakingScreenshot &&
+      !hasAutoTriggeredCapture &&
+      !loadingDirect
+    ) {
+      setHasAutoTriggeredCapture(true);
+      handleRetakeScreenshot(activePreviewPage);
+    }
+  }, [
+    comp?.id,
+    activePreviewPage,
+    latestVaultChangeScreenshot,
+    isRetakingScreenshot,
+    hasAutoTriggeredCapture,
+    loadingDirect,
+  ]);
 
   const handleDiscoverSitemap = async () => {
     if (!comp) return;
@@ -516,7 +590,8 @@ export default function CompetitorDetail({
           const cleanPathSlug =
             r.path === "/" || !r.path
               ? "root"
-              : r.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+              : r.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") ||
+                "root";
           const pageId = `page-${comp.id}-${cleanPathSlug}`;
           addCompetitorPage(comp.id, {
             id: pageId,
@@ -550,7 +625,9 @@ export default function CompetitorDetail({
     return (
       <div className="flex flex-col items-center justify-center py-28 space-y-4">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm text-muted-foreground">Loading competitor details...</p>
+        <p className="text-sm text-muted-foreground">
+          Loading competitor details...
+        </p>
       </div>
     );
   }
@@ -572,6 +649,7 @@ export default function CompetitorDetail({
     activePreviewPage?.lastScreenshotUrl ||
     compChanges[0]?.afterScreenshotUrl ||
     compChanges[0]?.beforeScreenshotUrl ||
+    latestVaultChangeScreenshot ||
     fallbackLiveScreenshot;
 
   return (
@@ -682,23 +760,23 @@ export default function CompetitorDetail({
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
-                We tracked {comp.name}&apos;s pricing updates, positioning shifts,
-                and feature changes before you started monitoring on{" "}
+                We tracked {comp.name}&apos;s pricing updates, positioning
+                shifts, and feature changes before you started monitoring on{" "}
                 {format(
-                  new Date(comp.createdAt || comp.lastChangeAt || "2026-01-01T00:00:00.000Z"),
+                  new Date(
+                    comp.createdAt ||
+                      comp.lastChangeAt ||
+                      "2026-01-01T00:00:00.000Z",
+                  ),
                   "MMMM d, yyyy",
                 )}
-                . Upgrade to Radar Vault Pro to unlock retroactive archives up to 1 year.
+                . Upgrade to Radar Vault Pro to unlock retroactive archives up
+                to 1 year.
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-xs"
-              asChild
-            >
+            <Button size="sm" variant="outline" className="text-xs" asChild>
               <Link href={`/app/vault/${encodeURIComponent(comp.domain)}`}>
                 Preview Vault
               </Link>
@@ -735,7 +813,9 @@ export default function CompetitorDetail({
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
-                Your account has full retroactive access to {comp.name}&apos;s historical pricing adjustments, landing page redesigns, visual snapshot diffs, and strategic AI implications.
+                Your account has full retroactive access to {comp.name}&apos;s
+                historical pricing adjustments, landing page redesigns, visual
+                snapshot diffs, and strategic AI implications.
               </p>
             </div>
           </div>
@@ -894,6 +974,22 @@ export default function CompetitorDetail({
                   className="w-full h-auto block select-none"
                 />
               </div>
+            ) : isRetakingScreenshot ? (
+              <div className="flex flex-col items-center justify-center p-12 text-center text-muted-foreground bg-neutral-950 min-h-[380px] rounded-lg border border-border">
+                <div className="relative flex items-center justify-center mb-5">
+                  <div className="absolute h-16 w-16 rounded-full bg-primary/20 animate-ping" />
+                  <div className="h-12 w-12 rounded-full bg-primary/10 border border-primary/40 flex items-center justify-center text-primary shadow-lg shadow-primary/20">
+                    <Loader2 className="h-6 w-6 animate-spin" />
+                  </div>
+                </div>
+                <p className="text-base font-semibold text-neutral-100">
+                  Capturing Live Full-Page Snapshot...
+                </p>
+                <p className="text-xs text-neutral-400 max-w-sm mt-1.5 leading-relaxed">
+                  Rendering {comp.domain} via Cloudflare Browser Rendering and
+                  saving high-res snapshot to Supabase Storage.
+                </p>
+              </div>
             ) : (
               <div className="flex flex-col items-center justify-center p-12 text-center text-muted-foreground bg-neutral-950 min-h-[360px] rounded-lg border border-border">
                 <Camera className="h-10 w-10 mb-3 opacity-40 text-neutral-400" />
@@ -901,7 +997,8 @@ export default function CompetitorDetail({
                   No Snapshot Captured Yet
                 </p>
                 <p className="text-xs text-neutral-400 max-w-sm mt-1 mb-4">
-                  Capture a full-page high-resolution snapshot using Cloudflare Browser Rendering.
+                  Capture a full-page high-resolution snapshot using Cloudflare
+                  Browser Rendering.
                 </p>
                 <Button
                   size="sm"
@@ -910,13 +1007,9 @@ export default function CompetitorDetail({
                     activePreviewPage &&
                     handleRetakeScreenshot(activePreviewPage)
                   }
-                  disabled={isRetakingScreenshot || !activePreviewPage}
+                  disabled={!activePreviewPage}
                 >
-                  {isRetakingScreenshot ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-                  )}
+                  <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
                   Capture Snapshot Now
                 </Button>
               </div>
@@ -1369,28 +1462,42 @@ export default function CompetitorDetail({
               </Button>
             </CardHeader>
             <CardContent>
-              {compChanges.length === 0 ? (
+              {displayedChanges.length === 0 ? (
                 <div className="text-center py-12 text-muted-foreground text-sm">
                   No changes detected yet. Click &quot;Scan All Pages&quot; to
                   run an immediate check.
                 </div>
               ) : (
                 <div className="space-y-4 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-border before:to-transparent">
-                  {compChanges.slice(0, 5).map((change) => (
+                  {displayedChanges.slice(0, 5).map((change: any) => (
                     <div
                       key={change.id}
                       className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active"
                     >
                       <div className="flex items-center justify-center w-10 h-10 rounded-full border bg-background shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 shadow-sm z-10">
-                        <div
-                          className={`w-2.5 h-2.5 rounded-full ${change.impact === "high" ? "bg-red-500" : change.impact === "medium" ? "bg-amber-500" : "bg-green-500"}`}
-                        ></div>
+                        {change.isLocked ? (
+                          <Lock className="w-3.5 h-3.5 text-amber-500" />
+                        ) : (
+                          <div
+                            className={`w-2.5 h-2.5 rounded-full ${change.impact === "high" ? "bg-red-500" : change.impact === "medium" ? "bg-amber-500" : "bg-green-500"}`}
+                          ></div>
+                        )}
                       </div>
                       <Card className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 shadow-sm hover:shadow-md transition-shadow">
                         <div className="flex items-center justify-between mb-1">
-                          <Badge variant="outline" className="capitalize">
-                            {change.type}
-                          </Badge>
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant="outline" className="capitalize">
+                              {change.type}
+                            </Badge>
+                            {change.isLocked && (
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                              >
+                                🔒 Vault Pro
+                              </Badge>
+                            )}
+                          </div>
                           <span className="text-xs text-muted-foreground">
                             {format(
                               new Date(change.detectedAt),
@@ -1398,12 +1505,27 @@ export default function CompetitorDetail({
                             )}
                           </span>
                         </div>
-                        <Link
-                          href={`/app/changes/${change.id}`}
-                          className="font-semibold text-sm hover:underline line-clamp-1 mb-1"
-                        >
-                          {change.title}
-                        </Link>
+                        {change.isLocked ? (
+                          <button
+                            type="button"
+                            onClick={() => setIsPaywallOpen(true)}
+                            className="text-left font-semibold text-sm hover:underline line-clamp-1 mb-1 text-foreground"
+                          >
+                            {change.title}
+                          </button>
+                        ) : (
+                          <Link
+                            href={
+                              change.competitorId &&
+                              !change.id.startsWith("gt-")
+                                ? `/app/changes/${change.id}`
+                                : `/app/vault/${encodeURIComponent(comp.domain)}`
+                            }
+                            className="font-semibold text-sm hover:underline line-clamp-1 mb-1"
+                          >
+                            {change.title}
+                          </Link>
+                        )}
                         <p className="text-xs text-muted-foreground line-clamp-2">
                           {change.aiExplanation}
                         </p>
@@ -1422,9 +1544,7 @@ export default function CompetitorDetail({
         onOpenChange={setIsPaywallOpen}
         domainName={comp.name}
         lockedCount={
-          vaultLockedCount > 0
-            ? vaultLockedCount
-            : (vaultChangesCount ?? 0)
+          vaultLockedCount > 0 ? vaultLockedCount : (vaultChangesCount ?? 0)
         }
       />
       {/* Delete Competitor Confirmation Dialog */}

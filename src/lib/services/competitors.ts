@@ -4,7 +4,12 @@ import { Competitor } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { MemoryCache } from "@/lib/cache/memory-cache";
-import { addGlobalDomain, saveGlobalDomainPages, recordGlobalChange } from "./vault";
+import {
+  addGlobalDomain,
+  saveGlobalDomainPages,
+  recordGlobalChange,
+  getLatestVaultScreenshot,
+} from "./vault";
 
 // Runtime cache for live queries
 let memoryCompetitors: Competitor[] = [];
@@ -32,7 +37,8 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
           logoUrl: r.logo_url || undefined,
           industry: r.industry,
           monitoringFrequency:
-            (r.monitoring_frequency as "hourly" | "daily" | "weekly") || "daily",
+            (r.monitoring_frequency as "hourly" | "daily" | "weekly") ||
+            "daily",
           status: (r.status as "active" | "paused" | "error") || "active",
           riskScore: r.risk_score ?? 0,
           changesCount: r.changes_count ?? 0,
@@ -108,7 +114,8 @@ export async function getCompetitorById(
           logoUrl: data.logo_url || undefined,
           industry: data.industry,
           monitoringFrequency:
-            (data.monitoring_frequency as "hourly" | "daily" | "weekly") || "daily",
+            (data.monitoring_frequency as "hourly" | "daily" | "weekly") ||
+            "daily",
           status: (data.status as "active" | "paused" | "error") || "active",
           riskScore: data.risk_score ?? 0,
           changesCount: data.changes_count ?? 0,
@@ -195,6 +202,17 @@ export async function createCompetitor(
     featureCategories: [],
   };
 
+  // Check if domain already has an existing screenshot in the Global Radar Vault
+  let latestVaultScreenshot: string | null = null;
+  try {
+    latestVaultScreenshot = await getLatestVaultScreenshot(newComp.domain);
+  } catch (lookupErr) {
+    console.warn(
+      "[Competitor Create] Vault screenshot lookup notice:",
+      lookupErr,
+    );
+  }
+
   // 1. Supabase PostgREST (primary edge persistence)
   const supabase = getSupabaseAdmin();
   if (supabase) {
@@ -226,6 +244,10 @@ export async function createCompetitor(
         path: "/",
         status: "active",
         discovered_via: "manual",
+        last_screenshot_url: latestVaultScreenshot || null,
+        last_crawled_at: latestVaultScreenshot
+          ? new Date().toISOString()
+          : null,
       });
 
       await supabase.from("monitoring_jobs").insert({
@@ -244,23 +266,26 @@ export async function createCompetitor(
   // 2. Drizzle (direct DB fallback)
   if (db) {
     try {
-      await db.insert(schema.competitors).values({
-        id: newComp.id,
-        orgId,
-        name: newComp.name,
-        domain: newComp.domain,
-        industry: newComp.industry,
-        monitoringFrequency: newComp.monitoringFrequency,
-        status: newComp.status,
-        riskScore: newComp.riskScore,
-        changesCount: newComp.changesCount,
-        highImpactChangesCount: newComp.highImpactChangesCount,
-        lastChangeAt: new Date(),
-        currentHeadline: newComp.currentHeadline,
-        currentPositioning: newComp.currentPositioning,
-        currentPricingSummary: newComp.currentPricingSummary,
-        featureCategories: newComp.featureCategories,
-      }).onConflictDoNothing();
+      await db
+        .insert(schema.competitors)
+        .values({
+          id: newComp.id,
+          orgId,
+          name: newComp.name,
+          domain: newComp.domain,
+          industry: newComp.industry,
+          monitoringFrequency: newComp.monitoringFrequency,
+          status: newComp.status,
+          riskScore: newComp.riskScore,
+          changesCount: newComp.changesCount,
+          highImpactChangesCount: newComp.highImpactChangesCount,
+          lastChangeAt: new Date(),
+          currentHeadline: newComp.currentHeadline,
+          currentPositioning: newComp.currentPositioning,
+          currentPricingSummary: newComp.currentPricingSummary,
+          featureCategories: newComp.featureCategories,
+        })
+        .onConflictDoNothing();
 
       const rootPageId = `page-${newComp.id}-root`;
       await db
@@ -273,7 +298,8 @@ export async function createCompetitor(
           path: "/",
           status: "active",
           discoveredVia: "manual",
-          lastCrawledAt: null,
+          lastScreenshotUrl: latestVaultScreenshot || null,
+          lastCrawledAt: latestVaultScreenshot ? new Date() : null,
         })
         .onConflictDoNothing();
 
@@ -313,7 +339,10 @@ export async function createCompetitor(
       },
     ]);
   } catch (vaultErr) {
-    console.warn("[Competitor Create] Global Vault enrollment notice:", vaultErr);
+    console.warn(
+      "[Competitor Create] Global Vault enrollment notice:",
+      vaultErr,
+    );
   }
 
   if (orgId) {
@@ -333,7 +362,11 @@ export async function deleteCompetitor(
 
   // 1. Data Moat Preservation: Export all tracked pages & changes from this competitor into Global Moat BEFORE cascade deletion
   if (comp?.domain) {
-    const cleanDomain = comp.domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").trim().toLowerCase();
+    const cleanDomain = comp.domain
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "")
+      .trim()
+      .toLowerCase();
 
     let trackedPages: Array<{
       url: string;

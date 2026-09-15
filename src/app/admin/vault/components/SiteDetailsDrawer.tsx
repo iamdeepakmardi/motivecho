@@ -107,7 +107,9 @@ export function SiteDetailsDrawer({
           if (json.success && json.data) {
             setDomainData(json.data);
           } else {
-            toast.error("Failed to load site details", { description: json.error });
+            toast.error("Failed to load site details", {
+              description: json.error,
+            });
           }
         }
       })

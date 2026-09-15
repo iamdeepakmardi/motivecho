@@ -34,6 +34,37 @@ export async function GET(
       );
     }
 
+    // 1. Supabase PostgREST (primary edge persistence)
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    if (supabase) {
+      try {
+        const { data: records, error } = await supabase
+          .from("competitor_pages")
+          .select("*")
+          .eq("competitor_id", competitorId);
+
+        if (!error && records && records.length > 0) {
+          const pages: CompetitorPage[] = records.map((r: any) => ({
+            id: r.id,
+            competitorId: r.competitor_id,
+            url: r.url,
+            path: r.path,
+            pageType: (r.page_type || "homepage") as CompetitorPage["pageType"],
+            status: (r.status || "active") as CompetitorPage["status"],
+            lastHash: r.last_snapshot_hash || undefined,
+            lastScreenshotUrl: r.last_screenshot_url || undefined,
+            lastCrawledAt: safeIsoStringOrNull(r.last_crawled_at) || undefined,
+            discoveredVia: (r.discovered_via ||
+              "manual") as CompetitorPage["discoveredVia"],
+          }));
+          return NextResponse.json({ success: true, data: pages });
+        }
+      } catch (sbErr) {
+        console.warn("[Pages API] Supabase query notice:", sbErr);
+      }
+    }
+
+    // 2. Direct DB fallback
     if (db) {
       try {
         const records = await db.query.competitorPages.findMany({
@@ -131,7 +162,9 @@ export async function POST(
         const cleanPathSlug =
           validation.normalizedPath === "/" || !validation.normalizedPath
             ? "root"
-            : validation.normalizedPath.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+            : validation.normalizedPath
+                .replace(/^\//, "")
+                .replace(/[^a-zA-Z0-9]/g, "_") || "root";
         const pageId = `page-${competitorId}-${cleanPathSlug}`;
 
         const pageItem: CompetitorPage = {
@@ -240,7 +273,9 @@ export async function POST(
     const cleanPathSlug =
       validation.normalizedPath === "/" || !validation.normalizedPath
         ? "root"
-        : validation.normalizedPath.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+        : validation.normalizedPath
+            .replace(/^\//, "")
+            .replace(/[^a-zA-Z0-9]/g, "_") || "root";
     const pageId = `page-${competitorId}-${cleanPathSlug}`;
 
     // 3. Execute initial baseline crawl to capture HTML & WebP screenshot in Supabase Storage

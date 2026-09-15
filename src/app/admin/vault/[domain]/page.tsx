@@ -87,7 +87,9 @@ export default function AdminDomainDossierPage({
           if (json.success && json.data) {
             setDomainData(json.data);
           } else {
-            toast.error("Domain dossier not found", { description: json.error });
+            toast.error("Domain dossier not found", {
+              description: json.error,
+            });
           }
         }
       })
