@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Change, Competitor } from "@/lib/mock-data/types";
@@ -18,7 +18,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
-import { VisualDiffViewer } from "@/components/dashboard/VisualDiffViewer";
+import { VisualDiffViewer, ChangeTimelineEvent } from "@/components/dashboard/VisualDiffViewer";
 
 export default function ChangeDetail({
   params,
@@ -37,6 +37,38 @@ export default function ChangeDetail({
   const change = storedChange || directChange;
   const storedComp = competitors.find((c) => c?.id === change?.competitorId);
   const comp = storedComp || directComp;
+
+  // Sibling changes for this competitor to power date selector
+  const siblingChanges: ChangeTimelineEvent[] = useMemo(() => {
+    if (!change) return [];
+    const compChanges = changes
+      .filter((c) => c.competitorId === change.competitorId)
+      .sort(
+        (a, b) =>
+          new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
+      );
+
+    const sourceList = compChanges.length > 0 ? compChanges : [change];
+
+    return sourceList.map((c, idx, arr) => {
+      const fallbackBefore =
+        c.beforeScreenshotUrl ||
+        arr[idx + 1]?.afterScreenshotUrl ||
+        arr[idx + 1]?.beforeScreenshotUrl;
+
+      return {
+        id: c.id,
+        detectedAt: c.detectedAt,
+        title: c.title,
+        type: c.type,
+        impact: c.impact,
+        beforeScreenshotUrl: fallbackBefore,
+        afterScreenshotUrl: c.afterScreenshotUrl,
+        aiExplanation: c.aiExplanation,
+        pagePath: c.pagePath,
+      };
+    });
+  }, [changes, change]);
 
   // If not found in memory store, fetch directly from backend API
   useEffect(() => {
@@ -151,18 +183,22 @@ export default function ChangeDetail({
         </div>
       </div>
 
-      {/* Visual Diff Comparison Viewer */}
+      {/* Visual Diff Comparison Viewer with Split Slider & Date Timeline */}
       <VisualDiffViewer
-        beforeUrl={change.beforeScreenshotUrl}
+        beforeUrl={change.beforeScreenshotUrl || siblingChanges.find((s) => s.id === change.id)?.beforeScreenshotUrl}
         afterUrl={change.afterScreenshotUrl}
         competitorName={comp.name}
         changeTitle={change.title}
         title={change.title}
         sourceUrl={change.sourceUrl}
-        detectedAt={format(
-          new Date(change.detectedAt),
-          "MMM d, yyyy 'at' h:mm a",
-        )}
+        detectedAt={change.detectedAt}
+        changeEvents={siblingChanges}
+        selectedChangeId={change.id}
+        onSelectChangeId={(targetId) => {
+          if (targetId !== change.id) {
+            router.push(`/app/changes/${targetId}`);
+          }
+        }}
       />
 
       <div className="grid gap-6 md:grid-cols-3">

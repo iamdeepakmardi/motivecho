@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useState, useEffect, use } from "react";
@@ -405,28 +404,16 @@ export default function DomainTimelinePage({
                       {item.aiExplanation}
                     </p>
 
-                    {item.beforeScreenshotUrl && item.afterScreenshotUrl && (
+                    {(item.beforeScreenshotUrl || item.afterScreenshotUrl) && (
                       <div className="pt-2 pb-2 border-t">
                         <VisualDiffViewer
-                          beforeUrl={item.beforeScreenshotUrl}
-                          afterUrl={item.afterScreenshotUrl}
+                          beforeUrl={item.beforeScreenshotUrl || undefined}
+                          afterUrl={item.afterScreenshotUrl || undefined}
                           competitorName={displayName}
                           changeTitle={item.title}
                           pagePath={item.pageType === "homepage" ? "/" : `/${item.pageType}`}
                           detectedAt={item.detectedAt}
                         />
-                      </div>
-                    )}
-
-                    {!item.beforeScreenshotUrl && item.afterScreenshotUrl && (
-                      <div className="pt-2 pb-2 border-t">
-                        <div className="relative rounded-lg overflow-hidden border bg-muted/30 max-h-64">
-                          <img
-                            src={item.afterScreenshotUrl}
-                            alt={`${displayName} snapshot`}
-                            className="w-full h-auto object-top object-cover"
-                          />
-                        </div>
                       </div>
                     )}
 

@@ -1,9 +1,10 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, use, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/lib/mock-data/store";
+import { VisualDiffViewer, ChangeTimelineEvent } from "@/components/dashboard/VisualDiffViewer";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import {
@@ -250,7 +251,52 @@ export default function CompetitorDetail({
           isLocked: Boolean(vc.isLocked),
           afterScreenshotUrl: vc.afterScreenshotUrl,
           beforeScreenshotUrl: vc.beforeScreenshotUrl,
+          pagePath: vc.pageType === "homepage" ? "/" : `/${vc.pageType}`,
         }));
+
+  // Timeline changes for active route with fallback screenshots for date comparisons
+  const pageChanges: ChangeTimelineEvent[] = useMemo(() => {
+    const matched = displayedChanges.filter((c: any) => {
+      if (!activePreviewPage) return true;
+      if (!c.pagePath) return true;
+      const cleanPath = activePreviewPage.path;
+      return (
+        c.pagePath === cleanPath ||
+        c.pagePath === `/${activePreviewPage.pageType}` ||
+        (cleanPath === "/" && c.pagePath === "homepage")
+      );
+    });
+
+    const sourceList = matched.length > 0 ? matched : displayedChanges;
+
+    return sourceList.map((c: any, idx: number, arr: any[]) => {
+      // Find earlier snapshot if beforeScreenshotUrl is missing
+      const fallbackBefore =
+        c.beforeScreenshotUrl ||
+        arr[idx + 1]?.afterScreenshotUrl ||
+        arr[idx + 1]?.beforeScreenshotUrl ||
+        activePreviewPage?.lastScreenshotUrl;
+
+      return {
+        id: c.id,
+        detectedAt: c.detectedAt,
+        title: c.title,
+        type: c.type,
+        impact: c.impact,
+        beforeScreenshotUrl: fallbackBefore,
+        afterScreenshotUrl: c.afterScreenshotUrl || activePreviewPage?.lastScreenshotUrl,
+        aiExplanation: c.aiExplanation,
+        pagePath: c.pagePath || activePreviewPage?.path,
+        isLocked: c.isLocked,
+      };
+    });
+  }, [displayedChanges, activePreviewPage]);
+
+  const [selectedChangeDateId, setSelectedChangeDateId] = useState<string>("");
+
+  const activeChange =
+    (selectedChangeDateId ? pageChanges.find((c) => c.id === selectedChangeDateId) : null) ||
+    pageChanges[0];
 
   // Live URL validation for manual route addition
   const validation = comp
@@ -832,17 +878,15 @@ export default function CompetitorDetail({
         </div>
       )}
 
-      {/* FRONTEND FULL-PAGE SCREENSHOT & SNAPSHOT GALLERY */}
+      {/* FRONTEND FULL-PAGE SCREENSHOT & SNAPSHOT GALLERY WITH INTERACTIVE SLIDER & DATE SELECTOR */}
       <Card className="border-primary/20 shadow-sm overflow-hidden">
         <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b bg-muted/20 pb-4">
           <div>
             <CardTitle className="text-lg flex items-center gap-2">
-              <Camera className="h-5 w-5 text-primary" /> Full-Page Live
-              Snapshots & Visual Gallery
+              <Camera className="h-5 w-5 text-primary" /> Full-Page Visual Diffs & Date Comparison
             </CardTitle>
             <CardDescription>
-              Complete full-site captures (header to footer) stored in Supabase
-              Storage. Scroll vertically to inspect full pages.
+              Interactive dual-mode split slider and historical date timeline. Compare how {comp.name}&apos;s pages evolved across change dates.
             </CardDescription>
           </div>
 
@@ -851,49 +895,18 @@ export default function CompetitorDetail({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() =>
-                  setViewMode(viewMode === "scroll" ? "expanded" : "scroll")
-                }
-                title={
-                  viewMode === "scroll"
-                    ? "Expand full height"
-                    : "Collapse to scrollable viewport"
-                }
-              >
-                {viewMode === "scroll" ? (
-                  <>
-                    <Expand className="mr-1.5 h-3.5 w-3.5" /> Full Height
-                  </>
-                ) : (
-                  <>
-                    <Minimize2 className="mr-1.5 h-3.5 w-3.5" /> Scroll Box
-                  </>
-                )}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
                 onClick={() => handleRetakeScreenshot(activePreviewPage)}
                 disabled={isRetakingScreenshot}
               >
                 {isRetakingScreenshot ? (
                   <>
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />{" "}
-                    Capturing Full Site...
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Capturing Full Site...
                   </>
                 ) : (
                   <>
-                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Retake Live
-                    Screenshot
+                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Retake Live Screenshot
                   </>
                 )}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsLightboxOpen(true)}
-              >
-                <Maximize2 className="mr-1.5 h-3.5 w-3.5" /> Fullscreen Lightbox
               </Button>
               <Button variant="ghost" size="sm" asChild>
                 <a
@@ -934,108 +947,19 @@ export default function CompetitorDetail({
             ))}
           </div>
 
-          {/* Full-Page Screenshot Display Container */}
-          <div className="relative rounded-lg border bg-neutral-950 overflow-hidden shadow-inner group">
-            {/* Browser top sticky header */}
-            <div className="sticky top-0 z-20 flex items-center justify-between px-3 py-2 border-b border-neutral-800 bg-neutral-900/95 backdrop-blur text-xs text-neutral-400">
-              <div className="flex items-center gap-1.5">
-                <div className="h-2.5 w-2.5 rounded-full bg-red-500/80" />
-                <div className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
-                <div className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-                <span className="ml-2 font-mono text-[11px] text-neutral-300">
-                  {activePreviewPage
-                    ? activePreviewPage.url
-                    : `https://${comp.domain}`}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-[10px]">
-                <Badge
-                  variant="outline"
-                  className="text-neutral-400 border-neutral-700"
-                >
-                  1440px Full Height
-                </Badge>
-                <span className="text-neutral-500">Supabase Storage</span>
-              </div>
-            </div>
-
-            {/* Scrollable Full Site Image Canvas */}
-            {activeScreenshot ? (
-              <div
-                className={`relative w-full bg-neutral-950 ${
-                  viewMode === "scroll"
-                    ? "max-h-[640px] overflow-y-auto scrollbar-thin"
-                    : "h-auto"
-                }`}
-              >
-                <img
-                  src={activeScreenshot}
-                  alt={`${comp.name} ${activePreviewPage?.path || "/"} full site screenshot`}
-                  className="w-full h-auto block select-none"
-                />
-              </div>
-            ) : isRetakingScreenshot ? (
-              <div className="flex flex-col items-center justify-center p-12 text-center text-muted-foreground bg-neutral-950 min-h-[380px] rounded-lg border border-border">
-                <div className="relative flex items-center justify-center mb-5">
-                  <div className="absolute h-16 w-16 rounded-full bg-primary/20 animate-ping" />
-                  <div className="h-12 w-12 rounded-full bg-primary/10 border border-primary/40 flex items-center justify-center text-primary shadow-lg shadow-primary/20">
-                    <Loader2 className="h-6 w-6 animate-spin" />
-                  </div>
-                </div>
-                <p className="text-base font-semibold text-neutral-100">
-                  Capturing Live Full-Page Snapshot...
-                </p>
-                <p className="text-xs text-neutral-400 max-w-sm mt-1.5 leading-relaxed">
-                  Rendering {comp.domain} via Cloudflare Browser Rendering and
-                  saving high-res snapshot to Supabase Storage.
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center p-12 text-center text-muted-foreground bg-neutral-950 min-h-[360px] rounded-lg border border-border">
-                <Camera className="h-10 w-10 mb-3 opacity-40 text-neutral-400" />
-                <p className="text-base font-medium text-neutral-200">
-                  No Snapshot Captured Yet
-                </p>
-                <p className="text-xs text-neutral-400 max-w-sm mt-1 mb-4">
-                  Capture a full-page high-resolution snapshot using Cloudflare
-                  Browser Rendering.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    activePreviewPage &&
-                    handleRetakeScreenshot(activePreviewPage)
-                  }
-                  disabled={!activePreviewPage}
-                >
-                  <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-                  Capture Snapshot Now
-                </Button>
-              </div>
-            )}
-
-            {/* Bottom info bar */}
-            <div className="flex items-center justify-between p-2.5 bg-neutral-900/95 border-t border-neutral-800 text-[11px] text-neutral-400">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
-                <span>
-                  Full-page capture for{" "}
-                  <strong>{activePreviewPage?.path}</strong> • Scroll to view
-                  pricing, features, and footer
-                </span>
-              </div>
-              <div>
-                Last scanned:{" "}
-                {activePreviewPage?.lastCrawledAt
-                  ? format(
-                      new Date(activePreviewPage.lastCrawledAt),
-                      "MMM d, yyyy 'at' h:mm a",
-                    )
-                  : "Recent"}
-              </div>
-            </div>
-          </div>
+          {/* Visual Diff Viewer with Split Slider & Date Selector */}
+          <VisualDiffViewer
+            beforeUrl={activeChange?.beforeScreenshotUrl}
+            afterUrl={activeChange?.afterScreenshotUrl || activeScreenshot}
+            competitorName={comp.name}
+            pagePath={activePreviewPage?.path || "/"}
+            sourceUrl={activePreviewPage?.url || `https://${comp.domain}`}
+            changeEvents={pageChanges}
+            selectedChangeId={selectedChangeDateId}
+            onSelectChangeId={setSelectedChangeDateId}
+            detectedAt={activeChange?.detectedAt || activePreviewPage?.lastCrawledAt}
+            title={activeChange?.title || `Live Visual State: ${activePreviewPage?.path || "/"}`}
+          />
         </CardContent>
       </Card>
 
