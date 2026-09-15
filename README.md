@@ -9,8 +9,8 @@ Automated competitive intelligence SaaS — monitors competitor websites, detect
 - **AI:** Google Gemini 2.0 Flash
 - **Email:** Resend
 - **Storage:** Supabase Storage
-- **Deploy:** Cloudflare Workers via OpenNext
-- **Crawler:** Cloudflare Worker with Queues + Browser Rendering
+- **App Hosting:** Vercel (Next.js App Router, Server Actions, API routes)
+- **Crawler Worker:** Cloudflare Workers with Browser Rendering (Puppeteer) + Queues
 
 ## Prerequisites
 

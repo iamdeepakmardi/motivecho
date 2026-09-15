@@ -8,7 +8,13 @@ description: >-
 
 # Cloudflare Developer Workflow & Docs Skill
 
-This skill guides the AI assistant in researching Cloudflare features, querying official documentation, verifying plan limits/pricing, and optimizing edge applications (Workers, Pages, D1, KV, R2, Queues).
+This skill guides the AI assistant in researching Cloudflare features, querying official documentation, verifying plan limits/pricing, and optimizing edge applications.
+
+> [!IMPORTANT]
+> **Hosting & Deployment Boundary**:
+> - **ONLY the Crawler Worker (`motivecho-crawler`)** runs on Cloudflare Workers (`workers/crawler/`).
+> - The **Next.js web application is deployed on Vercel** (`motivecho.com`).
+> - Never deploy the root Next.js application to Cloudflare Workers. Deployment to Cloudflare is strictly for `workers/crawler/` via `npm run deploy:crawler`.
 
 ---
 
