@@ -69,12 +69,16 @@ export function SiteDetailsDrawer({
     stats: any;
   } | null>(null);
 
-  const [isLoading, setIsLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
   const [isSyncingDomain, setIsSyncingDomain] = useState(false);
   const [sitemapModalOpen, setSitemapModalOpen] = useState(false);
 
+  // Derived loading: if drawer is open for a domain but data is not yet loaded, or if manually fetching
+  const isCurrentDomain = domainData?.domainInfo?.domain === domain;
+  const isLoading = Boolean(open && domain && !isCurrentDomain) || isFetching;
+
   const fetchDomainDetails = useCallback(async (dom: string) => {
-    setIsLoading(true);
+    setIsFetching(true);
     try {
       const res = await fetch(
         `/api/admin/vault/domains/${encodeURIComponent(dom)}`,
@@ -88,17 +92,35 @@ export function SiteDetailsDrawer({
     } catch {
       toast.error("Error loading site details");
     } finally {
-      setIsLoading(false);
+      setIsFetching(false);
     }
   }, []);
 
   useEffect(() => {
-    if (open && domain) {
-      fetchDomainDetails(domain);
-    } else if (!open) {
-      setDomainData(null);
-    }
-  }, [open, domain, fetchDomainDetails]);
+    if (!open || !domain) return;
+    let ignore = false;
+
+    fetch(`/api/admin/vault/domains/${encodeURIComponent(domain)}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (!ignore) {
+          if (json.success && json.data) {
+            setDomainData(json.data);
+          } else {
+            toast.error("Failed to load site details", { description: json.error });
+          }
+        }
+      })
+      .catch(() => {
+        if (!ignore) {
+          toast.error("Error loading site details");
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [open, domain]);
 
   const handleSyncDomain = async () => {
     if (!domain) return;
@@ -163,13 +185,20 @@ export function SiteDetailsDrawer({
     }
   };
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setDomainData(null);
+    }
+    onOpenChange(nextOpen);
+  };
+
   if (!domain) return null;
 
-  const info = domainData?.domainInfo;
+  const info = isCurrentDomain ? domainData?.domainInfo : null;
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
+      <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent
           side="right"
           className="w-full sm:max-w-2xl p-0 flex flex-col h-full bg-background border-l shadow-2xl"

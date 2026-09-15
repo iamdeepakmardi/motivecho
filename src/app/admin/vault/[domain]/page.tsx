@@ -78,8 +78,34 @@ export default function AdminDomainDossierPage({
   }, [domain]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let ignore = false;
+
+    fetch(`/api/admin/vault/domains/${encodeURIComponent(domain)}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (!ignore) {
+          if (json.success && json.data) {
+            setDomainData(json.data);
+          } else {
+            toast.error("Domain dossier not found", { description: json.error });
+          }
+        }
+      })
+      .catch(() => {
+        if (!ignore) {
+          toast.error("Failed to load domain dossier");
+        }
+      })
+      .finally(() => {
+        if (!ignore) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [domain]);
 
   const handleSyncDomain = async () => {
     setIsSyncing(true);
