@@ -187,8 +187,9 @@ export async function POST(request: Request) {
       orgId,
     );
 
-    // Asynchronously trigger initial baseline crawl (pinned with Cloudflare waitUntil to avoid isolate freeze)
-    const baselineCrawlPromise = (async () => {
+    // Step 1: Landing page screenshot — run synchronously so the screenshot URL
+    // is available immediately in the 201 response. Raced at 8s to avoid timeout.
+    const landingCrawlPromise = (async () => {
       try {
         const { runCompetitorCrawl } =
           await import("@/lib/services/crawler/engine");
@@ -202,24 +203,44 @@ export async function POST(request: Request) {
         });
       } catch (crawlErr) {
         console.warn(
-          "[POST /api/competitors] Background baseline crawl notice:",
+          "[POST /api/competitors] Landing page baseline crawl notice:",
           crawlErr,
         );
       }
     })();
 
-    safeWaitUntil(baselineCrawlPromise, `baseline-crawl-${competitor.id}`, 25000);
-
-    // Allow fast screenshot captures to complete before returning response
+    // Race: wait up to 8s for the landing screenshot to complete, then return.
     await Promise.race([
-      baselineCrawlPromise,
-      new Promise((resolve) => setTimeout(resolve, 3500)),
+      landingCrawlPromise,
+      new Promise((resolve) => setTimeout(resolve, 8000)),
     ]);
+
+    // Step 2: Background discovery — robots.txt + sitemap.xml + route enumeration.
+    // This runs fully in the background; the 201 is already on its way.
+    const discoveryPromise = (async () => {
+      try {
+        const { triggerBackgroundDiscovery } =
+          await import("@/lib/services/crawler/engine");
+        await triggerBackgroundDiscovery(
+          competitor.id,
+          competitor.domain,
+          competitor.name,
+        );
+      } catch (discErr) {
+        console.warn(
+          "[POST /api/competitors] Background discovery notice:",
+          discErr,
+        );
+      }
+    })();
+
+    safeWaitUntil(discoveryPromise, `bg-discovery-${competitor.id}`, 60000);
 
     return NextResponse.json(
       { success: true, data: competitor },
       { status: 201 },
     );
+
   } catch (error) {
     console.error("POST /api/competitors error:", error);
     return NextResponse.json(

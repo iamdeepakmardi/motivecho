@@ -49,6 +49,127 @@ export async function executeDiffJob(
 
   console.log(`[Diff] Analyzing diff for ${job.competitorName} — ${job.url}`);
 
+  // ---------------------------------------------------------------------------
+  // SHORT-CIRCUIT: sitemap / robots — no Gemini AI, just infrastructure snapshot
+  // ---------------------------------------------------------------------------
+  if (job.pageType === "sitemap" || job.pageType === "robots") {
+    console.log(`[Diff] Infrastructure page (${job.pageType}) — skipping AI, recording snapshot for ${job.url}`);
+
+    // Fetch raw text of current version to count URL changes in sitemaps
+    let currentRawText = "";
+    if (supabase && job.currentSnapshotKey) {
+      try {
+        const { data, error } = await supabase.storage
+          .from(bucketName)
+          .download(job.currentSnapshotKey);
+        if (!error && data) currentRawText = await data.text();
+      } catch {}
+    }
+
+    // Count URLs in sitemap (rough diff signal for the change title)
+    const urlCount = job.pageType === "sitemap"
+      ? (currentRawText.match(/<loc>/gi) || []).length
+      : 0;
+
+    // Fetch previous snapshot text for comparison
+    let previousRawText = "";
+    let prevUrlCount = 0;
+    if (env.API_BASE_URL) {
+      try {
+        const prevRes = await fetch(
+          `${env.API_BASE_URL}/api/internal/crawler/due-pages?previousSnapshot=1&pageId=${encodeURIComponent(job.pageId)}&domain=${encodeURIComponent(job.domain || "")}`,
+          { headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}` }, signal: AbortSignal.timeout(6000) },
+        );
+        if (prevRes.ok) {
+          const prevBody = (await prevRes.json()) as { success: boolean; data?: { text: string } };
+          if (prevBody.success && prevBody.data) {
+            previousRawText = prevBody.data.text || "";
+            prevUrlCount = job.pageType === "sitemap"
+              ? (previousRawText.match(/<loc>/gi) || []).length
+              : 0;
+          }
+        }
+      } catch {}
+    }
+
+    const hasChange = !previousRawText || currentRawText !== previousRawText;
+    if (!hasChange) {
+      console.log(`[Diff] No infrastructure change for ${job.url} — skipping.`);
+      return;
+    }
+
+    // Persist infrastructure change to vault (no tenant change record, no alert email)
+    if (env.API_BASE_URL) {
+      const changeId = `change-${Date.now()}-${job.pageId}`;
+      const urlDelta = urlCount - prevUrlCount;
+      const changeTitle = job.pageType === "sitemap"
+        ? `${job.competitorName} sitemap updated${urlDelta !== 0 ? ` (${urlDelta > 0 ? "+" : ""}${urlDelta} URLs)` : ""}`
+        : `${job.competitorName} robots.txt updated`;
+
+      // Save snapshot via internal API so future diffs compare against new state
+      const isGlobalVault = job.competitorId.startsWith("vault-");
+      if (isGlobalVault) {
+        await fetch(`${env.API_BASE_URL}/api/internal/vault`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "snapshot",
+            domain: job.domain,
+            domainName: job.competitorName,
+            snapshot: {
+              id: `gsnap-${Date.now()}-${job.pageType}-${job.domain?.replace(/[^a-zA-Z0-9]/g, "_")}`,
+              domain: job.domain,
+              pageType: job.pageType,
+              url: job.url,
+              rawHtmlHash: job.currentHash,
+              screenshotUrl: job.currentScreenshotUrl || null,
+              textSnippet: currentRawText.slice(0, 8000),
+              scannedAt: new Date().toISOString(),
+            },
+          }),
+          signal: AbortSignal.timeout(8000),
+        }).catch(() => {});
+
+        // Record infrastructure change in vault
+        await fetch(`${env.API_BASE_URL}/api/internal/vault`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "change",
+            domain: job.domain,
+            domainName: job.competitorName,
+            change: {
+              id: changeId,
+              domain: job.domain,
+              pageType: job.pageType,
+              changeType: "infrastructure",
+              title: changeTitle,
+              beforeSnippet: previousRawText.slice(0, 300),
+              afterSnippet: currentRawText.slice(0, 300),
+              beforeScreenshotUrl: null,
+              afterScreenshotUrl: job.currentScreenshotUrl || null,
+              aiExplanation: changeTitle,
+              impact: "low",
+              detectedAt: new Date().toISOString(),
+            },
+          }),
+          signal: AbortSignal.timeout(8000),
+        }).catch(() => {});
+      } else {
+        // Tenant: update page hash and snapshot only
+        await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ pageId: job.pageId, currentHash: job.currentHash, hasChange: true, screenshotUrl: job.currentScreenshotUrl }),
+          signal: AbortSignal.timeout(6000),
+        }).catch(() => {});
+      }
+    }
+
+    console.log(`[Diff] Infrastructure snapshot recorded for ${job.url}`);
+    return;
+  }
+
   // 1. Fetch current snapshot HTML from Supabase Storage
   let currentText = "";
   if (supabase && job.currentSnapshotKey) {
@@ -567,6 +688,14 @@ const crawlerWorker = {
     }
 
     console.log(`[Cron] Found ${duePages.length} page(s) due for crawl.`);
+
+    // Sort sitemap pages to the front — they are lightweight infrastructure checks
+    // that should run before DOM pages to detect URL additions early in each cycle.
+    duePages.sort((a, b) => {
+      const aIsSitemap = a.pageType === "sitemap" || a.pageType === "robots" ? 0 : 1;
+      const bIsSitemap = b.pageType === "sitemap" || b.pageType === "robots" ? 0 : 1;
+      return aIsSitemap - bIsSitemap;
+    });
 
     if (!env.CRAWL_QUEUE) {
       console.warn(

@@ -59,11 +59,55 @@ export async function executeCrawl(
   let rawHtml = "";
   let httpStatus = 200;
 
-  // Phase 1: Fast HTTP Fetch (<200ms) with standard browser User-Agent
   const targetUrl = (env as unknown as { PROXY_URL?: string }).PROXY_URL
     ? `${(env as unknown as { PROXY_URL?: string }).PROXY_URL}${encodeURIComponent(job.url)}`
     : job.url;
 
+  // ---------------------------------------------------------------------------
+  // FAST PATH: sitemap / robots — plain text fetch, no browser rendering budget
+  // ---------------------------------------------------------------------------
+  if (job.pageType === "sitemap" || job.pageType === "robots") {
+    try {
+      const res = await fetch(targetUrl, {
+        headers: {
+          "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)",
+          Accept: "text/xml,text/plain,application/xml,*/*;q=0.8",
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      httpStatus = res.status;
+      rawHtml = res.ok ? await res.text() : "";
+    } catch (fetchErr) {
+      console.warn("[Crawler] sitemap/robots fetch notice:", fetchErr);
+    }
+
+    // Normalize raw text: strip XML tags for robots, keep as-is for hashing
+    const cleanText = rawHtml.replace(/\s+/g, " ").trim().slice(0, 30000);
+    const msgBuffer = new TextEncoder().encode(cleanText);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+    const sha256Hash = Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    // Only capture a screenshot if the content actually changed AND browser is available
+    // Note: raw XML/text in browser is not visually rich — we still do it for visual evidence
+    let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
+    const isChangedOrInitial = !job.previousHash || job.previousHash !== sha256Hash;
+    if (isChangedOrInitial && captureScreenshotIfChanged && env.BROWSER) {
+      try {
+        const capture = await captureScreenshot(job.url, env);
+        screenshotBuffer = capture.screenshotBuffer;
+      } catch (sErr) {
+        console.warn("[Crawler] sitemap/robots screenshot notice:", sErr);
+      }
+    }
+
+    return { rawHtml, cleanText, sha256Hash, screenshotBuffer, httpStatus, usedBrowser: false };
+  }
+
+  // ---------------------------------------------------------------------------
+  // STANDARD PATH: Phase 1 — Fast HTTP Fetch (<200ms) with browser User-Agent
+  // ---------------------------------------------------------------------------
   try {
     const res = await fetch(targetUrl, {
       headers: {

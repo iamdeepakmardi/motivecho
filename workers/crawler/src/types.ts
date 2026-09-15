@@ -25,7 +25,7 @@ export interface CrawlJobMessage {
   domain: string;
   pageId: string;
   url: string;
-  pageType: "homepage" | "pricing" | "features" | "changelog" | "custom";
+  pageType: "homepage" | "pricing" | "features" | "changelog" | "sitemap" | "robots" | "custom";
   requiresBrowser: boolean;
   previousHash?: string;
 }

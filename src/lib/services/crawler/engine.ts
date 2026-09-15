@@ -966,3 +966,187 @@ export async function runCompetitorCrawl(
     durationMs: Date.now() - startTime,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Background Discovery — called fire-and-forget after domain entry
+// ---------------------------------------------------------------------------
+
+export interface DiscoveryResult {
+  robotsPageId?: string;
+  sitemapPageId?: string;
+  discoveredPageCount: number;
+}
+
+/**
+ * Fetches robots.txt and sitemap.xml for a newly added competitor, stores them
+ * as `competitorPages` rows (pageType: "robots" / "sitemap"), captures a
+ * screenshot of each via the crawler API, and then runs full route discovery
+ * to register any high-value pages found in the sitemap.
+ *
+ * This is designed to run in the background (safeWaitUntil) after the
+ * competitor entry API returns 201. It must not throw — all errors are caught.
+ */
+export async function triggerBackgroundDiscovery(
+  competitorId: string,
+  domain: string,
+  competitorName?: string,
+): Promise<DiscoveryResult> {
+  const result: DiscoveryResult = { discoveredPageCount: 0 };
+  const cleanDomain = domain.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+  if (!db) {
+    logger.warn("[Discovery] No DB connection — skipping background discovery.");
+    return result;
+  }
+
+  // Helper: ensure a competitorPage row exists for an infrastructure URL
+  async function ensureInfraPage(
+    pageType: "robots" | "sitemap",
+    url: string,
+  ): Promise<string> {
+    const slug = pageType === "robots" ? "robots" : "sitemap";
+    const pageId = `page-${competitorId}-${slug}`;
+    try {
+      await db!
+        .insert(schema.competitorPages)
+        .values({
+          id: pageId,
+          competitorId,
+          url,
+          path: pageType === "robots" ? "/robots.txt" : "/sitemap.xml",
+          pageType,
+          status: "active",
+          discoveredVia: "sitemap",
+          lastCrawledAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: schema.competitorPages.id,
+          set: { lastCrawledAt: new Date() },
+        });
+    } catch (err) {
+      logger.warn(`[Discovery] ensureInfraPage notice (${pageType}):`, err as any);
+    }
+    return pageId;
+  }
+
+  // 1. robots.txt
+  const robotsUrl = `https://${cleanDomain}/robots.txt`;
+  try {
+    const robotsRes = await fetch(robotsUrl, {
+      headers: { "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)" },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (robotsRes.ok) {
+      const robotsText = await robotsRes.text();
+      const robotsPageId = await ensureInfraPage("robots", robotsUrl);
+      result.robotsPageId = robotsPageId;
+
+      // Capture screenshot and save initial snapshot
+      try {
+        const screenshotUpload = await captureAndStoreScreenshot({
+          url: robotsUrl,
+          competitorId,
+          pageId: robotsPageId,
+        });
+        await db!
+          .update(schema.competitorPages)
+          .set({
+            lastScreenshotUrl: screenshotUpload.url,
+            lastSnapshotHash: await sha256Text(robotsText),
+          })
+          .where(eq(schema.competitorPages.id, robotsPageId));
+      } catch (ssErr) {
+        logger.warn("[Discovery] robots.txt screenshot notice:", ssErr as any);
+      }
+    }
+  } catch (err) {
+    logger.warn("[Discovery] robots.txt fetch notice:", err as any);
+  }
+
+  // 2. sitemap.xml
+  const sitemapUrl = `https://${cleanDomain}/sitemap.xml`;
+  try {
+    const sitemapRes = await fetch(sitemapUrl, {
+      headers: { "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)", Accept: "text/xml,application/xml,*/*" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (sitemapRes.ok) {
+      const sitemapText = await sitemapRes.text();
+      const sitemapPageId = await ensureInfraPage("sitemap", sitemapUrl);
+      result.sitemapPageId = sitemapPageId;
+
+      // Capture screenshot and save initial snapshot
+      try {
+        const screenshotUpload = await captureAndStoreScreenshot({
+          url: sitemapUrl,
+          competitorId,
+          pageId: sitemapPageId,
+        });
+        await db!
+          .update(schema.competitorPages)
+          .set({
+            lastScreenshotUrl: screenshotUpload.url,
+            lastSnapshotHash: await sha256Text(sitemapText),
+          })
+          .where(eq(schema.competitorPages.id, sitemapPageId));
+      } catch (ssErr) {
+        logger.warn("[Discovery] sitemap.xml screenshot notice:", ssErr as any);
+      }
+    }
+  } catch (err) {
+    logger.warn("[Discovery] sitemap.xml fetch notice:", err as any);
+  }
+
+  // 3. Full route discovery — discover & register high-value pages from sitemap
+  try {
+    const { discoverCompetitorRoutes } = await import("./sitemap");
+    const routes = await discoverCompetitorRoutes(cleanDomain, 15);
+
+    for (const route of routes) {
+      // Skip homepage (already registered) and infra pages
+      if (route.path === "/" || route.pageType === "other") continue;
+      const slug = route.path.replace(/^\//,"").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+      const routePageId = `page-${competitorId}-${slug}`;
+      try {
+        await db!
+          .insert(schema.competitorPages)
+          .values({
+            id: routePageId,
+            competitorId,
+            url: route.url,
+            path: route.path,
+            pageType: route.pageType,
+            status: "active",
+            discoveredVia: route.discoveredVia,
+          })
+          .onConflictDoNothing();
+        result.discoveredPageCount++;
+      } catch (pageErr) {
+        logger.warn("[Discovery] Route upsert notice:", pageErr as any);
+      }
+    }
+  } catch (discErr) {
+    logger.warn("[Discovery] Route discovery notice:", discErr as any);
+  }
+
+  logger.info(
+    `[Discovery] Background discovery complete for ${cleanDomain}: robots=${!!result.robotsPageId}, sitemap=${!!result.sitemapPageId}, pages=${result.discoveredPageCount}`,
+    { competitorId, domain: cleanDomain },
+  );
+
+  return result;
+}
+
+/** Compute SHA-256 hex of a text string (Node.js environment) */
+async function sha256Text(text: string): Promise<string> {
+  try {
+    const { createHash } = await import("crypto");
+    return createHash("sha256").update(text).digest("hex");
+  } catch {
+    // Edge fallback using Web Crypto
+    const buf = new TextEncoder().encode(text);
+    const hash = await crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,"0")).join("");
+  }
+}
+
