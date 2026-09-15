@@ -166,7 +166,24 @@ export default function OnboardingPage() {
   };
 
   const handleFinish = () => {
-    submitOnboarding(competitors, false);
+    let finalCompetitors = [...competitors];
+    const raw = customInput.trim();
+    if (raw) {
+      const domain = cleanDomain(raw);
+      if (domain && domain.length >= 3 && domain.includes(".")) {
+        if (!finalCompetitors.some((c) => c.domain === domain)) {
+          const name = domainToName(domain);
+          finalCompetitors.push({ name, domain });
+          // Prewarm domain in vault
+          fetch("/api/vault/prewarm", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ domain, name }),
+          }).catch(() => {});
+        }
+      }
+    }
+    submitOnboarding(finalCompetitors, false);
   };
 
   const handleSkip = () => {

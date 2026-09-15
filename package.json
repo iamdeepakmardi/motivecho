@@ -33,6 +33,7 @@
     "@radix-ui/react-tooltip": "^1.2.16",
     "@sentry/nextjs": "^10",
     "@supabase/supabase-js": "^2.115.0",
+    "@vercel/functions": "^3.9.7",
     "autoprefixer": "^10.5.5",
     "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",

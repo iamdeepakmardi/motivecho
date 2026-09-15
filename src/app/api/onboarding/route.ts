@@ -145,12 +145,14 @@ export async function POST(request: Request) {
       }
     }
 
-    // 5. Trigger immediate baseline crawl / screenshot capture for newly created competitors
+    // 5. Trigger immediate baseline crawl / screenshot capture & sitemap discovery for newly created competitors
     if (createdCompetitors.length > 0) {
       const crawlPromises = createdCompetitors.map(async (comp) => {
         try {
-          const { runCompetitorCrawl } =
+          const { runCompetitorCrawl, triggerBackgroundDiscovery } =
             await import("@/lib/services/crawler/engine");
+
+          // Step A: Baseline homepage crawl & screenshot
           await runCompetitorCrawl({
             competitorId: comp.id,
             competitorName: comp.name,
@@ -160,21 +162,29 @@ export async function POST(request: Request) {
             path: "/",
             forceScreenshot: true,
           });
+
+          // Step B: Discover sitemap.xml, robots.txt, and high-value routes
+          await triggerBackgroundDiscovery(
+            comp.id,
+            comp.domain,
+            comp.name,
+          );
         } catch (crawlErr) {
           console.warn(
-            `[Onboarding] Background baseline crawl notice for ${comp.domain}:`,
+            `[Onboarding] Background baseline crawl/discovery notice for ${comp.domain}:`,
             crawlErr,
           );
         }
       });
 
       const allCrawls = Promise.all(crawlPromises);
+      // Wait up to 8s for the initial crawl/screenshot so the UI immediately has data on arrival
       await Promise.race([
         allCrawls,
-        new Promise((resolve) => setTimeout(resolve, 3500)),
+        new Promise((resolve) => setTimeout(resolve, 8000)),
       ]);
 
-      safeWaitUntil(allCrawls, `onboarding-crawls-${orgId}`, 30000);
+      safeWaitUntil(allCrawls, `onboarding-crawls-${orgId}`, 60000);
     }
 
     return NextResponse.json(

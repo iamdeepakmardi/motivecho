@@ -562,6 +562,26 @@ export async function runCompetitorCrawl(
       }
     }
 
+    try {
+      const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
+      const supabase = getSupabaseAdmin();
+      if (supabase) {
+        await supabase
+          .from("competitor_pages")
+          .update({
+            last_screenshot_url: baselineScreenshotUrl || null,
+            last_snapshot_hash: normalized.sha256Hash,
+            last_crawled_at: new Date().toISOString(),
+          })
+          .eq("id", pageId);
+      }
+    } catch (sbErr) {
+      console.warn(
+        "[Crawl Engine] Supabase competitorPage baseline update notice:",
+        sbErr,
+      );
+    }
+
     // Write crawlRun telemetry
     await writeCrawlRun({
       id: crawlRunId,
@@ -798,6 +818,26 @@ export async function runCompetitorCrawl(
     }
   }
 
+  try {
+    const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      await supabase
+        .from("competitor_pages")
+        .update({
+          last_screenshot_url: newScreenshotUrl || null,
+          last_snapshot_hash: normalized.sha256Hash,
+          last_crawled_at: new Date().toISOString(),
+        })
+        .eq("id", pageId);
+    }
+  } catch (sbErr) {
+    console.warn(
+      "[Crawl Engine] Supabase competitorPage change update notice:",
+      sbErr,
+    );
+  }
+
   // 8. Construct Change record with actual Before & After screenshot URLs
   const changeRecord: Change = {
     id: `change-${Date.now()}`,
@@ -1004,38 +1044,67 @@ export async function triggerBackgroundDiscovery(
   const result: DiscoveryResult = { discoveredPageCount: 0 };
   const cleanDomain = domain.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
-  if (!db) {
-    logger.warn("[Discovery] No DB connection — skipping background discovery.");
-    return result;
-  }
+  const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
+  const supabase = getSupabaseAdmin();
 
-  // Helper: ensure a competitorPage row exists for an infrastructure URL
+  // Helper: ensure a competitorPage row exists in both Drizzle and Supabase
   async function ensureInfraPage(
     pageType: "robots" | "sitemap",
     url: string,
+    snapshotHash?: string,
   ): Promise<string> {
     const slug = pageType === "robots" ? "robots" : "sitemap";
     const pageId = `page-${competitorId}-${slug}`;
-    try {
-      await db!
-        .insert(schema.competitorPages)
-        .values({
-          id: pageId,
-          competitorId,
-          url,
-          path: pageType === "robots" ? "/robots.txt" : "/sitemap.xml",
-          pageType,
-          status: "active",
-          discoveredVia: "sitemap",
-          lastCrawledAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: schema.competitorPages.id,
-          set: { lastCrawledAt: new Date() },
-        });
-    } catch (err) {
-      logger.warn(`[Discovery] ensureInfraPage notice (${pageType}):`, err as any);
+    const pagePath = pageType === "robots" ? "/robots.txt" : "/sitemap.xml";
+
+    if (db) {
+      try {
+        await db
+          .insert(schema.competitorPages)
+          .values({
+            id: pageId,
+            competitorId,
+            url,
+            path: pagePath,
+            pageType,
+            status: "active",
+            discoveredVia: "sitemap",
+            lastSnapshotHash: snapshotHash,
+            lastCrawledAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: schema.competitorPages.id,
+            set: {
+              lastSnapshotHash: snapshotHash,
+              lastCrawledAt: new Date(),
+            },
+          });
+      } catch (err) {
+        logger.warn(`[Discovery] ensureInfraPage notice (${pageType}):`, err as any);
+      }
     }
+
+    if (supabase) {
+      try {
+        await supabase.from("competitor_pages").upsert(
+          {
+            id: pageId,
+            competitor_id: competitorId,
+            url,
+            path: pagePath,
+            page_type: pageType,
+            status: "active",
+            discovered_via: "sitemap",
+            last_snapshot_hash: snapshotHash || null,
+            last_crawled_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
+      } catch (sbErr) {
+        logger.warn(`[Discovery] Supabase ensureInfraPage notice:`, sbErr as any);
+      }
+    }
+
     return pageId;
   }
 
@@ -1048,26 +1117,9 @@ export async function triggerBackgroundDiscovery(
     });
     if (robotsRes.ok) {
       const robotsText = await robotsRes.text();
-      const robotsPageId = await ensureInfraPage("robots", robotsUrl);
+      const robotsHash = await sha256Text(robotsText);
+      const robotsPageId = await ensureInfraPage("robots", robotsUrl, robotsHash);
       result.robotsPageId = robotsPageId;
-
-      // Capture screenshot and save initial snapshot
-      try {
-        const screenshotUpload = await captureAndStoreScreenshot({
-          url: robotsUrl,
-          competitorId,
-          pageId: robotsPageId,
-        });
-        await db!
-          .update(schema.competitorPages)
-          .set({
-            lastScreenshotUrl: screenshotUpload.url,
-            lastSnapshotHash: await sha256Text(robotsText),
-          })
-          .where(eq(schema.competitorPages.id, robotsPageId));
-      } catch (ssErr) {
-        logger.warn("[Discovery] robots.txt screenshot notice:", ssErr as any);
-      }
     }
   } catch (err) {
     logger.warn("[Discovery] robots.txt fetch notice:", err as any);
@@ -1077,37 +1129,24 @@ export async function triggerBackgroundDiscovery(
   const sitemapUrl = `https://${cleanDomain}/sitemap.xml`;
   try {
     const sitemapRes = await fetch(sitemapUrl, {
-      headers: { "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)", Accept: "text/xml,application/xml,*/*" },
+      headers: {
+        "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)",
+        Accept: "text/xml,application/xml,*/*",
+      },
       signal: AbortSignal.timeout(8000),
     });
     if (sitemapRes.ok) {
       const sitemapText = await sitemapRes.text();
-      const sitemapPageId = await ensureInfraPage("sitemap", sitemapUrl);
+      const sitemapHash = await sha256Text(sitemapText);
+      const sitemapPageId = await ensureInfraPage("sitemap", sitemapUrl, sitemapHash);
       result.sitemapPageId = sitemapPageId;
-
-      // Capture screenshot and save initial snapshot
-      try {
-        const screenshotUpload = await captureAndStoreScreenshot({
-          url: sitemapUrl,
-          competitorId,
-          pageId: sitemapPageId,
-        });
-        await db!
-          .update(schema.competitorPages)
-          .set({
-            lastScreenshotUrl: screenshotUpload.url,
-            lastSnapshotHash: await sha256Text(sitemapText),
-          })
-          .where(eq(schema.competitorPages.id, sitemapPageId));
-      } catch (ssErr) {
-        logger.warn("[Discovery] sitemap.xml screenshot notice:", ssErr as any);
-      }
     }
   } catch (err) {
     logger.warn("[Discovery] sitemap.xml fetch notice:", err as any);
   }
 
   // 3. Full route discovery — discover & register high-value pages from sitemap
+  const discoveredRoutesToCrawl: Array<{ url: string; path: string; pageType: any; pageId: string }> = [];
   try {
     const { discoverCompetitorRoutes } = await import("./sitemap");
     const routes = await discoverCompetitorRoutes(cleanDomain, 15);
@@ -1115,28 +1154,80 @@ export async function triggerBackgroundDiscovery(
     for (const route of routes) {
       // Skip homepage (already registered) and infra pages
       if (route.path === "/" || route.pageType === "other") continue;
-      const slug = route.path.replace(/^\//,"").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+      const slug =
+        route.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
       const routePageId = `page-${competitorId}-${slug}`;
-      try {
-        await db!
-          .insert(schema.competitorPages)
-          .values({
-            id: routePageId,
-            competitorId,
-            url: route.url,
-            path: route.path,
-            pageType: route.pageType,
-            status: "active",
-            discoveredVia: route.discoveredVia,
-          })
-          .onConflictDoNothing();
-        result.discoveredPageCount++;
-      } catch (pageErr) {
-        logger.warn("[Discovery] Route upsert notice:", pageErr as any);
+
+      // Insert into Drizzle
+      if (db) {
+        try {
+          await db
+            .insert(schema.competitorPages)
+            .values({
+              id: routePageId,
+              competitorId,
+              url: route.url,
+              path: route.path,
+              pageType: route.pageType,
+              status: "active",
+              discoveredVia: route.discoveredVia,
+            })
+            .onConflictDoNothing();
+        } catch (pageErr) {
+          logger.warn("[Discovery] Drizzle route upsert notice:", pageErr as any);
+        }
+      }
+
+      // Insert into Supabase PostgREST
+      if (supabase) {
+        try {
+          await supabase.from("competitor_pages").upsert(
+            {
+              id: routePageId,
+              competitor_id: competitorId,
+              url: route.url,
+              path: route.path,
+              page_type: route.pageType,
+              status: "active",
+              discovered_via: route.discoveredVia,
+            },
+            { onConflict: "id" },
+          );
+        } catch (sbErr) {
+          logger.warn("[Discovery] Supabase route upsert notice:", sbErr as any);
+        }
+      }
+
+      result.discoveredPageCount++;
+      if (discoveredRoutesToCrawl.length < 3) {
+        discoveredRoutesToCrawl.push({
+          url: route.url,
+          path: route.path,
+          pageType: route.pageType,
+          pageId: routePageId,
+        });
       }
     }
   } catch (discErr) {
     logger.warn("[Discovery] Route discovery notice:", discErr as any);
+  }
+
+  // 4. Capture baseline screenshots for the top high-value discovered routes (e.g. pricing, features)
+  for (const item of discoveredRoutesToCrawl) {
+    try {
+      await runCompetitorCrawl({
+        competitorId,
+        pageId: item.pageId,
+        competitorName,
+        domain: cleanDomain,
+        url: item.url,
+        path: item.path,
+        pageType: item.pageType,
+        forceScreenshot: true,
+      });
+    } catch (routeCrawlErr) {
+      logger.warn(`[Discovery] Baseline crawl for ${item.url} notice:`, routeCrawlErr as any);
+    }
   }
 
   logger.info(

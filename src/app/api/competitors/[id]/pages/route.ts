@@ -185,7 +185,7 @@ export async function POST(
           discoveredVia: pageItem.discoveredVia,
         });
 
-        // Upsert to tenant competitorPages in PostgreSQL
+        // Upsert to tenant competitorPages in PostgreSQL & Supabase PostgREST
         if (db) {
           try {
             await db
@@ -212,6 +212,27 @@ export async function POST(
           } catch (dbErr) {
             console.warn("DB insert competitorPage batch notice:", dbErr);
           }
+        }
+
+        try {
+          const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+          if (supabase) {
+            await supabase.from("competitor_pages").upsert(
+              {
+                id: pageItem.id,
+                competitor_id: pageItem.competitorId,
+                url: pageItem.url,
+                path: pageItem.path,
+                page_type: pageItem.pageType,
+                status: pageItem.status,
+                discovered_via: pageItem.discoveredVia,
+                last_crawled_at: new Date().toISOString(),
+              },
+              { onConflict: "id" },
+            );
+          }
+        } catch (sbErr) {
+          console.warn("Supabase insert competitorPage batch notice:", sbErr);
         }
       }
 
@@ -333,6 +354,29 @@ export async function POST(
       } catch (dbErr) {
         console.warn("DB insert page failed:", dbErr);
       }
+    }
+
+    try {
+      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      if (supabase) {
+        await supabase.from("competitor_pages").upsert(
+          {
+            id: newPage.id,
+            competitor_id: newPage.competitorId,
+            url: newPage.url,
+            path: newPage.path,
+            page_type: newPage.pageType,
+            status: newPage.status,
+            last_snapshot_hash: newPage.lastHash || null,
+            last_screenshot_url: newPage.lastScreenshotUrl || null,
+            discovered_via: newPage.discoveredVia,
+            last_crawled_at: new Date().toISOString(),
+          },
+          { onConflict: "id" },
+        );
+      }
+    } catch (sbErr) {
+      console.warn("Supabase insert single page notice:", sbErr);
     }
 
     // Save single route to Global Vault Data Moat

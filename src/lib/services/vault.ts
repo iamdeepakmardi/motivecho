@@ -610,7 +610,7 @@ export async function recordGlobalSnapshot(params: {
             ? params.textSnippet.slice(0, 8000)
             : null,
           scannedAt: new Date(),
-        }),
+        }).onConflictDoNothing(),
         2000,
         null,
       );

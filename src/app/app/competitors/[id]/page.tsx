@@ -566,9 +566,14 @@ export default function CompetitorDetail({
       !hasAutoTriggeredCapture &&
       !loadingDirect
     ) {
-      setHasAutoTriggeredCapture(true);
-      handleRetakeScreenshot(activePreviewPage);
+      const pageToCapture = activePreviewPage;
+      const timer = setTimeout(() => {
+        setHasAutoTriggeredCapture(true);
+        handleRetakeScreenshot(pageToCapture);
+      }, 0);
+      return () => clearTimeout(timer);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     comp?.id,
     activePreviewPage,
