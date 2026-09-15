@@ -44,7 +44,6 @@ export default function CompetitorsList() {
     useAppStore();
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [competitorToDelete, setCompetitorToDelete] =
     useState<Competitor | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -55,49 +54,6 @@ export default function CompetitorsList() {
       c.industry.toLowerCase().includes(search.toLowerCase()) ||
       c.domain.toLowerCase().includes(search.toLowerCase()),
   );
-
-  const handleAdd = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    const name = formData.get("name") as string;
-    const rawDomain = formData.get("domain") as string;
-    const industry = formData.get("industry") as string;
-    const cleanDomain = rawDomain
-      .trim()
-      .toLowerCase()
-      .replace(/^https?:\/\//, "")
-      .replace(/^www\./, "")
-      .replace(/\/.*$/, "");
-
-    setIsSubmitting(true);
-    try {
-      const res = await fetch("/api/competitors", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, domain: cleanDomain, industry }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        toast.error("Failed to add competitor", {
-          description:
-            data.error ||
-            "Unable to add competitor. Please check the domain or tier limits.",
-        });
-        return;
-      }
-      if (data.data) {
-        addCompetitor(data.data);
-        toast.success("Competitor added", {
-          description: `${data.data.name} is now being monitored.`,
-        });
-        setOpen(false);
-      }
-    } catch {
-      toast.error("Network error while adding competitor. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   const handleDeleteCompetitor = async () => {
     if (!competitorToDelete) return;
@@ -137,54 +93,13 @@ export default function CompetitorsList() {
               <Plus className="mr-2 h-4 w-4" />
               Add Competitor
             </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Add Competitor</DialogTitle>
-                <DialogDescription>
-                  Enter the domain of the competitor you want to monitor. We
-                  will automatically discover their sitemap and baseline routes.
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleAdd} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name">Company Name</Label>
-                  <Input
-                    id="name"
-                    name="name"
-                    required
-                    placeholder="e.g. Stripe, Linear"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="domain">Domain</Label>
-                  <Input
-                    id="domain"
-                    name="domain"
-                    required
-                    placeholder="stripe.com"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="industry">Industry</Label>
-                  <Input
-                    id="industry"
-                    name="industry"
-                    required
-                    placeholder="e.g. Fintech, Developer Tools"
-                  />
-                </div>
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setOpen(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit">Start Monitoring</Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
+            <AddCompetitorDialog
+              competitors={competitors}
+              onAdd={(competitor) => {
+                addCompetitor(competitor);
+                setOpen(false);
+              }}
+            />
           </Dialog>
         }
       />
@@ -383,5 +298,320 @@ export default function CompetitorsList() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AddCompetitorDialog — domain-first, 2-step smart form
+// ---------------------------------------------------------------------------
+
+function normalizeDomainInput(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/\/.*$/, "")
+    .replace(/:\d+$/, "");
+}
+
+/** Generate plausible domain variants the user might mean */
+function getDomainSuggestions(normalized: string): string[] {
+  if (!normalized) return [];
+  const suggestions: string[] = [];
+  suggestions.push(normalized);
+  const parts = normalized.split(".");
+  if (parts.length === 2) {
+    // bare domain like stripe.com → also offer www.stripe.com
+    suggestions.push(`www.${normalized}`);
+  } else if (!normalized.includes(".")) {
+    // no TLD typed yet → suggest common TLDs
+    suggestions.push(`${normalized}.com`);
+    suggestions.push(`${normalized}.io`);
+    suggestions.push(`www.${normalized}.com`);
+  }
+  return [...new Set(suggestions)];
+}
+
+/** Derive a best-guess company name from a domain (stripe.com → Stripe) */
+function guessNameFromDomain(domain: string): string {
+  const base = domain
+    .replace(/^www\./, "")
+    .split(".")[0]
+    .replace(/-/g, " ")
+    .replace(/_/g, " ");
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+interface AddCompetitorDialogProps {
+  competitors: Competitor[];
+  onAdd: (competitor: Competitor) => void;
+}
+
+function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
+  const [step, setStep] = useState<"domain" | "details">("domain");
+  const [domainInput, setDomainInput] = useState("");
+  const [selectedDomain, setSelectedDomain] = useState("");
+  const [nameInput, setNameInput] = useState("");
+  const [industryInput, setIndustryInput] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const normalized = normalizeDomainInput(domainInput);
+  const suggestions = getDomainSuggestions(normalized);
+
+  // Live check: does this domain already exist in the workspace?
+  const existingMatch =
+    normalized !== ""
+      ? (competitors.find(
+          (c) => normalizeDomainInput(c.domain) === normalized,
+        ) ?? null)
+      : null;
+
+  const handleDomainNext = () => {
+    if (!normalized || existingMatch) return;
+    const canonical = normalized;
+    setSelectedDomain(canonical);
+    setNameInput(guessNameFromDomain(canonical));
+    setStep("details");
+  };
+
+  const handleSelectSuggestion = (domain: string) => {
+    setSelectedDomain(domain);
+    setNameInput(guessNameFromDomain(domain));
+  };
+
+  const handleBack = () => {
+    setStep("domain");
+  };
+
+  const resetForm = () => {
+    setStep("domain");
+    setDomainInput("");
+    setSelectedDomain("");
+    setNameInput("");
+    setIndustryInput("");
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedDomain || !nameInput || !industryInput) return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/competitors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: nameInput.trim(),
+          domain: selectedDomain,
+          industry: industryInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error("Failed to add competitor", {
+          description:
+            data.error ||
+            "Unable to add competitor. Please check the domain or tier limits.",
+        });
+        return;
+      }
+      if (data.data) {
+        onAdd(data.data);
+        toast.success("Competitor added", {
+          description: `${data.data.name} is now being monitored.`,
+        });
+        resetForm();
+      }
+    } catch {
+      toast.error("Network error while adding competitor. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <DialogContent className="sm:max-w-md">
+      {step === "domain" ? (
+        <>
+          <DialogHeader>
+            <DialogTitle>Add Competitor</DialogTitle>
+            <DialogDescription>
+              Enter the competitor&apos;s domain. We&apos;ll check if
+              you&apos;re already tracking it before proceeding.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="domain-step1">Domain</Label>
+              <div className="relative">
+                <Globe className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="domain-step1"
+                  className="pl-9"
+                  placeholder="stripe.com or https://stripe.com"
+                  value={domainInput}
+                  onChange={(e) => setDomainInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleDomainNext();
+                    }
+                  }}
+                  autoFocus
+                />
+              </div>
+
+              {/* Already tracking banner */}
+              {existingMatch && (
+                <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40 p-3 text-sm">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-amber-800 dark:text-amber-300">
+                      Already tracking this competitor
+                    </p>
+                    <p className="text-amber-700 dark:text-amber-400 truncate">
+                      <span className="font-semibold">{existingMatch.name}</span>{" "}
+                      ({existingMatch.domain}) is already in your workspace.
+                    </p>
+                    <Link
+                      href={`/app/competitors/${existingMatch.id}`}
+                      className="inline-flex items-center gap-1 mt-1 text-amber-700 dark:text-amber-300 hover:underline font-medium"
+                    >
+                      View competitor hub
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  </div>
+                </div>
+              )}
+
+              {/* Domain suggestions / quick-select chips */}
+              {normalized && !existingMatch && suggestions.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs text-muted-foreground font-medium">
+                    Suggested domains
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {suggestions.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setDomainInput(s)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs font-medium text-foreground hover:bg-primary/10 hover:border-primary/40 transition-colors"
+                      >
+                        <Globe className="h-3 w-3 text-muted-foreground" />
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={handleDomainNext}
+              disabled={!normalized || !!existingMatch}
+              className="w-full sm:w-auto"
+            >
+              Continue →
+            </Button>
+          </DialogFooter>
+        </>
+      ) : (
+        <form onSubmit={handleSubmit}>
+          <DialogHeader>
+            <DialogTitle>Competitor Details</DialogTitle>
+            <DialogDescription>
+              Select the exact domain variant and fill in the company details.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* Domain picker — clickable chips */}
+            <div className="space-y-2">
+              <Label>Domain</Label>
+              <div className="flex flex-wrap gap-2">
+                {suggestions.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => handleSelectSuggestion(s)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      selectedDomain === s
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-muted/50 text-foreground hover:bg-primary/10 hover:border-primary/40"
+                    }`}
+                  >
+                    <Globe className="h-3 w-3 opacity-70" />
+                    {s}
+                  </button>
+                ))}
+              </div>
+              {selectedDomain && (
+                <p className="text-xs text-muted-foreground">
+                  Will monitor:{" "}
+                  <span className="font-medium text-foreground">
+                    {selectedDomain}
+                  </span>
+                </p>
+              )}
+            </div>
+
+            {/* Company Name — pre-filled from domain guess */}
+            <div className="space-y-2">
+              <Label htmlFor="comp-name">Company Name</Label>
+              <Input
+                id="comp-name"
+                required
+                placeholder="e.g. Stripe, Linear"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+              />
+            </div>
+
+            {/* Industry */}
+            <div className="space-y-2">
+              <Label htmlFor="comp-industry">Industry</Label>
+              <Input
+                id="comp-industry"
+                required
+                placeholder="e.g. Fintech, Developer Tools"
+                value={industryInput}
+                onChange={(e) => setIndustryInput(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleBack}
+              disabled={isSubmitting}
+            >
+              ← Back
+            </Button>
+            <Button
+              type="submit"
+              disabled={
+                isSubmitting || !selectedDomain || !nameInput || !industryInput
+              }
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Adding...
+                </>
+              ) : (
+                "Start Monitoring"
+              )}
+            </Button>
+          </DialogFooter>
+        </form>
+      )}
+    </DialogContent>
   );
 }

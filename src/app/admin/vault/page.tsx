@@ -639,28 +639,29 @@ export default function AdminVaultDashboard() {
                       {/* Domain & Company */}
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-lg bg-muted border flex items-center justify-center overflow-hidden shrink-0">
-                            {dom.logoUrl ? (
-                              <Image
-                                src={dom.logoUrl}
-                                alt={dom.name}
-                                width={20}
-                                height={20}
-                                unoptimized
-                                className="h-5 w-5 object-contain"
-                              />
-                            ) : (
-                              <Globe className="h-4 w-4 text-muted-foreground" />
-                            )}
-                          </div>
+                          <Link href={`/admin/vault/${encodeURIComponent(dom.domain)}`}>
+                            <div className="h-8 w-8 rounded-lg bg-muted border flex items-center justify-center overflow-hidden shrink-0 hover:ring-2 hover:ring-primary/40 transition-all">
+                              {dom.logoUrl ? (
+                                <Image
+                                  src={dom.logoUrl}
+                                  alt={dom.name}
+                                  width={20}
+                                  height={20}
+                                  unoptimized
+                                  className="h-5 w-5 object-contain"
+                                />
+                              ) : (
+                                <Globe className="h-4 w-4 text-muted-foreground" />
+                              )}
+                            </div>
+                          </Link>
                           <div>
-                            <button
-                              type="button"
-                              onClick={() => openDrawer(dom.domain, "sitemaps")}
-                              className="font-semibold text-sm hover:text-primary transition-colors text-left block"
+                            <Link
+                              href={`/admin/vault/${encodeURIComponent(dom.domain)}`}
+                              className="font-semibold text-sm hover:text-primary transition-colors block"
                             >
                               {dom.name}
-                            </button>
+                            </Link>
                             <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-1">
                               <span>{dom.domain}</span>
                               <a
@@ -711,14 +712,13 @@ export default function AdminVaultDashboard() {
 
                       {/* Changes in Vault */}
                       <TableCell>
-                        <button
-                          type="button"
-                          onClick={() => openDrawer(dom.domain, "changes")}
+                        <Link
+                          href={`/admin/vault/${encodeURIComponent(dom.domain)}?tab=changes`}
                           className="flex items-center gap-1.5 font-medium hover:text-primary transition-colors"
                         >
                           <Activity className="h-3.5 w-3.5 text-amber-500" />
                           <span>{dom.totalChangesCount}</span>
-                        </button>
+                        </Link>
                       </TableCell>
 
                       {/* Last Crawl status */}
@@ -776,14 +776,14 @@ export default function AdminVaultDashboard() {
 
                         {/* Full In-Admin Dossier View (STRICTLY IN ADMIN!) */}
                         <Button
-                          variant="ghost"
+                          variant="default"
                           size="sm"
-                          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                          className="h-7 px-2 text-xs"
                           asChild
                         >
                           <Link href={`/admin/vault/${encodeURIComponent(dom.domain)}`}>
-                            <ExternalLink className="h-3 w-3 mr-1" />
-                            <span className="hidden sm:inline">Inspect</span>
+                            <ChevronRight className="h-3 w-3 mr-1" />
+                            <span className="hidden sm:inline">Open Dossier</span>
                           </Link>
                         </Button>
 
