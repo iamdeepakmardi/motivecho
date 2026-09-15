@@ -208,7 +208,13 @@ export async function POST(request: Request) {
       }
     })();
 
-    safeWaitUntil(baselineCrawlPromise, `baseline-crawl-${competitor.id}`, 20000);
+    safeWaitUntil(baselineCrawlPromise, `baseline-crawl-${competitor.id}`, 25000);
+
+    // Allow fast screenshot captures to complete before returning response
+    await Promise.race([
+      baselineCrawlPromise,
+      new Promise((resolve) => setTimeout(resolve, 3500)),
+    ]);
 
     return NextResponse.json(
       { success: true, data: competitor },
