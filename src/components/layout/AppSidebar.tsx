@@ -21,17 +21,6 @@ import { useAppStore } from "@/lib/mock-data/store";
 import { Badge } from "@/components/ui/badge";
 import { getClientProfile } from "@/lib/auth/client";
 
-const navItems = [
-  { href: "/app/overview", label: "Overview", icon: LayoutDashboard },
-  { href: "/app/competitors", label: "Competitors", icon: Target },
-  { href: "/app/vault", label: "Radar Vault", icon: Crown, isPro: true },
-  { href: "/app/changes", label: "Changes", icon: Zap },
-  { href: "/app/insights", label: "Insights", icon: Lightbulb },
-  { href: "/app/alerts", label: "Alerts", icon: Bell },
-  { href: "/app/reports", label: "Reports", icon: FileText },
-  { href: "/app/monitoring", label: "Monitoring", icon: Activity },
-  { href: "/app/settings", label: "Settings", icon: Settings },
-];
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -72,47 +61,119 @@ export function AppSidebar() {
       </div>
 
       <div className="flex-1 overflow-y-auto overflow-x-hidden py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-        <nav className="grid gap-1 px-3">
-          {navItems.map((item) => {
-            const isActive = pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <item.icon
-                  className={cn(
-                    "h-4 w-4",
-                    isActive ? "text-primary" : "text-muted-foreground",
-                  )}
-                />
-                {item.label}
-                {item.isPro && (
-                  <Badge
-                    variant="outline"
-                    className="ml-auto text-[9px] px-1.5 py-0 bg-amber-500/10 text-amber-500 border-amber-500/30 font-bold"
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <div className="px-3 text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-wider">
+                Intelligence
+              </div>
+              {[
+                { href: "/app/overview", label: "Overview", icon: LayoutDashboard },
+                { href: "/app/competitors", label: "Competitors", icon: Target },
+                { href: "/app/changes", label: "Changes", icon: Zap },
+                { href: "/app/vault", label: "Radar Vault", icon: Crown, isPro: true },
+              ].map((item) => {
+                const isActive = pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      isActive
+                        ? "bg-primary/10 text-primary font-semibold"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
                   >
-                    PRO
-                  </Badge>
-                )}
-                {item.label === "Alerts" && unreadAlerts > 0 && (
-                  <Badge
-                    variant="secondary"
-                    className="ml-auto bg-primary/20 text-primary hover:bg-primary/20"
+                    <item.icon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        isActive ? "text-primary" : "text-muted-foreground",
+                      )}
+                    />
+                    <span>{item.label}</span>
+                    {item.isPro && (
+                      <Badge
+                        variant="outline"
+                        className="ml-auto text-[9px] px-1.5 py-0 bg-amber-500/10 text-amber-500 border-amber-500/30 font-bold"
+                      >
+                        PRO
+                      </Badge>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1">
+              <div className="px-3 text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-wider">
+                Analysis
+              </div>
+              {[
+                { href: "/app/insights", label: "Insights", icon: Lightbulb },
+                { href: "/app/reports", label: "Reports", icon: FileText },
+              ].map((item) => {
+                const isActive = pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      isActive
+                        ? "bg-primary/10 text-primary font-semibold"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
                   >
-                    {unreadAlerts}
-                  </Badge>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
+                    <item.icon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        isActive ? "text-primary" : "text-muted-foreground",
+                      )}
+                    />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1">
+              <div className="px-3 text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-wider">
+                Workspace
+              </div>
+              {[
+                { href: "/app/alerts", label: "Alerts", icon: Bell, badge: unreadAlerts > 0 ? unreadAlerts : null },
+                { href: "/app/monitoring", label: "Monitoring", icon: Activity },
+                { href: "/app/settings", label: "Settings", icon: Settings },
+              ].map((item) => {
+                const isActive = pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      isActive
+                        ? "bg-primary/10 text-primary font-semibold"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <item.icon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        isActive ? "text-primary" : "text-muted-foreground",
+                      )}
+                    />
+                    <span>{item.label}</span>
+                    {item.badge && (
+                      <span className="ml-auto inline-flex items-center justify-center rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
       </div>
 
       {isAdmin && (

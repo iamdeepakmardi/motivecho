@@ -2,6 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { format } from "date-fns";
+import { toast } from "sonner";
+import {
+  Search,
+  ExternalLink,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
+  CheckCheck,
+  Filter,
+} from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
 import { Input } from "@/components/ui/input";
@@ -14,16 +26,6 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Search,
-  Filter,
-  ExternalLink,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
-import { format } from "date-fns";
-import { toast } from "sonner";
 
 export default function ChangesList() {
   const { changes, competitors, markChangeReviewed } = useAppStore();
@@ -33,6 +35,9 @@ export default function ChangesList() {
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [showFilters, setShowFilters] = useState(false);
+
+  const unreviewedCount = changes.filter((c) => !c.reviewed).length;
 
   const filtered = changes
     .filter(
@@ -64,7 +69,6 @@ export default function ChangesList() {
       markChangeReviewed(changeId);
       toast.success("Marked as reviewed");
     } catch {
-      // Optimistically update store even if API fails
       markChangeReviewed(changeId);
       toast.success("Marked as reviewed");
     } finally {
@@ -72,61 +76,127 @@ export default function ChangesList() {
     }
   };
 
+  const handleMarkAllReviewed = async () => {
+    const unreviewed = changes.filter((c) => !c.reviewed);
+    for (const c of unreviewed) {
+      markChangeReviewed(c.id);
+      fetch(`/api/changes/${c.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewed: true }),
+      }).catch(() => {});
+    }
+    toast.success("All changes marked as reviewed");
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Detected Changes"
         description="All pricing, product, and messaging updates from your monitored competitors."
+        action={
+          unreviewedCount > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleMarkAllReviewed}
+              className="gap-1.5 text-xs h-9"
+            >
+              <CheckCheck className="h-4 w-4 text-primary" />
+              Mark All Reviewed ({unreviewedCount})
+            </Button>
+          ) : undefined
+        }
       />
 
-      <div className="flex flex-col sm:flex-row items-center gap-4 bg-card p-4 border rounded-lg">
-        <div className="relative flex-1 w-full">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search changes..."
-            className="pl-9"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Filter className="h-4 w-4 text-muted-foreground hidden sm:block" />
-          <Select
-            value={impactFilter}
-            onValueChange={(v) => setImpactFilter(v || "all")}
+      {/* Clean Search & Subtle Filter Bar */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search changes or motives..."
+              className="pl-9 h-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <Button
+            variant={showFilters ? "secondary" : "outline"}
+            size="sm"
+            className="h-9 gap-1.5 text-xs shrink-0"
+            onClick={() => setShowFilters((p) => !p)}
           >
-            <SelectTrigger className="w-[140px]">
-              <SelectValue placeholder="Impact" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Impact</SelectItem>
-              <SelectItem value="high">High</SelectItem>
-              <SelectItem value="medium">Medium</SelectItem>
-              <SelectItem value="low">Low</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select
-            value={typeFilter}
-            onValueChange={(v) => setTypeFilter(v || "all")}
-          >
-            <SelectTrigger className="w-[140px]">
-              <SelectValue placeholder="Type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="pricing">Pricing</SelectItem>
-              <SelectItem value="product">Product</SelectItem>
-              <SelectItem value="messaging">Messaging</SelectItem>
-              <SelectItem value="content">Content</SelectItem>
-            </SelectContent>
-          </Select>
+            <Filter className="h-3.5 w-3.5" />
+            <span>Filters</span>
+            {(impactFilter !== "all" || typeFilter !== "all") && (
+              <span className="h-1.5 w-1.5 rounded-full bg-primary ml-0.5" />
+            )}
+          </Button>
         </div>
+
+        {showFilters && (
+          <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg border bg-muted/30 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground font-medium">Impact:</span>
+              <Select
+                value={impactFilter}
+                onValueChange={(v) => setImpactFilter(v || "all")}
+              >
+                <SelectTrigger className="w-[120px] h-8 text-xs">
+                  <SelectValue placeholder="Impact" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="low">Low</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground font-medium">Type:</span>
+              <Select
+                value={typeFilter}
+                onValueChange={(v) => setTypeFilter(v || "all")}
+              >
+                <SelectTrigger className="w-[120px] h-8 text-xs">
+                  <SelectValue placeholder="Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="pricing">Pricing</SelectItem>
+                  <SelectItem value="product">Product</SelectItem>
+                  <SelectItem value="messaging">Messaging</SelectItem>
+                  <SelectItem value="content">Content</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {(impactFilter !== "all" || typeFilter !== "all") && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 text-xs text-muted-foreground ml-auto"
+                onClick={() => {
+                  setImpactFilter("all");
+                  setTypeFilter("all");
+                }}
+              >
+                Reset filters
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="grid gap-4">
+      {/* Changes List */}
+      <div className="space-y-3">
         {filtered.length === 0 ? (
-          <div className="text-center py-12 border rounded-lg bg-card">
-            <p className="text-muted-foreground">
+          <div className="text-center py-16 border rounded-xl bg-card">
+            <p className="text-sm text-muted-foreground">
               No changes found matching your filters.
             </p>
           </div>
@@ -136,13 +206,19 @@ export default function ChangesList() {
             return (
               <div
                 key={change.id}
-                className={`flex flex-col sm:flex-row sm:items-start gap-4 p-5 bg-card border rounded-lg hover:border-primary/50 transition-colors ${change.reviewed ? "opacity-70" : ""}`}
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border bg-card hover:bg-muted/30 transition-colors ${
+                  change.reviewed ? "opacity-75" : ""
+                }`}
               >
-                <div className="flex-1 space-y-2">
-                  <div className="flex items-center gap-2 mb-1">
+                <div className="flex-1 space-y-1.5 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap text-xs">
                     {!change.reviewed && (
-                      <span className="flex h-2 w-2 rounded-full bg-primary ml-0" />
+                      <span className="h-2 w-2 rounded-full bg-primary shrink-0" title="Unread update" />
                     )}
+                    <span className="font-medium text-foreground">
+                      {comp?.name || "Competitor"}
+                    </span>
+                    <span className="text-muted-foreground">•</span>
                     <Badge
                       variant={
                         change.impact === "high"
@@ -151,59 +227,48 @@ export default function ChangesList() {
                             ? "secondary"
                             : "outline"
                       }
-                      className="capitalize"
+                      className="text-[10px] px-1.5 py-0 capitalize"
                     >
-                      {change.impact} Impact
+                      {change.type} • {change.impact}
                     </Badge>
-                    <Badge variant="outline" className="capitalize">
-                      {change.type}
-                    </Badge>
-                    {change.reviewed && (
-                      <Badge
-                        variant="outline"
-                        className="text-green-600 border-green-600/30 bg-green-50 dark:bg-green-950/20"
-                      >
-                        Reviewed
-                      </Badge>
-                    )}
+                    <span className="text-muted-foreground text-[11px]">
+                      {format(new Date(change.detectedAt), "MMM d, h:mm a")}
+                    </span>
                   </div>
-                  <Link href={`/app/changes/${change.id}`} className="block">
-                    <h3 className="text-lg font-semibold hover:underline">
-                      {change.title}
-                    </h3>
+
+                  <Link
+                    href={`/app/changes/${change.id}`}
+                    className="font-semibold text-sm hover:underline block leading-snug"
+                  >
+                    {change.title}
                   </Link>
-                  <p className="text-sm text-muted-foreground line-clamp-2">
+
+                  <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
                     {change.aiExplanation}
                   </p>
                 </div>
-                <div className="sm:text-right shrink-0 flex sm:flex-col items-center sm:items-end gap-3">
-                  <div>
-                    <div className="text-sm font-medium">{comp?.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {format(new Date(change.detectedAt), "MMM d, h:mm a")}
-                    </div>
-                    <a
-                      href={change.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs flex items-center gap-1 mt-1 text-primary hover:underline sm:justify-end"
-                    >
-                      Source <ExternalLink className="h-3 w-3" />
-                    </a>
-                  </div>
+
+                <div className="shrink-0 flex items-center gap-2 self-end sm:self-center">
                   {!change.reviewed && (
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
-                      className="gap-1.5 text-xs"
+                      className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1"
                       disabled={reviewingId === change.id}
                       onClick={() => handleMarkReviewed(change.id)}
                       title="Mark as reviewed"
                     >
-                      <Check className="h-3 w-3" />
-                      Mark Reviewed
+                      <Check className="h-3.5 w-3.5" />
+                      Reviewed
                     </Button>
                   )}
+
+                  <Button asChild size="sm" variant="outline" className="h-8 text-xs gap-1">
+                    <Link href={`/app/changes/${change.id}`}>
+                      Inspect Diff
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </Button>
                 </div>
               </div>
             );
@@ -211,63 +276,37 @@ export default function ChangesList() {
         )}
       </div>
 
-      {totalItems > 0 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t text-sm text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <span>
-              Showing{" "}
-              <strong className="text-foreground">{startIndex + 1}</strong> to{" "}
-              <strong className="text-foreground">
-                {Math.min(startIndex + pageSize, totalItems)}
-              </strong>{" "}
-              of <strong className="text-foreground">{totalItems}</strong>{" "}
-              changes
-            </span>
-            <div className="flex items-center gap-1.5 ml-4">
-              <span>Per page:</span>
-              <Select
-                value={String(pageSize)}
-                onValueChange={(v) => {
-                  setPageSize(Number(v));
-                  setCurrentPage(1);
-                }}
-              >
-                <SelectTrigger className="h-8 w-[70px] text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="5">5</SelectItem>
-                  <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="25">25</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+      {/* Clean Compact Pagination */}
+      {totalItems > pageSize && (
+        <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
+          <span>
+            Showing <strong className="text-foreground">{startIndex + 1}</strong>–
+            <strong className="text-foreground">
+              {Math.min(startIndex + pageSize, totalItems)}
+            </strong> of <strong className="text-foreground">{totalItems}</strong>
+          </span>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <Button
               variant="outline"
               size="sm"
-              className="h-8 px-2.5"
+              className="h-7 px-2"
               disabled={effectivePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
             >
-              <ChevronLeft className="h-4 w-4 mr-1" />
-              Previous
+              <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
-            <span className="text-xs font-medium px-2">
-              Page {effectivePage} of {totalPages}
+            <span className="px-2 font-medium">
+              {effectivePage} / {totalPages}
             </span>
             <Button
               variant="outline"
               size="sm"
-              className="h-8 px-2.5"
+              className="h-7 px-2"
               disabled={effectivePage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
             >
-              Next
-              <ChevronRight className="h-4 w-4 ml-1" />
+              <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>

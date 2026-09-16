@@ -1,393 +1,284 @@
 "use client";
 
-import { PageHeader } from "@/components/dashboard/PageHeader";
-import { StatCard } from "@/components/dashboard/StatCard";
-import { useAppStore } from "@/lib/mock-data/store";
+import { useMemo } from "react";
+import Link from "next/link";
+import { format, subDays } from "date-fns";
 import {
   Target,
   Zap,
-  AlertTriangle,
-  Activity,
-  ArrowUpRight,
+  ArrowRight,
   Plus,
-  Sparkles,
-  ShieldAlert,
   Globe,
+  CheckCircle2,
+  AlertCircle,
+  Tag,
+  Layers,
+  MessageSquare,
 } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { PageHeader } from "@/components/dashboard/PageHeader";
+import { StatCard } from "@/components/dashboard/StatCard";
+import { useAppStore } from "@/lib/mock-data/store";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import {
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-} from "recharts";
-import { format, subDays } from "date-fns";
-import { useMemo } from "react";
 
 export default function Overview() {
-  const { competitors, changes, alerts } = useAppStore();
+  const { competitors, changes } = useAppStore();
 
-  const activeCompetitors = competitors.filter(
-    (c) => c.status === "active",
-  ).length;
+  const activeCompetitors = competitors.filter((c) => c.status === "active").length;
   const recentChanges = changes.filter(
     (c) => new Date(c.detectedAt) > subDays(new Date(), 7),
-  ).length;
-  const unreadAlerts = alerts.filter((a) => !a.read).length;
+  );
+  const unreviewedCount = changes.filter((c) => !c.reviewed).length;
 
-  const competitorCount = competitors.filter(
-    (c) => (c.domainType || "competitor") === "competitor",
-  ).length;
-  const ownAndPartnersCount = competitors.filter(
-    (c) => c.domainType && c.domainType !== "competitor",
-  ).length;
-
-  const avgThreatScore = useMemo(() => {
-    if (changes.length === 0) return 65;
-    const scores = changes.map(
-      (c) =>
-        c.threatScore ||
-        (c.impact === "high" ? 85 : c.impact === "medium" ? 60 : 35),
+  const sortedChanges = useMemo(() => {
+    return [...changes].sort(
+      (a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
     );
-    const sum = scores.reduce((acc, s) => acc + s, 0);
-    return Math.round(sum / scores.length);
   }, [changes]);
 
-  const highImpactChanges = changes
-    .filter((c) => c.impact === "high" || (c.threatScore && c.threatScore >= 75))
-    .sort(
-      (a, b) =>
-        new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
-    )
-    .slice(0, 4);
-
-  // Compute live chart data from real changes — uses proper Date comparison not fragile string prefix
-  const chartData = Array.from({ length: 7 }).map((_, i) => {
-    const targetDate = subDays(new Date(), 6 - i);
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
-    const dateLabel = format(targetDate, "MMM dd");
-
-    const daysChanges = changes.filter((c) => {
-      if (!c.detectedAt) return false;
-      const d = new Date(c.detectedAt);
-      return d >= startOfDay && d <= endOfDay;
-    });
-    const pricing = daysChanges.filter((c) => c.type === "pricing").length;
-    const product = daysChanges.filter((c) => c.type === "product").length;
-    const messaging = daysChanges.filter((c) => c.type === "messaging").length;
-
+  // Category counts for quick pulse
+  const categoryCounts = useMemo(() => {
     return {
-      date: dateLabel,
-      pricing,
-      product,
-      messaging,
+      pricing: changes.filter((c) => c.type === "pricing").length,
+      product: changes.filter((c) => c.type === "product").length,
+      messaging: changes.filter((c) => c.type === "messaging").length,
     };
-  });
+  }, [changes]);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Overview"
-        description="Autonomous market intelligence, threat index, and sales battlecards."
+        title="Intelligence Overview"
+        description="Real-time website shifts, strategic motives, and sales battlecards."
         action={
-          <div className="flex items-center gap-2">
-            <Button asChild variant="outline">
-              <Link href="/app/competitors">
-                <Plus className="h-4 w-4 mr-1.5" />
-                Add Domain
-              </Link>
-            </Button>
-            <Button asChild>
-              <Link href="/app/reports">Generate Report</Link>
-            </Button>
-          </div>
+          <Button asChild>
+            <Link href="/app/competitors">
+              <Plus className="h-4 w-4 mr-1.5" />
+              Add Competitor
+            </Link>
+          </Button>
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {/* Primary Metrics (3 focused signals, zero vanity noise) */}
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-3">
         <StatCard
-          title="Threat Radar Index"
-          value={`${avgThreatScore}/100`}
-          icon={<ShieldAlert className={`h-4 w-4 ${avgThreatScore > 75 ? "text-red-500" : "text-amber-500"}`} />}
-          description={avgThreatScore > 75 ? "critical threat level" : avgThreatScore > 50 ? "elevated category move" : "stable baseline"}
-        />
-        <StatCard
-          title="Monitored Domains"
+          title="Monitored Competitors"
           value={competitors.length}
           icon={<Globe className="h-4 w-4 text-primary" />}
-          description={`${competitorCount} rivals • ${ownAndPartnersCount} own/partners`}
+          description={`${activeCompetitors} active continuous scans`}
         />
         <StatCard
-          title="High Impact Shifts"
-          value={highImpactChanges.length}
+          title="Recent Movements (7d)"
+          value={recentChanges.length}
           icon={<Zap className="h-4 w-4 text-amber-500" />}
-          description="requiring sales plays"
+          description={
+            recentChanges.length === 1
+              ? "1 website shift detected"
+              : `${recentChanges.length} website shifts detected`
+          }
         />
         <StatCard
-          title="Sales Battlecards Ready"
-          value={changes.length}
-          icon={<Target className="h-4 w-4 text-emerald-500" />}
-          description="turnkey objection scripts"
+          title="Unreviewed Changes"
+          value={unreviewedCount}
+          icon={
+            unreviewedCount > 0 ? (
+              <AlertCircle className="h-4 w-4 text-primary" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+            )
+          }
+          description={
+            unreviewedCount > 0
+              ? "Requiring review or sales play"
+              : "All caught up"
+          }
         />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-7">
-        <Card className="md:col-span-4">
-          <CardHeader>
-            <CardTitle>Change Activity (Last 7 Days)</CardTitle>
-            <CardDescription>
-              Volume of detected changes by category
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="px-2">
-            <div className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={chartData}
-                  margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-                >
-                  <defs>
-                    <linearGradient
-                      id="colorProduct"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="5%"
-                        stopColor="var(--color-primary)"
-                        stopOpacity={0.3}
-                      />
-                      <stop
-                        offset="95%"
-                        stopColor="var(--color-primary)"
-                        stopOpacity={0}
-                      />
-                    </linearGradient>
-                  </defs>
-                  <XAxis
-                    dataKey="date"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                    allowDecimals={false}
-                  />
-                  <CartesianGrid
-                    vertical={false}
-                    stroke="hsl(var(--border))"
-                    strokeDasharray="3 3"
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: "8px",
-                      border: "1px solid hsl(var(--border))",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="product"
-                    stackId="1"
-                    stroke="hsl(var(--primary))"
-                    fill="url(#colorProduct)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="pricing"
-                    stackId="1"
-                    stroke="hsl(var(--chart-2))"
-                    fill="hsl(var(--chart-2))"
-                    fillOpacity={0.2}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="messaging"
-                    stackId="1"
-                    stroke="hsl(var(--chart-3))"
-                    fill="hsl(var(--chart-3))"
-                    fillOpacity={0.2}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="md:col-span-3">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" />
-              AI Weekly Summary
-            </CardTitle>
-            <CardDescription>Generated strategic insights</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {competitors.length === 0 ? (
-              <div className="rounded-md bg-muted/40 p-6 text-center text-sm text-muted-foreground space-y-3">
-                <p>No competitors currently tracked.</p>
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/app/competitors">
-                    <Plus className="h-3.5 w-3.5 mr-1" />
-                    Add your first competitor
+      <div className="grid gap-6 grid-cols-1 lg:grid-cols-12 items-start">
+        {/* Main Feed: Recent Movements */}
+        <div className="lg:col-span-8 space-y-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-3">
+              <div>
+                <CardTitle className="text-base">Recent Movements</CardTitle>
+                <CardDescription>
+                  Latest competitor updates and decoded strategic motives
+                </CardDescription>
+              </div>
+              {changes.length > 0 && (
+                <Button asChild variant="ghost" size="sm" className="text-xs">
+                  <Link href="/app/changes">
+                    View all ({changes.length})
+                    <ArrowRight className="h-3 w-3 ml-1" />
                   </Link>
                 </Button>
-              </div>
-            ) : changes.length === 0 ? (
-              <div className="rounded-md bg-muted/40 p-6 text-center text-sm text-muted-foreground space-y-2">
-                <p className="font-medium text-foreground">
-                  Monitoring active for {competitors.length} competitors.
-                </p>
-                <p>
-                  Gemini AI will synthesize strategic insights and trends once
-                  the first website changes are detected.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="rounded-md bg-muted/50 p-4 text-sm leading-relaxed text-muted-foreground">
-                  <p className="mb-2">
-                    <strong className="text-foreground">Latest Trends:</strong>{" "}
-                    Actively monitoring {competitors.length} competitors across{" "}
-                    {changes.length} recorded change events.
+              )}
+            </CardHeader>
+            <CardContent>
+              {competitors.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-8 text-center space-y-3">
+                  <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                    <Target className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-sm">No competitors tracked yet</h4>
+                    <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+                      Add a competitor domain to start tracking automated visual and semantic diffs.
+                    </p>
+                  </div>
+                  <Button asChild size="sm">
+                    <Link href="/app/competitors">
+                      <Plus className="h-3.5 w-3.5 mr-1" />
+                      Add your first competitor
+                    </Link>
+                  </Button>
+                </div>
+              ) : sortedChanges.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-8 text-center space-y-2">
+                  <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
+                    <CheckCircle2 className="h-5 w-5" />
+                  </div>
+                  <h4 className="font-semibold text-sm">Monitoring {competitors.length} competitors</h4>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                    Automated background crawlers are scanning every hour. Diffs and decoded motives will appear here as changes occur.
                   </p>
                 </div>
-                <div>
-                  <h4 className="text-sm font-semibold mb-1">
-                    Recommended Action
-                  </h4>
-                  <p className="text-sm text-muted-foreground">
-                    Run a manual crawl scan in the Monitoring tab to verify
-                    fresh DOM snapshots.
-                  </p>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+              ) : (
+                <div className="divide-y">
+                  {sortedChanges.slice(0, 5).map((change) => {
+                    const competitor = competitors.find((c) => c.id === change.competitorId);
+                    return (
+                      <div
+                        key={change.id}
+                        className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                      >
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-xs text-muted-foreground">
+                              {competitor?.name || "Competitor"}
+                            </span>
+                            <span className="text-muted-foreground text-xs">•</span>
+                            <Badge
+                              variant={
+                                change.type === "pricing"
+                                  ? "destructive"
+                                  : change.type === "product"
+                                    ? "default"
+                                    : "secondary"
+                              }
+                              className="text-[10px] px-1.5 py-0 capitalize font-medium"
+                            >
+                              {change.type}
+                            </Badge>
+                            <span className="text-[11px] text-muted-foreground">
+                              {format(new Date(change.detectedAt), "MMM d, h:mm a")}
+                            </span>
+                          </div>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Zap className="h-5 w-5 text-amber-500" />
-              Armed Sales Battlecards & Critical Shifts
-            </CardTitle>
-            <CardDescription>
-              High-threat competitor moves with ready-to-dispatch objection plays
-            </CardDescription>
-          </div>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/app/changes">View All Changes</Link>
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {highImpactChanges.length === 0 ? (
-            <div className="text-center py-10 text-muted-foreground border rounded-lg border-dashed">
-              <p className="text-sm">No high impact changes recorded yet.</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Changes detected by automated scans will show up here.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {highImpactChanges.map((change) => {
-                const competitor = competitors.find(
-                  (c) => c.id === change.competitorId,
-                );
-                const score = change.threatScore || 85;
-                return (
-                  <div
-                    key={change.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border rounded-xl hover:bg-muted/30 transition-all gap-4"
-                  >
-                    <div className="flex gap-3">
-                      <div className="mt-0.5">
-                        <Badge
-                          variant="outline"
-                          className={`font-semibold text-xs whitespace-nowrap ${
-                            score > 75
-                              ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
-                              : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                          }`}
-                        >
-                          Threat {score}/100
-                        </Badge>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
                           <Link
                             href={`/app/changes/${change.id}`}
-                            className="font-semibold hover:underline text-sm md:text-base"
+                            className="font-semibold text-sm hover:underline block leading-snug"
                           >
                             {change.title}
                           </Link>
+
+                          {change.motiveDecoded && (
+                            <p className="text-xs text-muted-foreground line-clamp-1 italic">
+                              &ldquo;{change.motiveDecoded}&rdquo;
+                            </p>
+                          )}
                         </div>
 
-                        {change.motiveDecoded && (
-                          <p className="text-xs text-muted-foreground line-clamp-1 italic">
-                            &quot;{change.motiveDecoded}&quot;
-                          </p>
-                        )}
-
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <span className="font-medium text-foreground">
-                            {competitor?.name || "Competitor"}
-                          </span>
-                          <span>•</span>
-                          <span className="capitalize">{change.type}</span>
-                          <span>•</span>
-                          <span>
-                            {format(
-                              new Date(change.detectedAt),
-                              "MMM d, h:mm a",
-                            )}
-                          </span>
+                        <div className="shrink-0 flex items-center gap-2">
+                          <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                            <Link href={`/app/changes/${change.id}`}>
+                              Inspect Diff
+                              <ArrowRight className="h-3 w-3 ml-1" />
+                            </Link>
+                          </Button>
                         </div>
                       </div>
-                    </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                      <Button asChild size="sm" className="h-8 text-xs gap-1">
-                        <Link href={`/battlecards/${change.id}`} target="_blank">
-                          <Target className="h-3.5 w-3.5" />
-                          Battlecard
-                        </Link>
-                      </Button>
-                      <Button asChild variant="outline" size="sm" className="h-8 text-xs">
-                        <Link href={`/app/changes/${change.id}`}>
-                          Inspect Diff
-                          <ArrowUpRight className="h-3 w-3 ml-1" />
-                        </Link>
-                      </Button>
-                    </div>
+        {/* Sidebar: Shift Breakdown & Tracked Snapshot */}
+        <div className="lg:col-span-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Activity by Category</CardTitle>
+              <CardDescription>Distribution of detected market moves</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Link
+                href="/app/changes?type=pricing"
+                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/40 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-md bg-red-500/10 text-red-500 flex items-center justify-center">
+                    <Tag className="h-4 w-4" />
                   </div>
-                );
-              })}
+                  <div>
+                    <div className="text-xs font-semibold">Pricing Shifts</div>
+                    <div className="text-[11px] text-muted-foreground">Tier & package updates</div>
+                  </div>
+                </div>
+                <span className="font-mono text-xs font-bold">{categoryCounts.pricing}</span>
+              </Link>
+
+              <Link
+                href="/app/changes?type=product"
+                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/40 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-md bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                    <Layers className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold">Product Releases</div>
+                    <div className="text-[11px] text-muted-foreground">New features & modules</div>
+                  </div>
+                </div>
+                <span className="font-mono text-xs font-bold">{categoryCounts.product}</span>
+              </Link>
+
+              <Link
+                href="/app/changes?type=messaging"
+                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/40 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-md bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                    <MessageSquare className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold">Messaging Moves</div>
+                    <div className="text-[11px] text-muted-foreground">Positioning & hero copy</div>
+                  </div>
+                </div>
+                <span className="font-mono text-xs font-bold">{categoryCounts.messaging}</span>
+              </Link>
+            </CardContent>
+          </Card>
+
+          {/* Quick Jump / Battlecards link */}
+          <div className="p-4 rounded-xl border bg-muted/30 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-foreground">Sales Objection Battlecards</div>
+              <div className="text-[11px] text-muted-foreground">Turnkey plays ready for your team</div>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <Button asChild size="sm" variant="secondary" className="h-8 text-xs shrink-0">
+              <Link href="/app/changes">View Plays</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

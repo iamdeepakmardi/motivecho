@@ -14,9 +14,6 @@ import {
   Sparkles,
   Eye,
   Camera,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Zap,
 } from "lucide-react";
@@ -172,120 +169,33 @@ export function VisualDiffViewer({
 
   return (
     <div className="space-y-3">
-      {/* Date Selector & Change Timeline Header (Rendered when multiple change dates exist) */}
-      {changeEvents.length > 0 && (
-        <div className="rounded-xl border border-primary/20 bg-muted/40 p-3 shadow-xs space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="h-7 w-7 rounded-md bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
-                <Calendar className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-foreground">
-                    Change Date Timeline
-                  </span>
-                  <Badge variant="outline" className="text-[10px] font-mono">
-                    {changeEvents.length} {changeEvents.length === 1 ? "Event" : "Events"} Recorded
-                  </Badge>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Select a date where changes were detected to compare before & after snapshots.
-                </p>
-              </div>
-            </div>
-
-            {/* Quick Prev/Next Date Buttons */}
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={handlePrevChange}
-                disabled={!hasPrevious}
-                title="View Older Change Date"
-              >
-                <ChevronLeft className="h-3.5 w-3.5 mr-0.5" /> Older
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={handleNextChange}
-                disabled={!hasNext}
-                title="View Newer Change Date"
-              >
-                Newer <ChevronRight className="h-3.5 w-3.5 ml-0.5" />
-              </Button>
-            </div>
-          </div>
-
-          {/* Date Selector Horizontal Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin pt-0.5">
+      {/* Compact Date Timeline Selector (Only if multiple change events exist) */}
+      {changeEvents.length > 1 && (
+        <div className="flex items-center gap-2 p-2 rounded-lg border bg-muted/30 text-xs overflow-x-auto">
+          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider shrink-0 flex items-center gap-1">
+            <Clock className="h-3.5 w-3.5 text-primary" />
+            Dates:
+          </span>
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
             {changeEvents.map((evt) => {
               const isSelected = evt.id === activeSelectedId;
-              const formattedDate = format(new Date(evt.detectedAt), "MMM d, yyyy");
-              const formattedTime = format(new Date(evt.detectedAt), "h:mm a");
-
+              const formattedDate = format(new Date(evt.detectedAt), "MMM d, h:mm a");
               return (
                 <button
                   key={evt.id}
                   onClick={() => handleSelectEvent(evt.id)}
                   type="button"
-                  className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all text-left ${
+                  className={`shrink-0 px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
                     isSelected
-                      ? "bg-primary text-primary-foreground border-primary shadow-xs ring-2 ring-primary/20"
-                      : "bg-background/90 hover:bg-muted/80 text-muted-foreground border-border"
+                      ? "bg-primary text-primary-foreground font-semibold shadow-xs"
+                      : "bg-background/80 hover:bg-muted text-muted-foreground border"
                   }`}
                 >
-                  <Clock className={`h-3 w-3 ${isSelected ? "text-primary-foreground" : "text-muted-foreground"}`} />
-                  <div>
-                    <div className="font-semibold leading-tight">
-                      {formattedDate}
-                    </div>
-                    <div className={`text-[10px] leading-tight ${isSelected ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
-                      {formattedTime}
-                    </div>
-                  </div>
-
-                  {evt.impact && (
-                    <span
-                      className={`text-[9px] px-1 py-0.2 rounded font-mono uppercase font-bold ml-1 ${
-                        evt.impact === "high"
-                          ? isSelected
-                            ? "bg-red-500 text-white"
-                            : "bg-red-500/15 text-red-600 dark:text-red-400"
-                          : isSelected
-                            ? "bg-amber-500 text-white"
-                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                      }`}
-                    >
-                      {evt.impact}
-                    </span>
-                  )}
+                  {formattedDate}
                 </button>
               );
             })}
           </div>
-
-          {/* Active Change Context Description */}
-          {activeEvent && (
-            <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-background/60 border text-xs">
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="capitalize text-[10px]">
-                  {activeEvent.type || "Update"}
-                </Badge>
-                <span className="font-medium text-foreground">
-                  {activeEvent.title}
-                </span>
-              </div>
-              {effectiveExplanation && (
-                <p className="text-[11px] text-muted-foreground w-full line-clamp-2">
-                  {effectiveExplanation}
-                </p>
-              )}
-            </div>
-          )}
         </div>
       )}
 
