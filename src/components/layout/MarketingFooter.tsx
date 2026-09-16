@@ -15,7 +15,7 @@ export function MarketingFooter() {
             </span>
           </Link>
           <p className="text-xs text-neutral-500 max-w-xs leading-relaxed">
-            Autonomous competitor motive intelligence. Tracking pricing shifts, positioning pivots, and hidden feature rollouts with turnkey sales battlecards.
+            Know what your competitors are doing before your next demo. 24/7 monitoring, AI motive analysis, and ready-to-use sales battlecards.
           </p>
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white border border-neutral-200 text-[11px] font-mono text-neutral-600 shadow-sm">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -41,34 +41,6 @@ export function MarketingFooter() {
             <li>
               <Link href="#pricing" className="hover:text-neutral-900 transition-colors">
                 Pricing
-              </Link>
-            </li>
-            <li>
-              <Link href="/changelog" className="hover:text-neutral-900 transition-colors">
-                Changelog
-              </Link>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <h4 className="font-semibold mb-3 text-xs uppercase tracking-wider text-neutral-900">
-            Company
-          </h4>
-          <ul className="space-y-2 text-xs text-neutral-500">
-            <li>
-              <Link href="/about" className="hover:text-neutral-900 transition-colors">
-                About
-              </Link>
-            </li>
-            <li>
-              <Link href="/contact" className="hover:text-neutral-900 transition-colors">
-                Contact
-              </Link>
-            </li>
-            <li>
-              <Link href="/careers" className="hover:text-neutral-900 transition-colors">
-                Careers
               </Link>
             </li>
           </ul>

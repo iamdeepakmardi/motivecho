@@ -45,12 +45,6 @@ export function MarketingNav() {
             >
               Pricing
             </Link>
-            <Link
-              href="/changelog"
-              className="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100/70 transition-colors"
-            >
-              Changelog
-            </Link>
           </nav>
         </div>
 
@@ -117,13 +111,6 @@ export function MarketingNav() {
               className="px-3 py-2 text-sm font-medium text-neutral-700 rounded-lg hover:bg-neutral-100"
             >
               Pricing
-            </Link>
-            <Link
-              href="/changelog"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 text-sm font-medium text-neutral-700 rounded-lg hover:bg-neutral-100"
-            >
-              Changelog
             </Link>
           </nav>
           <div className="pt-3 border-t border-neutral-200 flex flex-col gap-2">

@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  ArrowUpRight,
   Globe,
   Sparkles,
   ShieldCheck,
@@ -101,25 +100,7 @@ export function DubHero() {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px] opacity-70 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
 
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6 z-10">
-        {/* 1. Announcement Pill */}
-        <div className="flex justify-center">
-          <Link
-            href="/changelog"
-            className="group flex divide-neutral-200 rounded-full border border-neutral-300 bg-white text-xs font-medium drop-shadow-xs transition-colors duration-75 hover:bg-neutral-50 divide-x"
-          >
-            <span className="py-1.5 pl-4 pr-2.5 text-neutral-800">
-              Introducing Motive Intelligence 2.0
-            </span>
-            <span className="flex items-center gap-1.5 p-1.5 pl-2.5 text-neutral-500">
-              <span>Learn more</span>
-              <div className="rounded-full bg-neutral-100 p-0.5">
-                <ArrowUpRight className="size-2.5 transition-transform duration-100 group-hover:-translate-y-px group-hover:translate-x-px" />
-              </div>
-            </span>
-          </Link>
-        </div>
-
-        {/* 2. Main Display Headline */}
+        {/* Main Display Headline */}
         <div className="mx-auto mt-6 max-w-3xl text-center">
           <h1 className="text-center font-display text-4xl font-medium tracking-tight text-neutral-900 sm:text-6xl sm:leading-[1.12] text-pretty">
             Know what your competitors changed before your next demo
