@@ -1,52 +1,53 @@
-import { HeroRadarSection } from "@/components/marketing/HeroRadarSection";
-import { SocialProofBar } from "@/components/marketing/SocialProofBar";
-import { InteractiveDiffStudio } from "@/components/marketing/InteractiveDiffStudio";
-import { InteractiveBentoGrid } from "@/components/marketing/InteractiveBentoGrid";
-import { WorkflowStepsSection } from "@/components/marketing/WorkflowStepsSection";
-import { ComparisonMatrix } from "@/components/marketing/ComparisonMatrix";
-import { TestimonialsMarquee } from "@/components/marketing/TestimonialsMarquee";
-import { InteractivePricingTeaser } from "@/components/marketing/InteractivePricingTeaser";
-import { FAQSection } from "@/components/marketing/FAQSection";
-import { BottomCTA } from "@/components/marketing/BottomCTA";
+import { DubHero } from "@/components/marketing/DubHero";
+import { DubLogoCloud } from "@/components/marketing/DubLogoCloud";
+import { AceternityDiffSection } from "@/components/marketing/AceternityDiffSection";
+import { MonitoredSurfacesSection } from "@/components/marketing/MonitoredSurfacesSection";
+import { DubFeatureShowcase } from "@/components/marketing/DubFeatureShowcase";
+import { DubTestimonials } from "@/components/marketing/DubTestimonials";
+import { CompetitiveComparisonSection } from "@/components/marketing/CompetitiveComparisonSection";
+import { DubPricing } from "@/components/marketing/DubPricing";
+import { DubFAQ } from "@/components/marketing/DubFAQ";
+import { DubBottomCTA } from "@/components/marketing/DubBottomCTA";
 
 export const metadata = {
-  title: "Motivecho | Autonomous Competitor Motive Intelligence & AI Battlecards",
+  title: "Motivecho | Know What Your Competitors Are Doing Before Your Next Demo",
   description:
-    "Autonomous monitoring of competitor pricing shifts, positioning pivots, and feature releases. Motivecho decodes competitor motives into turnkey sales battlecards.",
+    "Motivecho monitors competitor pricing, packaging, and positioning 24/7. When rivals make a stealth move, you get a decoded motive briefing and a ready-to-use sales counter-script — before your prospect does.",
 };
 
 export default function Home() {
   return (
-    <div className="flex flex-col items-center bg-zinc-950 text-white overflow-hidden selection:bg-emerald-500 selection:text-zinc-950">
-      {/* 1. Hero with Spotlight & AI Thinking Orb */}
-      <HeroRadarSection />
+    <div className="flex flex-col bg-white text-neutral-900 overflow-hidden">
+      {/* 1. Dub Interactive Hero with Live Telemetry, Motive Reasoner & Sales Battlecard preview */}
+      <DubHero />
 
-      {/* 2. Live Telemetry Metric Bar & Brand Monograms */}
-      <SocialProofBar />
+      {/* 2. Modern Tech Ecosystem Cloud */}
+      <DubLogoCloud />
 
-      {/* 3. Interactive Diff & AI Battlecard Studio */}
-      <InteractiveDiffStudio />
+      {/* 3. Interactive Before / After Pricing Diff Engine with Drag Slider */}
+      <AceternityDiffSection />
 
-      {/* 4. Asymmetric Bento Grid with Interactive Micro-Demos */}
-      <InteractiveBentoGrid />
+      {/* 4. 24/7 Monitored Competitor Surfaces Grid */}
+      <MonitoredSurfacesSection />
 
-      {/* 5. 3-Step Interactive Workflow Walkthrough */}
-      <WorkflowStepsSection />
+      {/* 5. 3-Step Interactive Workflow: Autonomous Crawl -> Motive Vectorization -> Turnkey Battlecards */}
+      <DubFeatureShowcase />
 
-      {/* 6. Feature Comparison Matrix */}
-      <ComparisonMatrix />
+      {/* 6. Executive Spotlight & Customer Testimonials */}
+      <DubTestimonials />
 
-      {/* 7. Customer Testimonials Marquee */}
-      <TestimonialsMarquee />
+      {/* 7. Side-by-Side Competitive Advantage Matrix */}
+      <CompetitiveComparisonSection />
 
-      {/* 8. Interactive Pricing Calculator & Tier Cards */}
-      <InteractivePricingTeaser />
+      {/* 8. Clean Light Pricing Table with Annual / Monthly Toggle */}
+      <DubPricing />
 
       {/* 9. Frequently Asked Questions Accordion */}
-      <FAQSection />
+      <DubFAQ />
 
-      {/* 10. Aceternity-inspired Bottom CTA with Shimmer Button */}
-      <BottomCTA />
+      {/* 10. Curved Bottom CTA Banner */}
+      <DubBottomCTA />
     </div>
   );
 }
+

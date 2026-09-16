@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { PricingTable } from "@/components/marketing/PricingTable";
 
 export const metadata = {
-  title: "Pricing Architecture — Market Intelligence & Sales Battlecards | Motivecho",
+  title: "Pricing Architecture - Market Intelligence & Sales Battlecards | Motivecho",
   description:
     "Predict competitor intent and arm your sales team with turnkey battlecards. Transparent pricing from Starter to Enterprise.",
 };
