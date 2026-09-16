@@ -150,23 +150,27 @@ function LoginForm() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2 text-center">
+    <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6">
+      <div className="space-y-1.5 text-center">
         {isAdminContext ? (
           <>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-xs font-semibold mb-1">
-              <ShieldCheck className="h-3.5 w-3.5" />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-800 border border-neutral-200 text-xs font-mono font-medium mb-1 dark:bg-neutral-800 dark:text-neutral-200 dark:border-neutral-700">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
               GOVERNANCE CONSOLE
             </div>
-            <h1 className="text-3xl font-bold tracking-tight">Admin Console</h1>
-            <p className="text-muted-foreground text-sm">
+            <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
+              Admin Console
+            </h1>
+            <p className="text-neutral-500 text-xs">
               Sign in with your platform superadmin credentials
             </p>
           </>
         ) : (
           <>
-            <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
-            <p className="text-muted-foreground text-sm">
+            <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
+              Welcome back
+            </h1>
+            <p className="text-neutral-500 text-xs">
               Sign in to your Motivecho workspace
             </p>
           </>
@@ -179,46 +183,48 @@ function LoginForm() {
             <Button
               type="button"
               variant="outline"
-              className="text-xs h-9 gap-1.5"
+              className="text-xs h-9 gap-1.5 rounded-lg border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-800 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-200"
               onClick={() => handleQuickLogin("pro")}
               disabled={loading}
             >
               {loading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <User className="h-3.5 w-3.5 text-primary" />
+                <User className="h-3.5 w-3.5 text-neutral-700 dark:text-neutral-300" />
               )}
               Demo Pro User
             </Button>
             <Button
               type="button"
               variant="outline"
-              className="text-xs h-9 gap-1.5"
+              className="text-xs h-9 gap-1.5 rounded-lg border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-800 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-200"
               onClick={() => handleQuickLogin("admin")}
               disabled={loading}
             >
               {loading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
               )}
               Demo Admin
             </Button>
           </div>
 
-          <div className="relative flex items-center justify-center text-xs uppercase">
-            <div className="w-full border-t border-border" />
-            <span className="bg-card px-2 text-muted-foreground font-medium shrink-0">
+          <div className="relative flex items-center justify-center text-[11px] uppercase tracking-wider font-mono">
+            <div className="w-full border-t border-neutral-200/80 dark:border-neutral-800" />
+            <span className="bg-white dark:bg-neutral-900 px-3 text-neutral-400 shrink-0">
               Or with email
             </span>
-            <div className="w-full border-t border-border" />
+            <div className="w-full border-t border-neutral-200/80 dark:border-neutral-800" />
           </div>
         </>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="email">Work Email</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="email" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            Work Email
+          </Label>
           <Input
             id="email"
             type="email"
@@ -227,14 +233,17 @@ function LoginForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={loading}
+            className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
           />
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+              Password
+            </Label>
             <Link
               href="/forgot-password"
-              className="text-sm font-medium text-primary hover:underline"
+              className="text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 hover:underline"
             >
               Forgot password?
             </Link>
@@ -246,10 +255,15 @@ function LoginForm() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={loading}
+            className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button
+          type="submit"
+          className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 text-xs font-medium dark:hover:ring-neutral-800 transition-all"
+          disabled={loading}
+        >
           {loading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -262,17 +276,17 @@ function LoginForm() {
       </form>
 
       {!isAdminContext ? (
-        <div className="text-center text-sm">
+        <div className="text-center text-xs text-neutral-500 pt-1">
           Don&apos;t have an account?{" "}
           <Link
             href="/signup"
-            className="font-medium text-primary hover:underline"
+            className="font-medium text-neutral-900 dark:text-neutral-100 hover:underline"
           >
             Sign up
           </Link>
         </div>
       ) : (
-        <div className="text-center text-xs text-muted-foreground font-mono">
+        <div className="text-center text-[11px] text-neutral-400 font-mono pt-1">
           Motivecho Platform Governance • Authorized Personnel Only
         </div>
       )}

@@ -66,7 +66,7 @@ export default function Overview() {
         <StatCard
           title="Monitored Competitors"
           value={competitors.length}
-          icon={<Globe className="h-4 w-4 text-primary" />}
+          icon={<Globe className="h-4 w-4 text-neutral-700 dark:text-neutral-300" />}
           description={`${activeCompetitors} active continuous scans`}
         />
         <StatCard
@@ -84,7 +84,7 @@ export default function Overview() {
           value={unreviewedCount}
           icon={
             unreviewedCount > 0 ? (
-              <AlertCircle className="h-4 w-4 text-primary" />
+              <AlertCircle className="h-4 w-4 text-amber-500" />
             ) : (
               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
             )
@@ -100,11 +100,11 @@ export default function Overview() {
       <div className="grid gap-6 grid-cols-1 lg:grid-cols-12 items-start">
         {/* Main Feed: Recent Movements */}
         <div className="lg:col-span-8 space-y-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <Card className="rounded-2xl border border-neutral-200/80 bg-white shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800">
+            <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
               <div>
-                <CardTitle className="text-base">Recent Movements</CardTitle>
-                <CardDescription>
+                <CardTitle className="font-heading text-base font-semibold text-neutral-900 dark:text-neutral-100">Recent Movements</CardTitle>
+                <CardDescription className="text-xs text-neutral-500 dark:text-neutral-400">
                   Latest competitor updates and decoded strategic motives
                 </CardDescription>
               </div>
@@ -117,15 +117,15 @@ export default function Overview() {
                 </Button>
               )}
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-4">
               {competitors.length === 0 ? (
-                <div className="rounded-lg border border-dashed p-8 text-center space-y-3">
-                  <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                <div className="rounded-xl border border-dashed border-neutral-200 dark:border-neutral-800 p-8 text-center space-y-3 bg-neutral-50/50 dark:bg-neutral-900/30">
+                  <div className="h-10 w-10 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 flex items-center justify-center mx-auto">
                     <Target className="h-5 w-5" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-sm">No competitors tracked yet</h4>
-                    <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+                    <h4 className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">No competitors tracked yet</h4>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 max-w-sm mx-auto">
                       Add a competitor domain to start tracking automated visual and semantic diffs.
                     </p>
                   </div>
@@ -137,17 +137,17 @@ export default function Overview() {
                   </Button>
                 </div>
               ) : sortedChanges.length === 0 ? (
-                <div className="rounded-lg border border-dashed p-8 text-center space-y-2">
-                  <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
+                <div className="rounded-xl border border-dashed border-neutral-200 dark:border-neutral-800 p-8 text-center space-y-2 bg-neutral-50/50 dark:bg-neutral-900/30">
+                  <div className="h-10 w-10 rounded-full bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center mx-auto text-emerald-600 dark:text-emerald-400">
                     <CheckCircle2 className="h-5 w-5" />
                   </div>
-                  <h4 className="font-semibold text-sm">Monitoring {competitors.length} competitors</h4>
-                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                  <h4 className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">Monitoring {competitors.length} competitors</h4>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto">
                     Automated background crawlers are scanning every hour. Diffs and decoded motives will appear here as changes occur.
                   </p>
                 </div>
               ) : (
-                <div className="divide-y">
+                <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {sortedChanges.slice(0, 5).map((change) => {
                     const competitor = competitors.find((c) => c.id === change.competitorId);
                     return (
@@ -157,36 +157,35 @@ export default function Overview() {
                       >
                         <div className="space-y-1.5 min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-medium text-xs text-muted-foreground">
+                            <span className="font-medium text-xs text-neutral-700 dark:text-neutral-300">
                               {competitor?.name || "Competitor"}
                             </span>
-                            <span className="text-muted-foreground text-xs">•</span>
-                            <Badge
-                              variant={
+                            <span className="text-neutral-300 dark:text-neutral-700 text-xs">•</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border capitalize ${
                                 change.type === "pricing"
-                                  ? "destructive"
+                                  ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/50"
                                   : change.type === "product"
-                                    ? "default"
-                                    : "secondary"
-                              }
-                              className="text-[10px] px-1.5 py-0 capitalize font-medium"
+                                    ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50"
+                                    : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/50"
+                              }`}
                             >
                               {change.type}
-                            </Badge>
-                            <span className="text-[11px] text-muted-foreground">
+                            </span>
+                            <span className="text-[11px] font-mono text-neutral-400 dark:text-neutral-500">
                               {format(new Date(change.detectedAt), "MMM d, h:mm a")}
                             </span>
                           </div>
 
                           <Link
                             href={`/app/changes/${change.id}`}
-                            className="font-semibold text-sm hover:underline block leading-snug"
+                            className="font-semibold text-sm text-neutral-900 hover:text-neutral-700 dark:text-neutral-100 dark:hover:text-neutral-300 block leading-snug"
                           >
                             {change.title}
                           </Link>
 
                           {change.motiveDecoded && (
-                            <p className="text-xs text-muted-foreground line-clamp-1 italic">
+                            <p className="text-xs text-neutral-500 dark:text-neutral-400 line-clamp-1 italic">
                               &ldquo;{change.motiveDecoded}&rdquo;
                             </p>
                           )}
@@ -211,69 +210,69 @@ export default function Overview() {
 
         {/* Sidebar: Shift Breakdown & Tracked Snapshot */}
         <div className="lg:col-span-4 space-y-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Activity by Category</CardTitle>
-              <CardDescription>Distribution of detected market moves</CardDescription>
+          <Card className="rounded-2xl border border-neutral-200/80 bg-white shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800">
+            <CardHeader className="pb-3 border-b border-neutral-100 dark:border-neutral-800">
+              <CardTitle className="font-heading text-base font-semibold text-neutral-900 dark:text-neutral-100">Activity by Category</CardTitle>
+              <CardDescription className="text-xs text-neutral-500 dark:text-neutral-400">Distribution of detected market moves</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3 pt-4">
               <Link
                 href="/app/changes?type=pricing"
-                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/40 transition-colors"
+                className="flex items-center justify-between p-3 rounded-xl border border-neutral-200/80 bg-white hover:border-neutral-300 hover:shadow-xs transition-all dark:bg-neutral-900 dark:border-neutral-800"
               >
                 <div className="flex items-center gap-2.5">
-                  <div className="h-8 w-8 rounded-md bg-red-500/10 text-red-500 flex items-center justify-center">
+                  <div className="h-8 w-8 rounded-lg bg-red-50 text-red-600 border border-red-200/80 dark:bg-red-950/40 dark:text-red-400 dark:border-red-900/50 flex items-center justify-center">
                     <Tag className="h-4 w-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-semibold">Pricing Shifts</div>
-                    <div className="text-[11px] text-muted-foreground">Tier & package updates</div>
+                    <div className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">Pricing Shifts</div>
+                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400">Tier & package updates</div>
                   </div>
                 </div>
-                <span className="font-mono text-xs font-bold">{categoryCounts.pricing}</span>
+                <span className="font-mono text-xs font-bold text-neutral-900 dark:text-neutral-100">{categoryCounts.pricing}</span>
               </Link>
 
               <Link
                 href="/app/changes?type=product"
-                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/40 transition-colors"
+                className="flex items-center justify-between p-3 rounded-xl border border-neutral-200/80 bg-white hover:border-neutral-300 hover:shadow-xs transition-all dark:bg-neutral-900 dark:border-neutral-800"
               >
                 <div className="flex items-center gap-2.5">
-                  <div className="h-8 w-8 rounded-md bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                  <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/80 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900/50 flex items-center justify-center">
                     <Layers className="h-4 w-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-semibold">Product Releases</div>
-                    <div className="text-[11px] text-muted-foreground">New features & modules</div>
+                    <div className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">Product Releases</div>
+                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400">New features & modules</div>
                   </div>
                 </div>
-                <span className="font-mono text-xs font-bold">{categoryCounts.product}</span>
+                <span className="font-mono text-xs font-bold text-neutral-900 dark:text-neutral-100">{categoryCounts.product}</span>
               </Link>
 
               <Link
                 href="/app/changes?type=messaging"
-                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/40 transition-colors"
+                className="flex items-center justify-between p-3 rounded-xl border border-neutral-200/80 bg-white hover:border-neutral-300 hover:shadow-xs transition-all dark:bg-neutral-900 dark:border-neutral-800"
               >
                 <div className="flex items-center gap-2.5">
-                  <div className="h-8 w-8 rounded-md bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                  <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 border border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-900/50 flex items-center justify-center">
                     <MessageSquare className="h-4 w-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-semibold">Messaging Moves</div>
-                    <div className="text-[11px] text-muted-foreground">Positioning & hero copy</div>
+                    <div className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">Messaging Moves</div>
+                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400">Positioning & hero copy</div>
                   </div>
                 </div>
-                <span className="font-mono text-xs font-bold">{categoryCounts.messaging}</span>
+                <span className="font-mono text-xs font-bold text-neutral-900 dark:text-neutral-100">{categoryCounts.messaging}</span>
               </Link>
             </CardContent>
           </Card>
 
           {/* Quick Jump / Battlecards link */}
-          <div className="p-4 rounded-xl border bg-muted/30 flex items-center justify-between gap-3">
+          <div className="p-4 rounded-xl border border-amber-200/80 bg-amber-50/40 flex items-center justify-between gap-3 dark:border-amber-900/50 dark:bg-amber-950/20">
             <div>
-              <div className="text-xs font-semibold text-foreground">Sales Objection Battlecards</div>
-              <div className="text-[11px] text-muted-foreground">Turnkey plays ready for your team</div>
+              <div className="text-xs font-mono font-semibold text-amber-900 dark:text-amber-200 uppercase tracking-wider">Sales Battlecards</div>
+              <div className="text-[11px] text-amber-700 dark:text-amber-300">Turnkey plays ready for your team</div>
             </div>
-            <Button asChild size="sm" variant="secondary" className="h-8 text-xs shrink-0">
+            <Button asChild size="sm" variant="outline" className="h-8 text-xs shrink-0 border-amber-300 text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-900/40">
               <Link href="/app/changes">View Plays</Link>
             </Button>
           </div>

@@ -74,7 +74,7 @@ export function Topbar() {
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur sm:px-6 shrink-0">
+    <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b border-neutral-200/80 bg-white/80 px-4 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-950/80 sm:px-6 shrink-0">
       <div className="md:hidden">
         <Sheet>
           <SheetTrigger
@@ -83,34 +83,35 @@ export function Topbar() {
             <Menu className="h-5 w-5" />
             <span className="sr-only">Toggle navigation menu</span>
           </SheetTrigger>
-          <SheetContent side="left" className="p-0 w-64">
+          <SheetContent side="left" className="p-0 w-64 border-r border-neutral-200/80 dark:border-neutral-800">
             {isAdmin ? <AdminSidebar /> : <AppSidebar />}
           </SheetContent>
         </Sheet>
       </div>
 
-      <div className="flex flex-1 items-center justify-end gap-4">
+      <div className="flex flex-1 items-center justify-end gap-3">
         <Button
           variant="ghost"
           size="icon"
           onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+          className="text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
         >
-          <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-          <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+          <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
+          <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
           <span className="sr-only">Toggle theme</span>
         </Button>
 
         <Button
           variant="ghost"
           size="icon"
-          className="relative"
+          className="relative text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
           onClick={() => (isAdmin ? router.push("/admin/ops/queues") : router.push("/app/alerts"))}
         >
-          <Bell className="h-5 w-5" />
+          <Bell className="h-4 w-4" />
           {unreadAlerts > 0 && (
             <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
           )}
           <span className="sr-only">View notifications</span>
@@ -121,20 +122,20 @@ export function Topbar() {
             render={
               <Button
                 variant="ghost"
-                className="relative h-8 w-8 rounded-full"
+                className="relative h-8 w-8 rounded-full p-0 ring-offset-2 hover:ring-2 hover:ring-neutral-200 dark:hover:ring-neutral-700"
               />
             }
           >
-            <div className="flex h-full w-full items-center justify-center rounded-full bg-primary/10 text-primary font-medium text-xs">
+            <div className="flex h-full w-full items-center justify-center rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 font-semibold text-xs shadow-xs">
               {initials || "CR"}
             </div>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-56" align="end">
+          <DropdownMenuContent className="w-56 rounded-xl border border-neutral-200/80 shadow-md dark:border-neutral-800" align="end">
             <DropdownMenuGroup>
-              <DropdownMenuLabel className="font-normal">
+              <DropdownMenuLabel className="font-normal p-3">
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium leading-none">{displayName}</p>
-                  <p className="text-xs leading-none text-muted-foreground">
+                  <p className="text-sm font-medium leading-none text-neutral-900 dark:text-neutral-100">{displayName}</p>
+                  <p className="text-xs leading-none text-neutral-500">
                     {displayEmail}
                   </p>
                 </div>
@@ -143,11 +144,12 @@ export function Topbar() {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem
+                className="cursor-pointer text-xs font-medium"
                 onClick={() => (isAdmin ? router.push("/admin/settings") : router.push("/app/settings"))}
               >
                 Settings
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleLogout}>Log out</DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer text-xs font-medium text-red-600 dark:text-red-400" onClick={handleLogout}>Log out</DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>

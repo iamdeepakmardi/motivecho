@@ -569,34 +569,34 @@ export default function CompetitorDetail({
       </div>
 
       {/* Compact Status Indicator & Stats */}
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground border-b pb-3">
-        <div className="flex items-center gap-1.5 font-medium text-foreground">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-500 dark:text-neutral-400 border-b border-neutral-200/80 dark:border-neutral-800 pb-3">
+        <div className="flex items-center gap-1.5 font-medium text-neutral-900 dark:text-neutral-100">
           <span
             className={`h-2 w-2 rounded-full ${
-              comp.status === "active" ? "bg-emerald-500" : "bg-amber-500"
+              comp.status === "active" ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
             }`}
           />
           <span className="capitalize">{comp.status}</span>
         </div>
         <span>•</span>
         <span>
-          <strong className="text-foreground">{currentPages.length}</strong> monitored{" "}
+          <strong className="text-neutral-900 dark:text-neutral-100">{currentPages.length}</strong> monitored{" "}
           {currentPages.length === 1 ? "route" : "routes"}
         </span>
         <span>•</span>
         <span>
-          <strong className="text-foreground">{comp.changesCount}</strong> detected{" "}
+          <strong className="text-neutral-900 dark:text-neutral-100">{comp.changesCount}</strong> detected{" "}
           {comp.changesCount === 1 ? "shift" : "shifts"}
         </span>
         <span>•</span>
-        <span className="text-muted-foreground/80">Hourly automated scans</span>
+        <span className="text-neutral-400 dark:text-neutral-500 font-mono">Hourly automated scans</span>
 
         {/* Compact Pro Vault Indicator */}
         {!isVaultUnlocked && vaultLockedCount > 0 ? (
           <div className="ml-auto flex items-center gap-2">
             <Badge
               variant="outline"
-              className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px] cursor-pointer"
+              className="bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-900/50 text-[10px] cursor-pointer"
               onClick={() => setIsPaywallOpen(true)}
             >
               <Lock className="h-3 w-3 mr-1" />
@@ -607,7 +607,7 @@ export default function CompetitorDetail({
           <div className="ml-auto flex items-center gap-2">
             <Badge
               variant="outline"
-              className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px]"
+              className="bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50 text-[10px]"
             >
               <Crown className="h-3 w-3 mr-1" />
               Radar Vault Pro Active
@@ -618,14 +618,14 @@ export default function CompetitorDetail({
 
       {/* Main Tabbed Interface */}
       <Tabs defaultValue="changes" className="space-y-4">
-        <TabsList variant="line" className="border-b w-full justify-start rounded-none h-9 p-0">
-          <TabsTrigger value="changes" className="text-xs pb-2 px-3">
+        <TabsList className="bg-neutral-100 dark:bg-neutral-800/80 p-1 rounded-lg h-9 w-fit">
+          <TabsTrigger value="changes" className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium">
             Changes ({compChanges.length})
           </TabsTrigger>
-          <TabsTrigger value="pages" className="text-xs pb-2 px-3">
+          <TabsTrigger value="pages" className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium">
             Tracked Pages ({currentPages.length})
           </TabsTrigger>
-          <TabsTrigger value="intelligence" className="text-xs pb-2 px-3">
+          <TabsTrigger value="intelligence" className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium">
             Intelligence Dossier
           </TabsTrigger>
         </TabsList>
@@ -633,10 +633,10 @@ export default function CompetitorDetail({
         {/* Tab 1: Detected Changes Feed */}
         <TabsContent value="changes" className="space-y-4 outline-none">
           {compChanges.length === 0 ? (
-            <div className="border rounded-xl p-8 text-center bg-card space-y-2">
-              <Clock className="h-8 w-8 text-muted-foreground/50 mx-auto" />
-              <h4 className="font-semibold text-sm">No changes detected yet</h4>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            <div className="rounded-2xl border border-neutral-200/80 dark:border-neutral-800 p-8 text-center bg-white dark:bg-neutral-900/50 space-y-2 shadow-xs">
+              <Clock className="h-8 w-8 text-neutral-400 dark:text-neutral-500 mx-auto" />
+              <h4 className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">No changes detected yet</h4>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto">
                 Continuous crawlers will flag any visual, text, or pricing adjustments here as soon as they happen.
               </p>
               <Button
@@ -644,7 +644,7 @@ export default function CompetitorDetail({
                 size="sm"
                 onClick={handleScanNow}
                 disabled={isScanning}
-                className="mt-2"
+                className="mt-2 text-xs"
               >
                 <RefreshCw className="h-3.5 w-3.5 mr-1" /> Check Now
               </Button>
@@ -654,23 +654,22 @@ export default function CompetitorDetail({
               {compChanges.map((change: any) => (
                 <div
                   key={change.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border bg-card hover:bg-muted/30 transition-all gap-4"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl border border-neutral-200/80 bg-white hover:border-neutral-300 hover:shadow-md transition-all gap-4 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800"
                 >
                   <div className="space-y-1.5 flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap text-xs">
-                      <Badge
-                        variant={
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border capitalize ${
                           change.impact === "high"
-                            ? "destructive"
+                            ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/50"
                             : change.impact === "medium"
-                              ? "secondary"
-                              : "outline"
-                        }
-                        className="text-[10px] px-1.5 py-0 capitalize"
+                              ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50"
+                              : "bg-neutral-100 text-neutral-700 border border-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700"
+                        }`}
                       >
                         {change.type} • {change.impact}
-                      </Badge>
-                      <span className="text-muted-foreground text-[11px]">
+                      </span>
+                      <span className="text-neutral-400 dark:text-neutral-500 text-[11px] font-mono">
                         {format(new Date(change.detectedAt), "MMM d, yyyy 'at' h:mm a")}
                       </span>
                     </div>

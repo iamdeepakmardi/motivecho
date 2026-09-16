@@ -31,12 +31,12 @@ const getCategoryIcon = (category: string) => {
 };
 
 const categoryColor: Record<string, string> = {
-  pricing: "text-amber-500",
-  product: "text-blue-500",
-  positioning: "text-violet-500",
-  market: "text-cyan-500",
-  opportunity: "text-green-500",
-  threat: "text-red-500",
+  pricing: "text-red-600 dark:text-red-400",
+  product: "text-blue-600 dark:text-blue-400",
+  positioning: "text-purple-600 dark:text-purple-400",
+  market: "text-amber-600 dark:text-amber-400",
+  opportunity: "text-emerald-600 dark:text-emerald-400",
+  threat: "text-red-600 dark:text-red-400",
 };
 
 export default function InsightsList() {
@@ -177,59 +177,59 @@ export default function InsightsList() {
             return (
               <Card
                 key={insight.id}
-                className="flex flex-col border-primary/20"
+                className="flex flex-col rounded-2xl border border-neutral-200/80 bg-white shadow-xs hover:shadow-md transition-all dark:bg-neutral-900/50 dark:border-neutral-800 overflow-hidden"
               >
-                <CardHeader className="pb-3 border-b border-border/40 bg-muted/20">
+                <CardHeader className="pb-3 border-b border-neutral-100 bg-neutral-50/70 dark:border-neutral-800 dark:bg-neutral-900/70">
                   <div className="flex items-center justify-between mb-2">
                     <div
-                      className={`flex items-center gap-2 ${categoryColor[insight.category] || "text-primary"}`}
+                      className={`flex items-center gap-2 ${categoryColor[insight.category] || "text-neutral-900"}`}
                     >
                       {getCategoryIcon(insight.category)}
-                      <span className="font-semibold text-sm uppercase tracking-wider">
+                      <span className="font-semibold text-xs font-mono uppercase tracking-wider">
                         {insight.category} Insight
                       </span>
                     </div>
-                    <Badge variant="outline" className="bg-background">
+                    <Badge variant="outline" className="bg-white border-neutral-200 font-mono text-[11px] font-semibold dark:bg-neutral-900 dark:border-neutral-700">
                       {insight.confidence}% Confidence
                     </Badge>
                   </div>
-                  <CardTitle className="text-xl leading-tight">
+                  <CardTitle className="font-display text-xl leading-tight font-medium text-neutral-900 dark:text-neutral-100">
                     {insight.title}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="pt-6 space-y-6 flex-1 flex flex-col">
+                <CardContent className="pt-6 space-y-5 flex-1 flex flex-col">
                   <div>
-                    <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                    <h4 className="text-xs font-mono font-semibold text-neutral-500 uppercase tracking-wider mb-1.5">
                       Observation
                     </h4>
-                    <p className="text-sm leading-relaxed">{insight.summary}</p>
+                    <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">{insight.summary}</p>
                   </div>
                   <div>
-                    <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                    <h4 className="text-xs font-mono font-semibold text-neutral-500 uppercase tracking-wider mb-1.5">
                       Strategic Implication
                     </h4>
-                    <p className="text-sm leading-relaxed">
+                    <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
                       {insight.whatThisMeans}
                     </p>
                   </div>
-                  <div className="mt-auto pt-6">
-                    <div className="bg-primary/10 rounded-lg p-4 border border-primary/20">
-                      <h4 className="text-sm font-semibold text-primary uppercase tracking-wider mb-2">
+                  <div className="mt-auto pt-4">
+                    <div className="bg-neutral-50 dark:bg-neutral-900 rounded-xl p-4 border border-neutral-200/80 dark:border-neutral-800 shadow-2xs">
+                      <h4 className="text-xs font-mono font-semibold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider mb-1.5">
                         Recommended Action
                       </h4>
-                      <p className="text-sm font-medium">
+                      <p className="text-sm font-medium text-neutral-800 dark:text-neutral-200">
                         {insight.recommendedAction}
                       </p>
                     </div>
                   </div>
-                  <div className="pt-4 border-t text-xs text-muted-foreground flex items-center justify-between">
+                  <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800 text-xs text-neutral-500 flex items-center justify-between">
                     <span>
                       Based on activity from:{" "}
-                      <strong className="text-foreground">
+                      <strong className="text-neutral-900 dark:text-neutral-100">
                         {relatedComps || "Monitored competitors"}
                       </strong>
                     </span>
-                    <span className="text-xs">
+                    <span className="text-xs font-mono">
                       {new Date(insight.createdAt).toLocaleDateString()}
                     </span>
                   </div>

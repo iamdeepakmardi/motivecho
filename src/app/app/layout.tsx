@@ -84,7 +84,7 @@ export default function AppShellLayout({
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-muted/40">
+    <div className="flex h-screen overflow-hidden bg-neutral-50/50 dark:bg-neutral-950">
       <aside className="hidden md:block w-64 shrink-0 h-full">
         <AppSidebar />
       </aside>

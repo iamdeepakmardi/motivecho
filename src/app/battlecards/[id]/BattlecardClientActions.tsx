@@ -99,12 +99,12 @@ Inspect live battlecard: ${window.location.href}`;
         variant="outline"
         size="sm"
         onClick={handleCopyBattlecard}
-        className="text-xs gap-1.5"
+        className="h-8 text-xs gap-1.5 rounded-lg border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-800 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-200"
       >
         {copiedText ? (
-          <Check className="h-3.5 w-3.5 text-emerald-500" />
+          <Check className="h-3.5 w-3.5 text-emerald-600" />
         ) : (
-          <Copy className="h-3.5 w-3.5" />
+          <Copy className="h-3.5 w-3.5 text-neutral-500" />
         )}
         {copiedText ? "Copied!" : "Copy Battlecard"}
       </Button>
@@ -113,12 +113,12 @@ Inspect live battlecard: ${window.location.href}`;
         variant="outline"
         size="sm"
         onClick={handleShareLink}
-        className="text-xs gap-1.5"
+        className="h-8 text-xs gap-1.5 rounded-lg border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-800 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-200"
       >
         {copiedLink ? (
-          <Check className="h-3.5 w-3.5 text-emerald-500" />
+          <Check className="h-3.5 w-3.5 text-emerald-600" />
         ) : (
-          <Share2 className="h-3.5 w-3.5" />
+          <Share2 className="h-3.5 w-3.5 text-neutral-500" />
         )}
         {copiedLink ? "Link Copied!" : "Share Link"}
       </Button>
@@ -127,7 +127,7 @@ Inspect live battlecard: ${window.location.href}`;
         size="sm"
         onClick={handlePushSlack}
         disabled={dispatchingSlack}
-        className="text-xs gap-1.5 bg-[#4A154B] hover:bg-[#611f69] text-white border-none shadow-sm hidden sm:inline-flex"
+        className="h-8 text-xs gap-1.5 rounded-lg border border-neutral-900 bg-neutral-900 hover:bg-neutral-800 text-white shadow-xs hidden sm:inline-flex dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
       >
         {dispatchingSlack ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />

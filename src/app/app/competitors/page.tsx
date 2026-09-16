@@ -119,17 +119,17 @@ export default function CompetitorsList() {
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="relative flex-1 w-full max-w-sm">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
           <Input
             placeholder="Filter by name or domain..."
-            className="pl-9 h-9"
+            className="pl-9 h-9 rounded-lg border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
 
         {hasMultipleTypes && (
-          <div className="flex items-center gap-1.5 self-start sm:self-auto">
+          <div className="flex items-center gap-1.5 self-start sm:self-auto bg-neutral-100 dark:bg-neutral-800/80 p-1 rounded-lg">
             {[
               { id: "all", label: "All" },
               { id: "competitor", label: "Competitors" },
@@ -141,7 +141,11 @@ export default function CompetitorsList() {
                 variant={typeFilter === tab.id ? "secondary" : "ghost"}
                 size="sm"
                 onClick={() => setTypeFilter(tab.id)}
-                className="text-xs h-8 px-2.5"
+                className={`text-xs h-7 px-2.5 rounded-md font-medium transition-all ${
+                  typeFilter === tab.id
+                    ? "bg-white text-neutral-900 shadow-xs dark:bg-neutral-900 dark:text-white"
+                    : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+                }`}
               >
                 {tab.label}
               </Button>
@@ -151,23 +155,23 @@ export default function CompetitorsList() {
       </div>
 
       {/* Clean Competitors Table */}
-      <div className="border rounded-xl bg-card overflow-hidden">
+      <div className="border border-neutral-200/80 rounded-2xl bg-white shadow-xs overflow-hidden dark:bg-neutral-900/50 dark:border-neutral-800">
         <Table>
-          <TableHeader>
+          <TableHeader className="bg-neutral-50/70 border-b border-neutral-200/70 dark:bg-neutral-900/80 dark:border-neutral-800">
             <TableRow>
-              <TableHead>Competitor</TableHead>
-              <TableHead>Tracked Pages</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Latest Movement</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="font-medium text-neutral-600 dark:text-neutral-400">Competitor</TableHead>
+              <TableHead className="font-medium text-neutral-600 dark:text-neutral-400">Tracked Pages</TableHead>
+              <TableHead className="font-medium text-neutral-600 dark:text-neutral-400">Status</TableHead>
+              <TableHead className="font-medium text-neutral-600 dark:text-neutral-400">Latest Movement</TableHead>
+              <TableHead className="text-right font-medium text-neutral-600 dark:text-neutral-400">Actions</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="divide-y divide-neutral-100 dark:divide-neutral-800">
             {filteredCompetitors.length === 0 ? (
               <TableRow>
                 <TableCell
                   colSpan={5}
-                  className="text-center py-12 text-muted-foreground"
+                  className="text-center py-12 text-neutral-500 dark:text-neutral-400"
                 >
                   <div className="space-y-2">
                     <p className="text-sm">No competitors match your criteria.</p>
@@ -188,36 +192,36 @@ export default function CompetitorsList() {
                 const pageCount = pages.length > 0 ? pages.length : 1;
 
                 return (
-                  <TableRow key={comp.id} className="hover:bg-muted/40">
+                  <TableRow key={comp.id} className="hover:bg-neutral-50/70 dark:hover:bg-neutral-900/60 transition-colors">
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold text-xs shrink-0">
+                        <div className="h-8 w-8 rounded-lg bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
                           {comp.name.charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <Link
                               href={`/app/competitors/${comp.id}`}
-                              className="font-semibold hover:underline text-sm"
+                              className="font-semibold hover:underline text-sm text-neutral-900 dark:text-neutral-100"
                             >
                               {comp.name}
                             </Link>
                             {comp.domainType && comp.domainType !== "competitor" && (
                               <Badge
                                 variant="outline"
-                                className="text-[10px] px-1.5 py-0 capitalize"
+                                className="text-[10px] px-1.5 py-0 capitalize border-neutral-200 dark:border-neutral-700"
                               >
                                 {comp.domainType}
                               </Badge>
                             )}
                           </div>
-                          <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                          <div className="text-xs text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mt-0.5">
                             <span className="truncate">{comp.domain}</span>
                             <a
                               href={`https://${comp.domain}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="hover:text-foreground"
+                              className="hover:text-neutral-900 dark:hover:text-white"
                               title="Visit live domain"
                             >
                               <ExternalLink className="h-3 w-3" />
@@ -230,9 +234,9 @@ export default function CompetitorsList() {
                     <TableCell>
                       <Link
                         href={`/app/competitors/${comp.id}#pages`}
-                        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-mono"
+                        className="inline-flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white font-mono"
                       >
-                        <Globe className="h-3.5 w-3.5 text-primary" />
+                        <Globe className="h-3.5 w-3.5 text-neutral-400 dark:text-neutral-500" />
                         <span>
                           {pageCount} {pageCount === 1 ? "page" : "pages"}
                         </span>
@@ -244,11 +248,11 @@ export default function CompetitorsList() {
                         <span
                           className={`h-2 w-2 rounded-full ${
                             comp.status === "active"
-                              ? "bg-emerald-500"
+                              ? "bg-emerald-500 animate-pulse"
                               : "bg-amber-500"
                           }`}
                         />
-                        <span className="capitalize text-muted-foreground">
+                        <span className="capitalize text-neutral-600 dark:text-neutral-400">
                           {comp.status}
                         </span>
                       </div>

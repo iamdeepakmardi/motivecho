@@ -74,12 +74,14 @@ function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <div className="space-y-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">Invalid Reset Link</h1>
-        <p className="text-muted-foreground text-sm">
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6 text-center">
+        <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
+          Invalid Reset Link
+        </h1>
+        <p className="text-neutral-500 text-xs">
           No valid password reset token was found in the URL. Please request a new one.
         </p>
-        <Button asChild className="w-full">
+        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
           <Link href="/forgot-password">Request Reset Link</Link>
         </Button>
       </div>
@@ -88,17 +90,19 @@ function ResetPasswordForm() {
 
   if (success) {
     return (
-      <div className="space-y-6 text-center">
-        <div className="h-12 w-12 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
-          <CheckCircle2 className="h-6 w-6" />
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6 text-center">
+        <div className="h-10 w-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto dark:bg-emerald-950/40 dark:text-emerald-400">
+          <CheckCircle2 className="h-5 w-5" />
         </div>
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold tracking-tight">Password Reset Complete</h1>
-          <p className="text-muted-foreground text-sm">
+        <div className="space-y-1.5">
+          <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
+            Password Reset Complete
+          </h1>
+          <p className="text-neutral-500 text-xs">
             Your password has been successfully updated. You can now sign in to your workspace.
           </p>
         </div>
-        <Button asChild className="w-full">
+        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
           <Link href="/login">Proceed to Sign In</Link>
         </Button>
       </div>
@@ -106,20 +110,24 @@ function ResetPasswordForm() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2 text-center">
-        <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto mb-2">
-          <Lock className="h-5 w-5" />
+    <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6">
+      <div className="space-y-1.5 text-center">
+        <div className="h-10 w-10 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 flex items-center justify-center mx-auto mb-2">
+          <Lock className="h-4 w-4" />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight">Set New Password</h1>
-        <p className="text-muted-foreground text-sm">
+        <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
+          Set New Password
+        </h1>
+        <p className="text-neutral-500 text-xs">
           {email ? `Enter a new password for ${email}` : "Enter your new password below."}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="new-password">New Password</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="new-password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            New Password
+          </Label>
           <Input
             id="new-password"
             type="password"
@@ -128,11 +136,14 @@ function ResetPasswordForm() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={loading}
+            className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
           />
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="confirm-password">Confirm New Password</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirm-password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            Confirm New Password
+          </Label>
           <Input
             id="confirm-password"
             type="password"
@@ -141,10 +152,15 @@ function ResetPasswordForm() {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             disabled={loading}
+            className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button
+          type="submit"
+          className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 text-xs font-medium dark:hover:ring-neutral-800 transition-all"
+          disabled={loading}
+        >
           {loading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -156,8 +172,8 @@ function ResetPasswordForm() {
         </Button>
       </form>
 
-      <div className="text-center text-sm">
-        <Link href="/login" className="font-medium text-primary hover:underline">
+      <div className="text-center text-xs text-neutral-500 pt-1">
+        <Link href="/login" className="font-medium text-neutral-900 dark:text-neutral-100 hover:underline">
           Back to sign in
         </Link>
       </div>

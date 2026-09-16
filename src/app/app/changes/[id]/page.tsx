@@ -265,50 +265,49 @@ Inspect Battlecard: ${window.location.origin}/battlecards/${change.id}`;
         />
 
         <div className="flex items-center gap-2 mt-2">
-          <Badge
-            variant={
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold border capitalize ${
               change.impact === "high"
-                ? "destructive"
+                ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/50"
                 : change.impact === "medium"
-                  ? "secondary"
-                  : "outline"
-            }
-            className="text-[10px] capitalize"
+                  ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50"
+                  : "bg-neutral-100 text-neutral-700 border border-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700"
+            }`}
           >
             {change.type} • {change.impact} impact
-          </Badge>
+          </span>
           {change.pagePath && (
-            <span className="text-xs font-mono text-muted-foreground">
+            <span className="text-xs font-mono text-neutral-400 dark:text-neutral-500">
               {change.pagePath}
             </span>
           )}
         </div>
       </div>
 
-      {/* Strategic Executive Summary: Motive Decoded */}
-      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 md:p-5 space-y-3">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
+      {/* Strategic Executive Summary: Motive Decoded (Purple theme from design.md) */}
+      <div className="rounded-2xl border border-purple-200 bg-purple-50/40 p-5 md:p-6 space-y-3 dark:border-purple-900/50 dark:bg-purple-950/20 shadow-xs">
+        <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-purple-700 dark:text-purple-300">
           <Sparkles className="h-4 w-4" />
           Competitor Motive Decoded
         </div>
-        <p className="text-sm md:text-base font-medium text-foreground leading-relaxed">
+        <p className="text-sm md:text-base font-medium text-neutral-900 dark:text-neutral-100 leading-relaxed">
           {change.motiveDecoded ||
             `${comp.name} executed this move to address pipeline velocity and reposition their offering against agile market competitors.`}
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 text-xs border-t border-primary/10">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 text-xs border-t border-purple-200/60 dark:border-purple-900/40">
           <div>
-            <span className="font-semibold text-muted-foreground block mb-0.5">
+            <span className="font-semibold text-neutral-700 dark:text-neutral-300 block mb-0.5">
               Why It Matters
             </span>
-            <p className="text-muted-foreground leading-relaxed">
+            <p className="text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {change.whyItMatters}
             </p>
           </div>
           <div>
-            <span className="font-semibold text-muted-foreground block mb-0.5">
+            <span className="font-semibold text-neutral-700 dark:text-neutral-300 block mb-0.5">
               Competitive Implication
             </span>
-            <p className="text-muted-foreground leading-relaxed">
+            <p className="text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {change.competitiveImplication}
             </p>
           </div>
@@ -333,34 +332,34 @@ Inspect Battlecard: ${window.location.origin}/battlecards/${change.id}`;
         }}
       />
 
-      {/* Actionable Sales Battlecard & Objection Handler */}
-      <Card className="border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-950/20">
-        <CardHeader className="pb-3 flex flex-row items-center justify-between">
+      {/* Actionable Sales Battlecard & Objection Handler (Amber theme from design.md) */}
+      <div className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-5 md:p-6 space-y-4 dark:border-amber-900/50 dark:bg-amber-950/20 shadow-xs">
+        <div className="pb-3 border-b border-amber-200/60 dark:border-amber-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <CardTitle className="text-base text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-              <Zap className="h-4 w-4" />
+            <h3 className="text-base font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-2">
+              <Zap className="h-4 w-4 text-amber-600" />
               Turnkey Sales Counter-Script
-            </CardTitle>
-            <CardDescription className="text-xs">
+            </h3>
+            <p className="text-xs text-amber-700 dark:text-amber-300/80 mt-0.5">
               Direct talking points for sales reps handling customer inquiries
-            </CardDescription>
+            </p>
           </div>
           <Button
             size="sm"
             variant="outline"
             onClick={handleCopyBattlecard}
-            className="h-8 text-xs gap-1 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+            className="h-8 text-xs gap-1 border-amber-300 text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-900/40 shrink-0"
           >
             {copiedBattlecard ? (
-              <Check className="h-3 w-3 text-emerald-500" />
+              <Check className="h-3 w-3 text-emerald-600" />
             ) : (
               <Copy className="h-3 w-3" />
             )}
             Copy Script
           </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="p-3.5 rounded-lg border border-emerald-500/20 bg-background/90 text-xs md:text-sm font-medium italic text-foreground leading-relaxed">
+        </div>
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl border border-amber-200/80 bg-white/90 text-xs md:text-sm font-medium italic text-neutral-900 dark:bg-neutral-900/90 dark:text-neutral-100 dark:border-amber-900/40 leading-relaxed shadow-2xs">
             &ldquo;
             {change.salesCounterScript ||
               `When the prospect mentions ${comp.name}'s update, highlight that our solution provides enterprise durability, compliance guarantees, and direct support without unbundled fees.`}
@@ -368,18 +367,18 @@ Inspect Battlecard: ${window.location.origin}/battlecards/${change.id}`;
           </div>
 
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
+            <span className="text-[11px] font-mono font-semibold text-amber-800 dark:text-amber-300 uppercase tracking-wider block mb-1">
               Strategic Counter-Move
             </span>
-            <p className="text-xs text-foreground font-medium leading-relaxed">
+            <p className="text-xs text-neutral-700 dark:text-neutral-300 font-medium leading-relaxed">
               {change.counterMove || change.recommendedAction}
             </p>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* Collapsible Technical Details (Text DOM Diff) */}
-      <details className="group border rounded-xl bg-card p-4 transition-all">
+      <details className="group border border-neutral-200/80 rounded-2xl bg-white p-4 shadow-xs transition-all dark:bg-neutral-900/50 dark:border-neutral-800">
         <summary className="flex items-center justify-between cursor-pointer text-xs font-semibold text-muted-foreground hover:text-foreground list-none select-none">
           <div className="flex items-center gap-2">
             <Code2 className="h-4 w-4 text-primary" />

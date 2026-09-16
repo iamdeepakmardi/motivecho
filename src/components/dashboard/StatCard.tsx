@@ -23,21 +23,28 @@ export function StatCard({
   className,
 }: StatCardProps) {
   return (
-    <Card className={className}>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        {icon && <div className="text-muted-foreground">{icon}</div>}
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-bold">{value}</div>
+    <div
+      className={cn(
+        "rounded-2xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs hover:shadow-md transition-all dark:bg-neutral-900/50 dark:border-neutral-800",
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">{title}</span>
+        {icon && <div className="text-neutral-500 dark:text-neutral-400">{icon}</div>}
+      </div>
+      <div>
+        <div className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+          {value}
+        </div>
         {(trend || description) && (
-          <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1.5 flex items-center gap-1.5 flex-wrap">
             {trend && (
               <span
                 className={cn(
-                  "font-medium",
+                  "font-medium inline-flex items-center",
                   trend.positive
-                    ? "text-green-600 dark:text-green-400"
+                    ? "text-emerald-600 dark:text-emerald-400"
                     : "text-red-600 dark:text-red-400",
                 )}
               >
@@ -47,7 +54,7 @@ export function StatCard({
             {description && <span>{description}</span>}
           </p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

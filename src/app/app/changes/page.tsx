@@ -113,10 +113,10 @@ export default function ChangesList() {
       <div className="space-y-3">
         <div className="flex items-center gap-3">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
             <Input
               placeholder="Search changes or motives..."
-              className="pl-9 h-9"
+              className="pl-9 h-9 rounded-lg border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-sm"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -125,26 +125,26 @@ export default function ChangesList() {
           <Button
             variant={showFilters ? "secondary" : "outline"}
             size="sm"
-            className="h-9 gap-1.5 text-xs shrink-0"
+            className="h-9 gap-1.5 text-xs font-medium shrink-0"
             onClick={() => setShowFilters((p) => !p)}
           >
             <Filter className="h-3.5 w-3.5" />
             <span>Filters</span>
             {(impactFilter !== "all" || typeFilter !== "all") && (
-              <span className="h-1.5 w-1.5 rounded-full bg-primary ml-0.5" />
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 ml-0.5" />
             )}
           </Button>
         </div>
 
         {showFilters && (
-          <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg border bg-muted/30 text-xs">
+          <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-xl border border-neutral-200/80 bg-white shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 text-xs">
             <div className="flex items-center gap-2">
-              <span className="text-muted-foreground font-medium">Impact:</span>
+              <span className="text-neutral-600 dark:text-neutral-400 font-medium">Impact:</span>
               <Select
                 value={impactFilter}
                 onValueChange={(v) => setImpactFilter(v || "all")}
               >
-                <SelectTrigger className="w-[120px] h-8 text-xs">
+                <SelectTrigger className="w-[120px] h-8 text-xs rounded-lg border-neutral-200 dark:border-neutral-800">
                   <SelectValue placeholder="Impact" />
                 </SelectTrigger>
                 <SelectContent>
@@ -157,12 +157,12 @@ export default function ChangesList() {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-muted-foreground font-medium">Type:</span>
+              <span className="text-neutral-600 dark:text-neutral-400 font-medium">Type:</span>
               <Select
                 value={typeFilter}
                 onValueChange={(v) => setTypeFilter(v || "all")}
               >
-                <SelectTrigger className="w-[120px] h-8 text-xs">
+                <SelectTrigger className="w-[120px] h-8 text-xs rounded-lg border-neutral-200 dark:border-neutral-800">
                   <SelectValue placeholder="Type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -179,7 +179,7 @@ export default function ChangesList() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 text-xs text-muted-foreground ml-auto"
+                className="h-8 text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-white ml-auto"
                 onClick={() => {
                   setImpactFilter("all");
                   setTypeFilter("all");
@@ -195,8 +195,8 @@ export default function ChangesList() {
       {/* Changes List */}
       <div className="space-y-3">
         {filtered.length === 0 ? (
-          <div className="text-center py-16 border rounded-xl bg-card">
-            <p className="text-sm text-muted-foreground">
+          <div className="text-center py-16 rounded-2xl border border-neutral-200/80 bg-white dark:bg-neutral-900/50 dark:border-neutral-800">
+            <p className="text-sm text-neutral-500 dark:text-neutral-400">
               No changes found matching your filters.
             </p>
           </div>
@@ -206,44 +206,43 @@ export default function ChangesList() {
             return (
               <div
                 key={change.id}
-                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border bg-card hover:bg-muted/30 transition-colors ${
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border border-neutral-200/80 bg-white shadow-xs hover:border-neutral-300 hover:shadow-md transition-all dark:bg-neutral-900/50 dark:border-neutral-800 dark:hover:border-neutral-700 ${
                   change.reviewed ? "opacity-75" : ""
                 }`}
               >
                 <div className="flex-1 space-y-1.5 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap text-xs">
                     {!change.reviewed && (
-                      <span className="h-2 w-2 rounded-full bg-primary shrink-0" title="Unread update" />
+                      <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" title="Unread update" />
                     )}
-                    <span className="font-medium text-foreground">
+                    <span className="font-medium text-neutral-900 dark:text-neutral-100">
                       {comp?.name || "Competitor"}
                     </span>
-                    <span className="text-muted-foreground">•</span>
-                    <Badge
-                      variant={
+                    <span className="text-neutral-300 dark:text-neutral-700">•</span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold border capitalize ${
                         change.impact === "high"
-                          ? "destructive"
+                          ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/50"
                           : change.impact === "medium"
-                            ? "secondary"
-                            : "outline"
-                      }
-                      className="text-[10px] px-1.5 py-0 capitalize"
+                            ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50"
+                            : "bg-neutral-100 text-neutral-700 border border-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700"
+                      }`}
                     >
                       {change.type} • {change.impact}
-                    </Badge>
-                    <span className="text-muted-foreground text-[11px]">
+                    </span>
+                    <span className="text-neutral-400 dark:text-neutral-500 text-[11px] font-mono">
                       {format(new Date(change.detectedAt), "MMM d, h:mm a")}
                     </span>
                   </div>
 
                   <Link
                     href={`/app/changes/${change.id}`}
-                    className="font-semibold text-sm hover:underline block leading-snug"
+                    className="font-semibold text-sm text-neutral-900 hover:text-neutral-700 dark:text-neutral-100 dark:hover:text-neutral-300 block leading-snug"
                   >
                     {change.title}
                   </Link>
 
-                  <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 line-clamp-2 leading-relaxed">
                     {change.aiExplanation}
                   </p>
                 </div>
@@ -253,7 +252,7 @@ export default function ChangesList() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1"
+                      className="h-8 text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-white gap-1"
                       disabled={reviewingId === change.id}
                       onClick={() => handleMarkReviewed(change.id)}
                       title="Mark as reviewed"
@@ -263,7 +262,7 @@ export default function ChangesList() {
                     </Button>
                   )}
 
-                  <Button asChild size="sm" variant="outline" className="h-8 text-xs gap-1">
+                  <Button asChild size="sm" variant="outline" className="h-8 text-xs gap-1 font-medium">
                     <Link href={`/app/changes/${change.id}`}>
                       Inspect Diff
                       <ArrowRight className="h-3 w-3" />

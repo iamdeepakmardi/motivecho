@@ -82,28 +82,35 @@ function VerifyEmailContent() {
   };
 
   return (
-    <div className="space-y-6 text-center">
+    <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6 text-center">
       {status === "loading" && (
-        <>
-          <h1 className="text-2xl font-bold">Verifying your email...</h1>
-          <p className="text-muted-foreground">Please wait a moment.</p>
-        </>
+        <div className="space-y-2">
+          <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
+            Verifying your email...
+          </h1>
+          <p className="text-xs text-neutral-500">Please wait a moment.</p>
+        </div>
       )}
       {status === "success" && (
-        <>
-          <h1 className="text-2xl font-bold text-green-600">Email verified!</h1>
-          <p className="text-muted-foreground">
+        <div className="space-y-2">
+          <h1 className="font-display text-2xl font-medium tracking-tight text-emerald-600 dark:text-emerald-400">
+            Email verified!
+          </h1>
+          <p className="text-xs text-neutral-500">
             Redirecting to your dashboard...
           </p>
-        </>
+        </div>
       )}
       {status === "error" && (
         <div className="space-y-4 max-w-sm mx-auto">
-          <h1 className="text-2xl font-bold">Verification failed</h1>
-          <p className="text-muted-foreground text-sm">
-            The verification link may have expired or is invalid. Enter your
-            email below to request a new link.
-          </p>
+          <div className="space-y-1.5">
+            <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
+              Verification failed
+            </h1>
+            <p className="text-xs text-neutral-500">
+              The verification link may have expired or is invalid. Enter your email below to request a new link.
+            </p>
+          </div>
           <div className="space-y-2 text-left">
             <Input
               type="email"
@@ -111,19 +118,20 @@ function VerifyEmailContent() {
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
               disabled={resending}
+              className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
             />
           </div>
           <Button
             onClick={handleResend}
             disabled={resending}
-            className="w-full"
+            className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 text-xs font-medium dark:hover:ring-neutral-800 transition-all"
           >
             {resending ? "Sending..." : "Resend verification email"}
           </Button>
-          <div className="pt-2">
+          <div className="pt-2 text-center">
             <Link
               href="/login"
-              className="text-xs text-muted-foreground hover:underline"
+              className="text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 hover:underline"
             >
               Return to login
             </Link>

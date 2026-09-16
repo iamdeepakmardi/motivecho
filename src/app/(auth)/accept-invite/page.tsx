@@ -75,15 +75,14 @@ function AcceptInviteForm() {
 
   if (!token) {
     return (
-      <div className="space-y-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6 text-center">
+        <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
           Invalid Invitation Link
         </h1>
-        <p className="text-muted-foreground text-sm">
-          No invitation token was found in the URL. Please check the link from
-          your email or contact your workspace administrator.
+        <p className="text-neutral-500 text-xs">
+          No invitation token was found in the URL. Please check the link from your email or contact your workspace administrator.
         </p>
-        <Button asChild className="w-full">
+        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
           <Link href="/login">Return to Sign In</Link>
         </Button>
       </div>
@@ -92,20 +91,19 @@ function AcceptInviteForm() {
 
   if (success) {
     return (
-      <div className="space-y-6 text-center">
-        <div className="h-12 w-12 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
-          <CheckCircle2 className="h-6 w-6" />
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6 text-center">
+        <div className="h-10 w-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto dark:bg-emerald-950/40 dark:text-emerald-400">
+          <CheckCircle2 className="h-5 w-5" />
         </div>
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold tracking-tight">
+        <div className="space-y-1.5">
+          <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
             Welcome to the Team!
           </h1>
-          <p className="text-muted-foreground text-sm">
-            Your account password has been established and your workspace access
-            is active.
+          <p className="text-neutral-500 text-xs">
+            Your account password has been established and your workspace access is active.
           </p>
         </div>
-        <Button asChild className="w-full">
+        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
           <Link href="/login">Sign In to Dashboard</Link>
         </Button>
       </div>
@@ -113,19 +111,19 @@ function AcceptInviteForm() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2 text-center">
-        <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-2">
-          <ShieldCheck className="h-5 w-5" />
+    <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6">
+      <div className="space-y-1.5 text-center">
+        <div className="h-10 w-10 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 flex items-center justify-center mx-auto mb-2">
+          <ShieldCheck className="h-5 w-5 text-emerald-600" />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
           Accept Workspace Invitation
         </h1>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-neutral-500 text-xs">
           {email ? (
             <>
               Joining workspace as{" "}
-              <strong className="text-foreground">{email}</strong>. Set your
+              <strong className="text-neutral-900 dark:text-neutral-100">{email}</strong>. Set your
               password to continue.
             </>
           ) : (
@@ -135,44 +133,52 @@ function AcceptInviteForm() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="password">Create Password</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            Create Password
+          </Label>
           <div className="relative">
-            <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+            <Lock className="absolute left-3 top-3 h-4 w-4 text-neutral-400" />
             <Input
               id="password"
               type="password"
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="pl-9"
+              className="pl-9 h-10 rounded-lg border-neutral-200 dark:border-neutral-800 text-sm"
               required
               minLength={8}
             />
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-[11px] text-neutral-400">
             Minimum 8 characters
           </p>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="confirmPassword">Confirm Password</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirmPassword" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            Confirm Password
+          </Label>
           <div className="relative">
-            <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+            <Lock className="absolute left-3 top-3 h-4 w-4 text-neutral-400" />
             <Input
               id="confirmPassword"
               type="password"
               placeholder="••••••••"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="pl-9"
+              className="pl-9 h-10 rounded-lg border-neutral-200 dark:border-neutral-800 text-sm"
               required
               minLength={8}
             />
           </div>
         </div>
 
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button
+          type="submit"
+          className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 text-xs font-medium dark:hover:ring-neutral-800 transition-all"
+          disabled={loading}
+        >
           {loading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />

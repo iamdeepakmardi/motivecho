@@ -15,7 +15,7 @@ import {
   CheckCircle2,
   Calendar,
   Globe,
-  Radio,
+  Radar,
 } from "lucide-react";
 import { format } from "date-fns";
 import { BattlecardClientActions } from "./BattlecardClientActions";
@@ -108,23 +108,20 @@ export default async function PublicBattlecardPage({
   const detectedDate = change.detectedAt ? new Date(change.detectedAt) : new Date();
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/20">
+    <div className="min-h-screen bg-neutral-50/50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100 selection:bg-neutral-200">
       {/* Top Brand & Utility Header */}
-      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-neutral-200/80 bg-white/90 backdrop-blur-md dark:bg-neutral-950/90 dark:border-neutral-800">
         <div className="container max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5 font-bold tracking-tight text-lg group">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-primary via-primary/80 to-primary/40 flex items-center justify-center text-primary-foreground shadow-sm shadow-primary/20 transition-transform group-hover:scale-105">
-              <Radio className="h-4 w-4" />
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-white shadow-xs border border-black/10 transition-transform group-hover:scale-105">
+              <Radar className="h-4 w-4" />
             </div>
-            <div className="flex flex-col">
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold tracking-tight">Motivecho</span>
-                <span className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
-                  Battlecard
-                </span>
-              </div>
-              <span className="text-[10px] text-muted-foreground hidden sm:inline">
-                Autonomous Motive Intelligence
+            <div className="flex items-center gap-2">
+              <span className="font-display text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+                Motivecho
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md border border-neutral-200 bg-neutral-100 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 uppercase tracking-wider">
+                Battlecard
               </span>
             </div>
           </Link>
@@ -142,27 +139,27 @@ export default async function PublicBattlecardPage({
       {/* Main Content Area */}
       <main className="container max-w-5xl mx-auto px-4 py-10 space-y-8">
         {/* Battlecard Hero Header */}
-        <div className="space-y-4 rounded-2xl border border-border/80 bg-card p-6 md:p-8 shadow-sm">
+        <div className="space-y-4 rounded-2xl border border-neutral-200/80 bg-white p-6 md:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-base border border-primary/20">
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-lg bg-neutral-900 text-white flex items-center justify-center font-display font-medium text-sm">
                 {compName.charAt(0)}
               </div>
               <div>
-                <h2 className="text-xl font-bold flex items-center gap-2">
+                <h2 className="text-base font-display font-medium text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
                   {compName}
                   <a
                     href={`https://${compDomain}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs text-muted-foreground hover:text-foreground font-mono inline-flex items-center gap-1"
+                    className="text-xs text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 font-mono inline-flex items-center gap-1"
                   >
                     <Globe className="h-3 w-3" />
                     {compDomain}
                     <ExternalLink className="h-2.5 w-2.5" />
                   </a>
                 </h2>
-                <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+                <div className="text-xs font-mono text-neutral-400 flex items-center gap-1.5 mt-0.5">
                   <Calendar className="h-3 w-3" />
                   <span>Detected on {format(detectedDate, "MMMM d, yyyy 'at' h:mm a")}</span>
                 </div>
@@ -170,30 +167,29 @@ export default async function PublicBattlecardPage({
             </div>
 
             <div className="flex items-center gap-2">
-              <Badge
-                variant="outline"
-                className={`text-xs px-3 py-1 font-semibold uppercase tracking-wider ${
+              <span
+                className={`text-[11px] font-mono px-2.5 py-0.5 rounded-md font-medium border inline-flex items-center gap-1 ${
                   threatScore > 75
-                    ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+                    ? "border-red-200/80 bg-red-50 text-red-700 dark:border-red-800/40 dark:bg-red-950/40 dark:text-red-400"
                     : threatScore > 40
-                      ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                      ? "border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-400"
+                      : "border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-400"
                 }`}
               >
-                <ShieldAlert className="h-3.5 w-3.5 mr-1" />
-                Threat Score: {threatScore}/100 {threatScore > 75 ? "• CRITICAL" : threatScore > 40 ? "• HIGH" : "• MODERATE"}
-              </Badge>
-              <Badge variant="secondary" className="capitalize text-xs">
+                <ShieldAlert className="h-3 w-3" />
+                Threat: {threatScore}/100 {threatScore > 75 ? "• CRITICAL" : threatScore > 40 ? "• HIGH" : "• MODERATE"}
+              </span>
+              <span className="capitalize text-[11px] font-mono px-2 py-0.5 rounded-md border border-neutral-200 bg-neutral-100 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
                 {change.type}
-              </Badge>
+              </span>
             </div>
           </div>
 
-          <div className="pt-2 border-t border-border/40">
-            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground">
+          <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800">
+            <h1 className="font-display text-2xl md:text-3xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
               {change.title}
             </h1>
-            <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
+            <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-2 leading-relaxed">
               {change.aiExplanation}
             </p>
           </div>
@@ -202,61 +198,65 @@ export default async function PublicBattlecardPage({
         {/* 2-Column Battlecard Layout */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
           {/* Box 1: Motive Decoded */}
-          <div className="rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/5 via-transparent to-transparent p-6 space-y-3">
-            <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
-              <Sparkles className="h-5 w-5" />
-              <h3 className="font-bold text-base tracking-tight uppercase text-xs">
+          <div className="rounded-2xl border border-purple-200 bg-purple-50/40 p-6 space-y-3 dark:border-purple-900/40 dark:bg-purple-950/20 shadow-xs">
+            <div className="flex items-center gap-2 text-purple-700 dark:text-purple-400">
+              <Sparkles className="h-4 w-4" />
+              <h3 className="font-mono font-semibold text-xs tracking-wider uppercase">
                 Competitor Motive Decoded (The &quot;Why&quot;)
               </h3>
             </div>
-            <p className="text-sm md:text-base font-medium text-foreground leading-relaxed">
+            <p className="text-sm md:text-base font-medium text-neutral-900 dark:text-neutral-100 leading-relaxed">
               {change.motiveDecoded ||
                 `${compName} is reacting to category pressure and attempting to influence prospective buyers before the end of the quarter.`}
             </p>
-            <div className="pt-3 border-t border-purple-500/10 text-xs text-muted-foreground space-y-1">
-              <div className="font-semibold text-foreground">Strategic Implication:</div>
-              <p>{change.whyItMatters}</p>
+            <div className="pt-3 border-t border-purple-200/60 dark:border-purple-900/40 text-xs text-neutral-600 dark:text-neutral-400 space-y-1">
+              <div className="font-mono font-medium text-purple-800 dark:text-purple-300 uppercase tracking-wider text-[10px]">
+                Strategic Implication:
+              </div>
+              <p className="leading-relaxed">{change.whyItMatters}</p>
             </div>
           </div>
 
           {/* Box 2: Counter-Move Recommendation */}
-          <div className="rounded-2xl border border-blue-500/30 bg-gradient-to-br from-blue-500/5 via-transparent to-transparent p-6 space-y-3">
-            <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
-              <Target className="h-5 w-5" />
-              <h3 className="font-bold text-base tracking-tight uppercase text-xs">
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-6 space-y-3 dark:border-blue-900/40 dark:bg-blue-950/20 shadow-xs">
+            <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400">
+              <Target className="h-4 w-4" />
+              <h3 className="font-mono font-semibold text-xs tracking-wider uppercase">
                 Recommended Strategic Counter-Move
               </h3>
             </div>
-            <p className="text-sm md:text-base font-medium text-foreground leading-relaxed">
+            <p className="text-sm md:text-base font-medium text-neutral-900 dark:text-neutral-100 leading-relaxed">
               {change.counterMove || change.recommendedAction}
             </p>
-            <div className="pt-3 border-t border-blue-500/10 text-xs text-muted-foreground space-y-1">
-              <div className="font-semibold text-foreground">Market Impact:</div>
-              <p>{change.competitiveImplication}</p>
+            <div className="pt-3 border-t border-blue-200/60 dark:border-blue-900/40 text-xs text-neutral-600 dark:text-neutral-400 space-y-1">
+              <div className="font-mono font-medium text-blue-800 dark:text-blue-300 uppercase tracking-wider text-[10px]">
+                Market Impact:
+              </div>
+              <p className="leading-relaxed">{change.competitiveImplication}</p>
             </div>
           </div>
         </div>
 
         {/* Centerpiece: Sales AE Counter-Script & Objection Handling */}
-        <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/5 dark:bg-emerald-950/20 p-6 md:p-8 space-y-4">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-6 md:p-8 space-y-4 dark:border-amber-900/40 dark:bg-amber-950/20 shadow-xs">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5 text-emerald-600 dark:text-emerald-400">
-              <Zap className="h-5 w-5" />
-              <h3 className="font-extrabold text-base md:text-lg tracking-tight">
-                Turnkey Sales Counter-Script & Objection Handling
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+              <Zap className="h-4 w-4" />
+              <h3 className="font-display font-medium text-base md:text-lg tracking-tight">
+                Turnkey Sales Counter-Script &amp; Objection Handling
               </h3>
             </div>
-            <Badge className="bg-emerald-600 text-white hover:bg-emerald-700 text-[11px]">
-              Ready for Prospect Calls
-            </Badge>
+            <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-mono font-semibold uppercase tracking-wider">
+              Ready for Calls
+            </span>
           </div>
 
-          <div className="rounded-xl border border-emerald-500/20 bg-background/80 p-5 space-y-3 shadow-inner">
-            <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+          <div className="rounded-xl border border-amber-200/80 bg-white p-5 space-y-2.5 shadow-xs dark:bg-neutral-900 dark:border-amber-900/40">
+            <div className="text-[11px] font-mono font-medium text-amber-800 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               AE Talking Points / Word-for-Word Script
             </div>
-            <p className="text-sm md:text-base font-medium text-foreground leading-relaxed italic">
+            <p className="text-sm md:text-base font-medium text-neutral-800 dark:text-neutral-200 leading-relaxed italic">
               &ldquo;
               {change.salesCounterScript ||
                 `When the prospect mentions ${compName}'s recent announcement, point out that their change reflects a compromise in edge reliability and unbundled pricing. Emphasize that our solution delivers full enterprise guarantees without hidden overhead.`}
@@ -266,33 +266,35 @@ export default async function PublicBattlecardPage({
         </div>
 
         {/* Text Diff Summary */}
-        <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+        <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 space-y-4 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800">
           <div className="flex items-center justify-between">
-            <h3 className="font-bold text-base">Detected Content Difference</h3>
+            <h3 className="font-display font-medium text-base text-neutral-900 dark:text-neutral-100 tracking-tight">
+              Detected Content Difference
+            </h3>
             <a
               href={change.sourceUrl}
               target="_blank"
               rel="noreferrer"
-              className="text-xs text-primary hover:underline inline-flex items-center gap-1"
+              className="text-xs font-mono text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 inline-flex items-center gap-1"
             >
               View live source <ExternalLink className="h-3 w-3" />
             </a>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
-            <div className="p-3.5 rounded-lg bg-red-500/5 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/40">
-              <div className="font-sans font-semibold text-red-600 dark:text-red-400 mb-2 uppercase text-[10px]">
+            <div className="p-4 rounded-xl bg-red-50/50 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/40">
+              <div className="font-mono font-semibold text-red-700 dark:text-red-400 mb-2 uppercase text-[10px] tracking-wider">
                 Previous Baseline (Before)
               </div>
-              <p className="whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">
+              <p className="whitespace-pre-wrap break-words leading-relaxed text-neutral-600 dark:text-neutral-400">
                 {change.before || "Previous baseline content recorded."}
               </p>
             </div>
-            <div className="p-3.5 rounded-lg bg-emerald-500/5 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/40">
-              <div className="font-sans font-semibold text-emerald-600 dark:text-emerald-400 mb-2 uppercase text-[10px]">
+            <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/40">
+              <div className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 mb-2 uppercase text-[10px] tracking-wider">
                 Live Detected Content (After)
               </div>
-              <p className="whitespace-pre-wrap break-words leading-relaxed text-foreground">
+              <p className="whitespace-pre-wrap break-words leading-relaxed text-neutral-800 dark:text-neutral-200 font-medium">
                 {change.after || "Live content captured on page."}
               </p>
             </div>
@@ -300,24 +302,24 @@ export default async function PublicBattlecardPage({
         </div>
 
         {/* Viral Footer Banner */}
-        <div className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-background p-8 text-center space-y-4 shadow-sm">
-          <Badge variant="outline" className="border-primary/40 text-primary">
+        <div className="rounded-2xl border border-neutral-800 bg-neutral-950 text-white p-8 md:p-10 text-center space-y-4 shadow-md">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-neutral-800 bg-neutral-900 text-neutral-300 font-mono text-[11px]">
             Powered by Motivecho
-          </Badge>
-          <h2 className="text-2xl md:text-3xl font-bold tracking-tight">
+          </span>
+          <h2 className="text-2xl md:text-3xl font-display font-medium tracking-tight text-white">
             Stop losing deals to competitor moves you didn&apos;t see coming.
           </h2>
-          <p className="text-sm text-muted-foreground max-w-xl mx-auto">
+          <p className="text-xs sm:text-sm text-neutral-400 max-w-xl mx-auto leading-relaxed">
             Motivecho continuously scans competitor pricing, messaging pivots, and secret feature rollouts — vectorizing motives into turnkey sales battlecards before your next demo call.
           </p>
-          <div className="pt-2 flex flex-wrap justify-center gap-3">
-            <Button asChild size="lg" className="gap-2 font-semibold">
+          <div className="pt-3 flex flex-wrap justify-center gap-3">
+            <Button asChild size="default" className="rounded-lg bg-white text-black hover:bg-neutral-200 hover:ring-4 hover:ring-white/20 text-xs font-medium px-4 h-10 gap-2">
               <Link href="/signup">
-                Start Monitoring for Free <ArrowRight className="h-4 w-4" />
+                Start Monitoring for Free <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </Button>
-            <Button asChild variant="outline" size="lg">
-              <Link href="/pricing">View Growth & Scale Tiers</Link>
+            <Button asChild variant="outline" size="default" className="rounded-lg border-neutral-700 bg-transparent text-white hover:bg-neutral-900 text-xs font-medium px-4 h-10">
+              <Link href="/#pricing">View Growth &amp; Scale Tiers</Link>
             </Button>
           </div>
         </div>

@@ -80,8 +80,8 @@ export default function RadarVaultExplorer() {
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20 text-xs font-semibold mb-2">
-            <Crown className="h-3.5 w-3.5 fill-current" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-xs font-mono font-semibold text-neutral-700 shadow-2xs dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-300 mb-2">
+            <Crown className="h-3.5 w-3.5 text-amber-500" />
             <span>RADAR VAULT DIRECTORY</span>
           </div>
           <PageHeader
@@ -92,27 +92,26 @@ export default function RadarVaultExplorer() {
 
         <Button
           onClick={() => setIsPaywallOpen(true)}
-          className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium shadow-md shadow-amber-500/20 shrink-0 self-start md:self-center"
+          className="rounded-lg border border-black bg-black px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 dark:bg-white dark:text-neutral-950 dark:border-white dark:hover:bg-neutral-100 shrink-0 self-start md:self-center"
         >
-          <Crown className="mr-2 h-4 w-4 fill-current" />
+          <Crown className="mr-2 h-4 w-4 fill-current text-amber-400" />
           Upgrade to Vault Pro
         </Button>
       </div>
 
       {/* Hero Pro Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/5 p-6 md:p-8 shadow-sm">
+      <div className="relative overflow-hidden rounded-2xl border border-neutral-200/80 bg-white p-6 md:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800">
         <div className="grid md:grid-cols-3 gap-6 items-center">
           <div className="md:col-span-2 space-y-2">
-            <Badge
-              variant="secondary"
-              className="bg-primary/10 text-primary border-primary/20"
+            <span
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900/50"
             >
-              <Sparkles className="mr-1 h-3 w-3" /> 1-Year Pre-Existing History
-            </Badge>
-            <h2 className="text-xl md:text-2xl font-bold tracking-tight">
+              <Sparkles className="mr-1 h-3 w-3 text-purple-600 dark:text-purple-400" /> 1-Year Pre-Existing History
+            </span>
+            <h2 className="font-display text-xl md:text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
               Instant Competitive Timelines Before You Joined
             </h2>
-            <p className="text-sm text-muted-foreground leading-relaxed">
+            <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
               When you track a competitor, your free history starts on that day.
               With Radar Vault, you unlock retroactive access up to 365 days of
               historical pricing adjustments, silent feature test runs, and
@@ -121,19 +120,19 @@ export default function RadarVaultExplorer() {
           </div>
 
           <div className="flex flex-col sm:flex-row md:flex-col gap-3 justify-center">
-            <div className="p-3 rounded-xl bg-background/80 border backdrop-blur">
-              <div className="text-xs text-muted-foreground">
+            <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200/80 dark:bg-neutral-900 dark:border-neutral-800">
+              <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
                 Domains Monitored
               </div>
-              <div className="text-2xl font-bold text-foreground mt-0.5">
+              <div className="font-display text-2xl font-semibold text-neutral-900 dark:text-neutral-100 mt-0.5">
                 {isLoading ? "—" : domains.length}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-background/80 border backdrop-blur">
-              <div className="text-xs text-muted-foreground">
+            <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200/80 dark:bg-neutral-900 dark:border-neutral-800">
+              <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
                 Historical Changes in Vault
               </div>
-              <div className="text-2xl font-bold text-amber-500 mt-0.5">
+              <div className="font-display text-2xl font-semibold text-amber-600 dark:text-amber-400 mt-0.5">
                 {isLoading ? "—" : totalChangesInVault}
               </div>
             </div>
@@ -177,11 +176,11 @@ export default function RadarVaultExplorer() {
             href={`/app/vault/${dom.domain}`}
             className="group block"
           >
-            <Card className="h-full border-muted-foreground/15 hover:border-primary/50 transition-all duration-200 hover:shadow-md bg-card/60 hover:bg-card flex flex-col justify-between overflow-hidden">
+            <Card className="h-full rounded-2xl border border-neutral-200/80 bg-white hover:border-neutral-300 hover:shadow-md transition-all duration-200 dark:bg-neutral-900/50 dark:border-neutral-800 flex flex-col justify-between overflow-hidden shadow-xs">
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-muted/60 border flex items-center justify-center overflow-hidden shrink-0 group-hover:ring-2 group-hover:ring-primary/40 transition-all">
+                    <div className="h-10 w-10 rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/60 dark:border-neutral-700 flex items-center justify-center overflow-hidden shrink-0 group-hover:ring-2 group-hover:ring-neutral-200 dark:group-hover:ring-neutral-700 transition-all">
                       {dom.logoUrl ? (
                         <Image
                           src={dom.logoUrl}
@@ -192,37 +191,37 @@ export default function RadarVaultExplorer() {
                           className="h-6 w-6 object-contain"
                         />
                       ) : (
-                        <Globe className="h-5 w-5 text-muted-foreground" />
+                        <Globe className="h-5 w-5 text-neutral-500" />
                       )}
                     </div>
                     <div>
-                      <CardTitle className="text-base font-semibold group-hover:text-primary transition-colors flex items-center gap-1.5">
+                      <CardTitle className="text-base font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-neutral-700 dark:group-hover:text-neutral-300 transition-colors flex items-center gap-1.5">
                         {dom.name}
                       </CardTitle>
-                      <span className="text-xs text-muted-foreground font-mono">
+                      <span className="text-xs text-neutral-500 dark:text-neutral-400 font-mono">
                         {dom.domain}
                       </span>
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[10px] capitalize">
+                  <Badge variant="outline" className="text-[10px] capitalize border-neutral-200 dark:border-neutral-700">
                     {dom.industry}
                   </Badge>
                 </div>
               </CardHeader>
 
               <CardContent className="pt-0 space-y-3">
-                <div className="flex items-center justify-between text-xs py-2 border-y border-muted/50 text-muted-foreground">
+                <div className="flex items-center justify-between text-xs py-2 border-y border-neutral-100 dark:border-neutral-800 text-neutral-500 dark:text-neutral-400">
                   <div className="flex items-center gap-1.5">
-                    <Activity className="h-3.5 w-3.5 text-primary" />
+                    <Activity className="h-3.5 w-3.5 text-neutral-600 dark:text-neutral-400" />
                     <span>
-                      <strong className="text-foreground">
+                      <strong className="text-neutral-900 dark:text-neutral-100">
                         {dom.totalChangesCount}
                       </strong>{" "}
                       changes logged
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                    <Calendar className="h-3.5 w-3.5 text-neutral-400" />
                     <span>
                       Since {format(new Date(dom.trackingSince), "MMM yyyy")}
                     </span>
@@ -230,15 +229,14 @@ export default function RadarVaultExplorer() {
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs font-medium text-primary flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                  <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                     Explore Timeline <ArrowRight className="h-3.5 w-3.5" />
                   </span>
-                  <Badge
-                    variant="secondary"
-                    className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                  <span
+                    className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50"
                   >
                     ● 24/7 Tracked
-                  </Badge>
+                  </span>
                 </div>
               </CardContent>
             </Card>

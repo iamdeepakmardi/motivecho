@@ -55,18 +55,17 @@ function UnsubscribeContent() {
 
   if (!token) {
     return (
-      <div className="max-w-md w-full bg-card border rounded-2xl p-8 shadow-sm text-center space-y-4">
-        <div className="h-12 w-12 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto">
-          <AlertCircle className="h-6 w-6" />
+      <div className="max-w-md w-full bg-white border border-neutral-200/80 rounded-2xl p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 text-center space-y-4">
+        <div className="h-10 w-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto dark:bg-amber-950/40 dark:text-amber-400">
+          <AlertCircle className="h-5 w-5" />
         </div>
-        <h1 className="text-xl font-bold tracking-tight">
+        <h1 className="text-xl font-display font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
           Invalid Unsubscribe Link
         </h1>
-        <p className="text-sm text-muted-foreground">
-          No valid security token was found. If you want to manage your email
-          preferences, you can log in to your account.
+        <p className="text-xs text-neutral-500 leading-relaxed">
+          No valid security token was found. If you want to manage your email preferences, you can log in to your account.
         </p>
-        <Button asChild className="w-full">
+        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
           <Link href="/login">Go to Login</Link>
         </Button>
       </div>
@@ -75,22 +74,20 @@ function UnsubscribeContent() {
 
   if (unsubscribed) {
     return (
-      <div className="max-w-md w-full bg-card border rounded-2xl p-8 shadow-sm text-center space-y-4">
-        <div className="h-12 w-12 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
-          <CheckCircle2 className="h-6 w-6" />
+      <div className="max-w-md w-full bg-white border border-neutral-200/80 rounded-2xl p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 text-center space-y-4">
+        <div className="h-10 w-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto dark:bg-emerald-950/40 dark:text-emerald-400">
+          <CheckCircle2 className="h-5 w-5" />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-2xl font-display font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
           You&apos;ve Been Unsubscribed
         </h1>
-        <p className="text-sm text-muted-foreground">
-          You will no longer receive automated competitive intelligence alerts
-          or weekly digests from Motivecho.
+        <p className="text-xs text-neutral-500 leading-relaxed">
+          You will no longer receive automated competitive intelligence alerts or weekly digests from Motivecho.
         </p>
-        <p className="text-xs text-muted-foreground pt-2">
-          Changed your mind? You can re-enable notification preferences anytime
-          inside your workspace settings.
+        <p className="text-[11px] text-neutral-400 pt-1">
+          Changed your mind? You can re-enable notification preferences anytime inside your workspace settings.
         </p>
-        <Button asChild variant="outline" className="w-full">
+        <Button asChild variant="outline" className="w-full h-10 rounded-lg border-neutral-200 bg-white hover:bg-neutral-50 text-xs text-neutral-900 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-100">
           <Link href="/">Return to Homepage</Link>
         </Button>
       </div>
@@ -98,37 +95,36 @@ function UnsubscribeContent() {
   }
 
   return (
-    <div className="max-w-md w-full bg-card border rounded-2xl p-8 shadow-sm text-center space-y-6">
-      <div className="h-12 w-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
-        <MailX className="h-6 w-6" />
+    <div className="max-w-md w-full bg-white border border-neutral-200/80 rounded-2xl p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 text-center space-y-6">
+      <div className="h-10 w-10 rounded-full bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 flex items-center justify-center mx-auto">
+        <MailX className="h-5 w-5" />
       </div>
 
-      <div className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight">
+      <div className="space-y-1.5">
+        <h1 className="text-2xl font-display font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
           Unsubscribe from Emails
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Confirm to stop receiving high-impact change alerts and weekly
-          intelligence digest emails from Motivecho.
+        <p className="text-xs text-neutral-500 leading-relaxed">
+          Confirm to stop receiving high-impact change alerts and weekly intelligence digest emails from Motivecho.
         </p>
       </div>
 
       {error && (
-        <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-xs text-destructive text-left">
+        <div className="p-3 bg-red-50 border border-red-200/80 rounded-xl text-xs text-red-700 text-left dark:bg-red-950/30 dark:border-red-800/40 dark:text-red-400">
           {error}
         </div>
       )}
 
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         <Button
           variant="destructive"
-          className="w-full"
+          className="w-full h-10 rounded-lg text-xs font-medium"
           onClick={handleConfirmUnsubscribe}
           disabled={loading}
         >
           {loading ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
               Unsubscribing...
             </>
           ) : (
@@ -139,10 +135,10 @@ function UnsubscribeContent() {
         <Button
           asChild
           variant="ghost"
-          className="w-full text-muted-foreground"
+          className="w-full h-9 rounded-lg text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
         >
           <Link href="/">
-            <ArrowLeft className="mr-2 h-4 w-4" /> Cancel & Go to Home
+            <ArrowLeft className="mr-2 h-3.5 w-3.5" /> Cancel & Go to Home
           </Link>
         </Button>
       </div>
@@ -152,11 +148,11 @@ function UnsubscribeContent() {
 
 export default function UnsubscribePage() {
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
+    <div className="min-h-screen flex items-center justify-center p-4 bg-neutral-50/60 dark:bg-neutral-950 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:20px_20px] dark:bg-[radial-gradient(#262626_1px,transparent_1px)]">
       <Suspense
         fallback={
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-primary" />
+          <div className="p-8 text-center text-xs text-neutral-400">
+            <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2 text-neutral-600" />
             Loading...
           </div>
         }

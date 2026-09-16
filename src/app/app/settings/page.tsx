@@ -271,35 +271,39 @@ export default function Settings() {
 
           {/* 1. User Profile Form */}
           <form onSubmit={handleProfileSave}>
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <User className="h-5 w-5 text-primary" />
-                    <CardTitle>Account Profile</CardTitle>
+            <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-4 dark:border-neutral-800">
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-900 dark:text-neutral-100">
+                    <User className="h-4 w-4" />
                   </div>
-                  <Badge variant="secondary" className="capitalize text-xs">
-                    Role: {currentRole}
-                  </Badge>
+                  <div>
+                    <h3 className="font-display font-medium text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">Account Profile</h3>
+                    <p className="text-xs text-neutral-500">
+                      Update your identity details and authentication credentials.
+                    </p>
+                  </div>
                 </div>
-                <CardDescription>
-                  Update your identity details and authentication credentials.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+                <span className="capitalize text-[11px] font-mono font-medium px-2 py-0.5 rounded-md border border-neutral-200 bg-neutral-100 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400">
+                  Role: {currentRole}
+                </span>
+              </div>
+
+              <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="name">Full Name</Label>
+                    <Label htmlFor="name" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">Full Name</Label>
                     <Input
                       id="name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Jane Doe"
                       required
+                      className="rounded-lg border-neutral-200 dark:border-neutral-800"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="email">Email Address</Label>
+                    <Label htmlFor="email" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">Email Address</Label>
                     <Input
                       id="email"
                       type="email"
@@ -307,73 +311,81 @@ export default function Settings() {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="jane@company.com"
                       required
+                      className="rounded-lg border-neutral-200 dark:border-neutral-800"
                     />
                   </div>
                 </div>
 
-                <div className="pt-4 border-t space-y-4">
-                  <div className="flex items-center gap-2 text-sm font-semibold">
-                    <Key className="h-4 w-4 text-muted-foreground" />
+                <div className="pt-4 border-t border-neutral-100 dark:border-neutral-800 space-y-4">
+                  <div className="flex items-center gap-2 text-xs font-mono font-medium uppercase tracking-wider text-neutral-500">
+                    <Key className="h-3.5 w-3.5" />
                     <span>Change Password</span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="current-password">Current Password</Label>
+                      <Label htmlFor="current-password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">Current Password</Label>
                       <Input
                         id="current-password"
                         type="password"
                         placeholder="••••••••"
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
+                        className="rounded-lg border-neutral-200 dark:border-neutral-800"
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="new-password">New Password</Label>
+                      <Label htmlFor="new-password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">New Password</Label>
                       <Input
                         id="new-password"
                         type="password"
                         placeholder="••••••••"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
+                        className="rounded-lg border-neutral-200 dark:border-neutral-800"
                       />
                     </div>
                   </div>
                 </div>
 
                 <div className="flex justify-end pt-2">
-                  <Button type="submit" disabled={savingProfile}>
+                  <Button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="rounded-lg border border-black bg-black text-white hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 text-xs font-medium dark:hover:ring-neutral-800"
+                  >
                     {savingProfile && (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" />
                     )}
                     Save Profile
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           </form>
 
           {/* 2. Email Notifications & Webhooks Section */}
           <form onSubmit={handleSettingsSave} className="space-y-6">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <Bell className="h-5 w-5 text-primary" />
-                  <CardTitle>Email Notifications</CardTitle>
+            <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6">
+              <div className="flex items-center gap-3 border-b border-neutral-100 pb-4 dark:border-neutral-800">
+                <div className="h-8 w-8 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-900 dark:text-neutral-100">
+                  <Bell className="h-4 w-4" />
                 </div>
-                <CardDescription>
-                  Configure automated intelligence digests and instant
-                  high-impact triggers.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
+                <div>
+                  <h3 className="font-display font-medium text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">Email Notifications</h3>
+                  <p className="text-xs text-neutral-500">
+                    Configure automated intelligence digests and instant high-impact triggers.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-6">
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
-                    <Label className="text-base">
+                    <Label className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
                       High Impact Alert Emails
                     </Label>
-                    <p className="text-sm text-muted-foreground">
-                      Dispatch immediate AI intelligence briefs when critical
-                      competitor changes occur.
+                    <p className="text-xs text-neutral-500">
+                      Dispatch immediate AI intelligence briefs when critical competitor changes occur.
                     </p>
                   </div>
                   <Switch
@@ -383,10 +395,11 @@ export default function Settings() {
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
-                    <Label className="text-base">Weekly Strategic Digest</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Receive an executive summary every Monday morning with
-                      category trends.
+                    <Label className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                      Weekly Strategic Digest
+                    </Label>
+                    <p className="text-xs text-neutral-500">
+                      Receive an executive summary every Monday morning with category trends.
                     </p>
                   </div>
                   <Switch
@@ -396,8 +409,10 @@ export default function Settings() {
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
-                    <Label className="text-base">Competitor Additions</Label>
-                    <p className="text-sm text-muted-foreground">
+                    <Label className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                      Competitor Additions
+                    </Label>
+                    <p className="text-xs text-neutral-500">
                       Receive notifications when new competitors are added to your tracking radar.
                     </p>
                   </div>
@@ -406,24 +421,27 @@ export default function Settings() {
                     onCheckedChange={() => toggle("competitorAddedEmail")}
                   />
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {/* Instant Webhooks */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <Webhook className="h-5 w-5 text-primary" />
-                  <CardTitle>Integrations & Webhooks</CardTitle>
+            <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6">
+              <div className="flex items-center gap-3 border-b border-neutral-100 pb-4 dark:border-neutral-800">
+                <div className="h-8 w-8 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-900 dark:text-neutral-100">
+                  <Webhook className="h-4 w-4" />
                 </div>
-                <CardDescription>
-                  Stream real-time high-impact alerts into your Slack and Discord channels.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
+                <div>
+                  <h3 className="font-display font-medium text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">Integrations &amp; Webhooks</h3>
+                  <p className="text-xs text-neutral-500">
+                    Stream real-time high-impact alerts into your Slack and Discord channels.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-6">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label htmlFor="slack-url">
+                    <Label htmlFor="slack-url" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
                       Slack Incoming Webhook URL
                     </Label>
                     {settings.slackWebhookUrl && (
@@ -431,7 +449,7 @@ export default function Settings() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-7 text-xs gap-1.5"
+                        className="h-7 text-xs gap-1.5 rounded-lg border-neutral-200 hover:bg-neutral-50 text-neutral-700 dark:border-neutral-800 dark:text-neutral-300"
                         disabled={testingSlack}
                         onClick={() => handleTestWebhook("slack")}
                       >
@@ -454,16 +472,16 @@ export default function Settings() {
                         slackWebhookUrl: e.target.value,
                       }))
                     }
+                    className="rounded-lg border-neutral-200 dark:border-neutral-800"
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Create an Incoming Webhook in your Slack app settings to
-                    receive formatted intelligence cards.
+                  <p className="text-[11px] text-neutral-500">
+                    Create an Incoming Webhook in your Slack app settings to receive formatted intelligence cards.
                   </p>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label htmlFor="discord-url">
+                    <Label htmlFor="discord-url" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
                       Discord Channel Webhook URL
                     </Label>
                     {settings.discordWebhookUrl && (
@@ -471,7 +489,7 @@ export default function Settings() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-7 text-xs gap-1.5"
+                        className="h-7 text-xs gap-1.5 rounded-lg border-neutral-200 hover:bg-neutral-50 text-neutral-700 dark:border-neutral-800 dark:text-neutral-300"
                         disabled={testingDiscord}
                         onClick={() => handleTestWebhook("discord")}
                       >
@@ -494,129 +512,134 @@ export default function Settings() {
                         discordWebhookUrl: e.target.value,
                       }))
                     }
+                    className="rounded-lg border-neutral-200 dark:border-neutral-800"
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Paste a Discord Channel Webhook URL to stream alerts
-                    directly into a private channel.
+                  <p className="text-[11px] text-neutral-500">
+                    Paste a Discord Channel Webhook URL to stream alerts directly into a private channel.
                   </p>
                 </div>
 
                 <div className="flex justify-end pt-2">
-                  <Button type="submit" disabled={savingSettings}>
+                  <Button
+                    type="submit"
+                    disabled={savingSettings}
+                    className="rounded-lg border border-black bg-black text-white hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 text-xs font-medium dark:hover:ring-neutral-800"
+                  >
                     {savingSettings && (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" />
                     )}
                     Save Notification Settings
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           </form>
 
           {/* 3. Data Privacy & Compliance */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Download className="h-5 w-5 text-primary" />
-                <CardTitle>Data Privacy & Portability</CardTitle>
+          <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-4">
+            <div className="flex items-center gap-3 border-b border-neutral-100 pb-4 dark:border-neutral-800">
+              <div className="h-8 w-8 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-900 dark:text-neutral-100">
+                <Download className="h-4 w-4" />
               </div>
-              <CardDescription>
-                Download a complete portable archive of all your tracked
-                competitors, visual diffs, and intelligence reports.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium">Export Workspace Data</p>
-                <p className="text-xs text-muted-foreground">
-                  Includes full history of competitors, snapshot records, and
-                  AI-generated insights as JSON.
+                <h3 className="font-display font-medium text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">Data Privacy &amp; Portability</h3>
+                <p className="text-xs text-neutral-500">
+                  Download a complete portable archive of all your tracked competitors, visual diffs, and intelligence reports.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Export Workspace Data</p>
+                <p className="text-xs text-neutral-500">
+                  Includes full history of competitors, snapshot records, and AI-generated insights as JSON.
                 </p>
               </div>
               <Button
                 variant="outline"
                 onClick={handleExportData}
                 disabled={exporting}
-                className="gap-2 shrink-0"
+                className="gap-2 shrink-0 rounded-lg border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-900 text-xs font-medium dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-800"
               >
                 {exporting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Download className="h-4 w-4" />
+                  <Download className="h-3.5 w-3.5" />
                 )}
                 Export Data (JSON)
               </Button>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
           {/* 4. Danger Zone: Delete Account */}
-          <Card className="border-destructive/30 bg-destructive/5">
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="h-5 w-5 text-destructive" />
-                <CardTitle className="text-destructive">Danger Zone</CardTitle>
+          <div className="rounded-2xl border border-red-200/80 bg-red-50/30 p-6 sm:p-8 shadow-xs dark:bg-red-950/20 dark:border-red-800/40 space-y-4">
+            <div className="flex items-center gap-3 border-b border-red-200/50 pb-4 dark:border-red-800/30">
+              <div className="h-8 w-8 rounded-lg bg-red-100 dark:bg-red-900/50 flex items-center justify-center text-red-700 dark:text-red-400">
+                <ShieldAlert className="h-4 w-4" />
               </div>
-              <CardDescription>
-                Permanently delete your account, workspace, monitored
-                competitors, and historical timeline snapshots.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-foreground">
-                  Delete Workspace & Account
+                <h3 className="font-display font-medium text-lg text-red-700 dark:text-red-400 tracking-tight">Danger Zone</h3>
+                <p className="text-xs text-red-600/80 dark:text-red-400/80">
+                  Permanently delete your account, workspace, monitored competitors, and historical timeline snapshots.
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  Once deleted, this data cannot be recovered. All monitoring
-                  jobs will be terminated immediately.
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                  Delete Workspace &amp; Account
+                </p>
+                <p className="text-xs text-neutral-500">
+                  Once deleted, this data cannot be recovered. All monitoring jobs will be terminated immediately.
                 </p>
               </div>
               <Button
                 variant="destructive"
                 onClick={() => setDeleteOpen(true)}
-                className="shrink-0"
+                className="shrink-0 rounded-lg text-xs font-medium"
               >
                 Delete Account
               </Button>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
       )}
 
       {/* Delete Account Confirmation Dialog */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
+        <DialogContent className="rounded-2xl border border-neutral-200/80 dark:border-neutral-800 dark:bg-neutral-900">
           <DialogHeader>
-            <DialogTitle className="text-destructive flex items-center gap-2">
+            <DialogTitle className="text-red-600 dark:text-red-400 flex items-center gap-2 font-display font-medium">
               <ShieldAlert className="h-5 w-5" />
               Confirm Account Deletion
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-neutral-500 leading-relaxed">
               This action is permanent and cannot be undone. All monitored
               competitors, historical snapshots, visual diffs, and reports will
               be permanently erased.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <p className="text-sm">
+            <p className="text-xs text-neutral-600 dark:text-neutral-400">
               Please type{" "}
-              <strong className="text-foreground font-mono">DELETE</strong> to
+              <strong className="text-neutral-900 dark:text-neutral-100 font-mono">DELETE</strong> to
               confirm:
             </p>
             <Input
               value={deleteConfirmText}
               onChange={(e) => setDeleteConfirmText(e.target.value)}
               placeholder="DELETE"
-              className="font-mono"
+              className="font-mono rounded-lg border-neutral-200 dark:border-neutral-800 text-sm"
             />
           </div>
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:gap-0">
             <Button
               variant="outline"
               onClick={() => {
                 setDeleteOpen(false);
                 setDeleteConfirmText("");
               }}
+              className="rounded-lg border-neutral-200 text-xs"
             >
               Cancel
             </Button>
@@ -624,9 +647,10 @@ export default function Settings() {
               variant="destructive"
               disabled={deleteConfirmText !== "DELETE" || deletingAccount}
               onClick={handleDeleteAccount}
+              className="rounded-lg text-xs"
             >
               {deletingAccount && (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" />
               )}
               Permanently Delete Everything
             </Button>

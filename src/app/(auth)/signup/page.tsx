@@ -76,16 +76,20 @@ export default function Signup() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2 text-center">
-        <h1 className="text-3xl font-bold tracking-tight">Create an account</h1>
-        <p className="text-muted-foreground text-sm">
+    <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 space-y-6">
+      <div className="space-y-1.5 text-center">
+        <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
+          Create an account
+        </h1>
+        <p className="text-neutral-500 text-xs">
           Get started with automated competitor intelligence
         </p>
       </div>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="name">Full Name</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="name" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            Full Name
+          </Label>
           <Input
             id="name"
             placeholder="Jane Doe"
@@ -93,10 +97,13 @@ export default function Signup() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={loading}
+            className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="email">Work Email</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="email" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            Work Email
+          </Label>
           <Input
             id="email"
             type="email"
@@ -105,20 +112,26 @@ export default function Signup() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={loading}
+            className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="company">Company / Organization Name</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="company" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            Company / Organization Name
+          </Label>
           <Input
             id="company"
             placeholder="Acme Inc."
             value={companyName}
             onChange={(e) => setCompanyName(e.target.value)}
             disabled={loading}
+            className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="password">Password (min. 8 characters)</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+            Password (min. 8 characters)
+          </Label>
           <Input
             id="password"
             type="password"
@@ -127,12 +140,17 @@ export default function Signup() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={loading}
+            className="rounded-lg border-neutral-200 dark:border-neutral-800 text-sm h-10"
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[11px] text-neutral-400">
             Must contain at least 8 characters, 1 uppercase letter, and 1 number.
           </p>
         </div>
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button
+          type="submit"
+          className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 text-xs font-medium dark:hover:ring-neutral-800 transition-all"
+          disabled={loading}
+        >
           {loading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -143,11 +161,11 @@ export default function Signup() {
           )}
         </Button>
       </form>
-      <div className="text-center text-sm">
+      <div className="text-center text-xs text-neutral-500 pt-1">
         Already have an account?{" "}
         <Link
           href="/login"
-          className="font-medium text-primary hover:underline"
+          className="font-medium text-neutral-900 dark:text-neutral-100 hover:underline"
         >
           Sign in
         </Link>

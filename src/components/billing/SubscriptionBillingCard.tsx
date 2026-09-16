@@ -157,53 +157,53 @@ export function SubscriptionBillingCard() {
   );
 
   return (
-    <Card className="border shadow-sm overflow-hidden">
-      <CardHeader className="border-b bg-muted/10 pb-4">
+    <div className="rounded-2xl border border-neutral-200/80 bg-white shadow-xs overflow-hidden dark:bg-neutral-900/50 dark:border-neutral-800">
+      <div className="border-b border-neutral-200/80 bg-neutral-50/50 p-6 dark:bg-neutral-900/80 dark:border-neutral-800">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <CardTitle className="text-lg">Subscription &amp; Billing</CardTitle>
+              <h3 className="font-display font-medium text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">Subscription &amp; Billing</h3>
               {isPro ? (
-                <Badge className="bg-amber-500 text-white font-semibold text-xs gap-1 border-none">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-amber-500 text-white">
                   <Crown className="h-3 w-3 fill-current" />
                   PRO INTELLIGENCE
-                </Badge>
+                </span>
               ) : (
-                <Badge variant="outline" className="text-xs">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-medium border border-neutral-200 bg-neutral-100 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
                   FREE PLAN
-                </Badge>
+                </span>
               )}
             </div>
-            <CardDescription className="text-xs mt-1">
+            <p className="text-xs text-neutral-500 mt-1">
               Manage your team&apos;s workspace plan, competitor capacity, and payment methods.
-            </CardDescription>
+            </p>
           </div>
 
           <div className="text-right">
             {isPro ? (
-              <div className="text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">$24.50</span> / month
-                <span className="ml-1 line-through text-muted-foreground">$49</span>
+              <div className="text-xs text-neutral-500">
+                <span className="font-semibold font-mono text-neutral-900 dark:text-neutral-100">$24.50</span> / month
+                <span className="ml-1 line-through text-neutral-400 font-mono">$49</span>
               </div>
             ) : (
-              <div className="text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">$0.00</span> / forever
+              <div className="text-xs text-neutral-500">
+                <span className="font-semibold font-mono text-neutral-900 dark:text-neutral-100">$0.00</span> / forever
               </div>
             )}
           </div>
         </div>
-      </CardHeader>
+      </div>
 
-      <CardContent className="p-6 space-y-6">
+      <div className="p-6 space-y-6">
         {/* Plan Status Banner */}
         {isPro ? (
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 dark:bg-emerald-950/20 dark:border-emerald-800/40">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+              <div className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" />
                 Active Pro Subscription (50% Launch Discount)
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-neutral-600 dark:text-neutral-400">
                 {data?.cancelAtPeriodEnd
                   ? `Your subscription will end on ${data.currentPeriodEnd ? format(new Date(data.currentPeriodEnd), "PPP") : "the end of this billing cycle"}.`
                   : data?.currentPeriodEnd
@@ -218,7 +218,7 @@ export function SubscriptionBillingCard() {
                 size="sm"
                 onClick={handleOpenPortal}
                 disabled={actionLoading}
-                className="shrink-0 gap-1.5"
+                className="shrink-0 gap-1.5 rounded-lg border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-900 text-xs dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-800"
               >
                 {actionLoading ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -230,15 +230,15 @@ export function SubscriptionBillingCard() {
             )}
           </div>
         ) : (
-          <div className="rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-primary/5 to-transparent p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 dark:bg-amber-950/20 dark:border-amber-800/40">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+              <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                 <Sparkles className="h-4 w-4 text-amber-500" />
-                Upgrade to Pro Intelligence — 50% OFF Limited Offer
+                Upgrade to Pro Intelligence — 50% OFF Launch Pricing
               </div>
-              <p className="text-xs text-muted-foreground">
-                Unlock 15 competitor domains, hourly crawls, pixel-perfect visual diffs, and 365 days of retroactive Radar Vault archives for only{" "}
-                <span className="font-bold text-foreground">$24.50/mo</span> (regular $49/mo).
+              <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                Unlock 15 competitor domains, hourly crawls, and 365 days of retroactive Radar Vault archives for only{" "}
+                <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">$24.50/mo</span> (regular $49/mo).
               </p>
             </div>
 
@@ -246,12 +246,12 @@ export function SubscriptionBillingCard() {
               size="sm"
               onClick={handleUpgrade}
               disabled={actionLoading}
-              className="shrink-0 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-semibold shadow-md shadow-amber-500/20 gap-1.5"
+              className="shrink-0 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 font-medium text-xs gap-1.5 dark:hover:ring-neutral-800"
             >
               {actionLoading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Crown className="h-3.5 w-3.5 fill-current" />
+                <Crown className="h-3.5 w-3.5 fill-current text-amber-400" />
               )}
               Upgrade Now ($24.50/mo)
             </Button>
@@ -260,39 +260,39 @@ export function SubscriptionBillingCard() {
 
         {/* Quota & Capacity Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-lg border p-3.5 space-y-2 bg-muted/20">
+          <div className="rounded-xl border border-neutral-200/80 p-4 space-y-2.5 bg-neutral-50/50 dark:bg-neutral-900/50 dark:border-neutral-800">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground font-medium">Tracked Domains</span>
-              <span className="font-mono font-bold">
+              <span className="text-neutral-500 font-medium">Tracked Domains</span>
+              <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
                 {data?.competitorCount || 0} / {data?.maxCompetitorsLimit || 3}
               </span>
             </div>
-            <div className="w-full bg-secondary h-2 rounded-full overflow-hidden">
+            <div className="w-full bg-neutral-200 dark:bg-neutral-800 h-2 rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all ${
-                  quotaPercent > 90 ? "bg-red-500" : "bg-primary"
+                  quotaPercent > 90 ? "bg-red-500" : "bg-neutral-900 dark:bg-neutral-100"
                 }`}
                 style={{ width: `${quotaPercent}%` }}
               />
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[11px] font-mono text-neutral-500">
               {isPro ? "Pro quota: 15 domains" : "Free quota: 3 domains"}
             </p>
           </div>
 
-          <div className="rounded-lg border p-3.5 space-y-1 bg-muted/20">
-            <span className="text-xs text-muted-foreground font-medium">Monitoring Cadence</span>
-            <div className="text-sm font-semibold text-foreground">
+          <div className="rounded-xl border border-neutral-200/80 p-4 space-y-1.5 bg-neutral-50/50 dark:bg-neutral-900/50 dark:border-neutral-800">
+            <span className="text-xs text-neutral-500 font-medium">Monitoring Cadence</span>
+            <div className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
               {isPro ? "Hourly Automated Crawls" : "Daily Automated Crawls"}
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              {isPro ? "High-priority edge crawler" : "Standard batch crawler"}
+            <p className="text-[11px] text-neutral-500">
+              {isPro ? "High-priority Cloudflare edge crawler" : "Standard batch runner"}
             </p>
           </div>
 
-          <div className="rounded-lg border p-3.5 space-y-1 bg-muted/20">
-            <span className="text-xs text-muted-foreground font-medium">Radar Vault Access</span>
-            <div className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+          <div className="rounded-xl border border-neutral-200/80 p-4 space-y-1.5 bg-neutral-50/50 dark:bg-neutral-900/50 dark:border-neutral-800">
+            <span className="text-xs text-neutral-500 font-medium">Radar Vault Access</span>
+            <div className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
               {data?.isVaultUnlocked ? (
                 <>
                   <CheckCircle2 className="h-4 w-4 text-emerald-500" />
@@ -305,7 +305,7 @@ export function SubscriptionBillingCard() {
                 </>
               )}
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[11px] text-neutral-500">
               {data?.isVaultUnlocked
                 ? "Full retroactive access unlocked"
                 : "Upgrade to Pro for 1-year history"}
@@ -315,33 +315,33 @@ export function SubscriptionBillingCard() {
 
         {/* Invoices & Receipts */}
         {data?.recentTransactions && data.recentTransactions.length > 0 && (
-          <div className="space-y-3 pt-2 border-t">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+          <div className="space-y-3 pt-2 border-t border-neutral-200/80 dark:border-neutral-800">
+            <h4 className="text-xs font-mono font-medium uppercase tracking-wider text-neutral-500 flex items-center gap-1.5">
               <Receipt className="h-3.5 w-3.5" /> Recent Invoices
             </h4>
-            <div className="rounded-lg border divide-y text-xs">
+            <div className="rounded-xl border border-neutral-200/80 divide-y divide-neutral-100 text-xs dark:border-neutral-800 dark:divide-neutral-800 overflow-hidden">
               {data.recentTransactions.map((tx) => (
                 <div
                   key={tx.id}
-                  className="p-3 flex items-center justify-between hover:bg-muted/30 transition-colors"
+                  className="p-3.5 flex items-center justify-between hover:bg-neutral-50/60 dark:hover:bg-neutral-900/60 transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                    <Calendar className="h-3.5 w-3.5 text-neutral-400" />
                     <div>
-                      <div className="font-mono font-medium">
+                      <div className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
                         ${tx.amount} {tx.currency}
                       </div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-[11px] text-neutral-500">
                         {format(new Date(tx.createdAt), "MMM d, yyyy")}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] capitalize">
+                    <span className="px-2 py-0.5 rounded-md font-mono text-[10px] uppercase border border-neutral-200 bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400 dark:border-neutral-700">
                       {tx.status}
-                    </Badge>
+                    </span>
                     {tx.invoiceUrl && (
-                      <Button asChild variant="ghost" size="sm" className="h-7 text-xs gap-1">
+                      <Button asChild variant="ghost" size="sm" className="h-7 text-xs gap-1 rounded-lg text-neutral-600 hover:text-neutral-900">
                         <a href={tx.invoiceUrl} target="_blank" rel="noreferrer">
                           PDF <ExternalLink className="h-3 w-3" />
                         </a>
@@ -353,15 +353,15 @@ export function SubscriptionBillingCard() {
             </div>
           </div>
         )}
-      </CardContent>
+      </div>
 
-      <CardFooter className="bg-muted/10 border-t p-4 flex flex-col sm:flex-row items-center justify-between text-xs text-muted-foreground gap-2">
+      <div className="bg-neutral-50/50 border-t border-neutral-200/80 p-4 flex flex-col sm:flex-row items-center justify-between text-xs text-neutral-500 gap-2 dark:bg-neutral-900/80 dark:border-neutral-800">
         <div className="flex items-center gap-1.5">
           <ShieldCheck className="h-4 w-4 text-emerald-500" />
           <span>Payments processed securely via Dodo Payments (Merchant of Record).</span>
         </div>
         <div>Taxes &amp; global compliance automatically handled.</div>
-      </CardFooter>
-    </Card>
+      </div>
+    </div>
   );
 }

@@ -133,7 +133,7 @@ export default function DomainTimelinePage({
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="h-14 w-14 rounded-2xl bg-muted border flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+            <div className="h-14 w-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
               {domainInfo?.logoUrl ? (
                 <Image
                   src={domainInfo.logoUrl}
@@ -144,30 +144,29 @@ export default function DomainTimelinePage({
                   className="h-8 w-8 object-contain"
                 />
               ) : (
-                <Globe className="h-7 w-7 text-muted-foreground" />
+                <Globe className="h-7 w-7 text-neutral-500" />
               )}
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight">
+                <h1 className="font-display text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
                   {displayName}
                 </h1>
-                <Badge variant="outline" className="text-xs">
+                <Badge variant="outline" className="text-xs border-neutral-200 dark:border-neutral-700">
                   {domainInfo?.industry || "Technology"}
                 </Badge>
-                <Badge
-                  variant="secondary"
-                  className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                <span
+                  className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50"
                 >
                   ● Global Radar Active
-                </Badge>
+                </span>
               </div>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1 font-mono">
+              <div className="flex items-center gap-3 text-xs text-neutral-500 dark:text-neutral-400 mt-1 font-mono">
                 <a
                   href={`https://${domain}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="hover:underline flex items-center gap-1"
+                  className="hover:text-neutral-900 dark:hover:text-white flex items-center gap-1"
                 >
                   {domain} <ExternalLink className="h-3 w-3" />
                 </a>
@@ -189,10 +188,11 @@ export default function DomainTimelinePage({
               variant={isAlreadyTracked ? "secondary" : "outline"}
               onClick={handleTrackCompetitor}
               disabled={isAlreadyTracked}
+              className="text-xs h-9"
             >
               {isAlreadyTracked ? (
                 <>
-                  <Check className="mr-2 h-4 w-4 text-emerald-500" />
+                  <Check className="mr-2 h-4 w-4 text-emerald-600" />
                   In Your Competitors
                 </>
               ) : (
@@ -204,9 +204,9 @@ export default function DomainTimelinePage({
             </Button>
             <Button
               onClick={() => setIsPaywallOpen(true)}
-              className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium shadow-md shadow-amber-500/20"
+              className="rounded-lg border border-black bg-black px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200 dark:bg-white dark:text-neutral-950 dark:border-white dark:hover:bg-neutral-100"
             >
-              <Crown className="mr-2 h-4 w-4 fill-current" />
+              <Crown className="mr-2 h-4 w-4 fill-current text-amber-400" />
               Unlock 1-Year History
             </Button>
           </div>
@@ -215,9 +215,9 @@ export default function DomainTimelinePage({
 
       {/* Paywall Banner for locked history */}
       {lockedCount > 0 && (
-        <div className="rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 dark:border-amber-900/50 dark:bg-amber-950/20 shadow-xs">
           <div className="flex items-start gap-3">
-            <div className="h-9 w-9 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
+            <div className="h-9 w-9 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
               <Lock className="h-4 w-4" />
             </div>
             <div>
