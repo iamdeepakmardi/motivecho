@@ -51,7 +51,7 @@ export function DubPricing() {
       annualPrice: 159,
       period: "per month",
       cta: "Contact sales",
-      ctaLink: "/contact",
+      ctaLink: "mailto:contact@pruninglabs.com",
       popular: false,
       features: [
         "Track up to 50+ competitor domains",

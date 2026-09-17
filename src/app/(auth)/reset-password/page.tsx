@@ -30,9 +30,21 @@ function ResetPasswordForm() {
       return;
     }
 
-    if (password.length < 6) {
+    if (password.length < 8) {
       toast.error("Password too short", {
-        description: "Password must be at least 6 characters.",
+        description: "Password must be at least 8 characters.",
+      });
+      return;
+    }
+    if (!/[A-Z]/.test(password)) {
+      toast.error("Password weak", {
+        description: "Password must contain at least one uppercase letter.",
+      });
+      return;
+    }
+    if (!/[0-9]/.test(password)) {
+      toast.error("Password weak", {
+        description: "Password must contain at least one number.",
       });
       return;
     }
@@ -79,9 +91,13 @@ function ResetPasswordForm() {
           Invalid Reset Link
         </h1>
         <p className="text-neutral-500 text-xs">
-          No valid password reset token was found in the URL. Please request a new one.
+          No valid password reset token was found in the URL. Please request a
+          new one.
         </p>
-        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
+        <Button
+          asChild
+          className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium"
+        >
           <Link href="/forgot-password">Request Reset Link</Link>
         </Button>
       </div>
@@ -99,10 +115,14 @@ function ResetPasswordForm() {
             Password Reset Complete
           </h1>
           <p className="text-neutral-500 text-xs">
-            Your password has been successfully updated. You can now sign in to your workspace.
+            Your password has been successfully updated. You can now sign in to
+            your workspace.
           </p>
         </div>
-        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
+        <Button
+          asChild
+          className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium"
+        >
           <Link href="/login">Proceed to Sign In</Link>
         </Button>
       </div>
@@ -119,13 +139,18 @@ function ResetPasswordForm() {
           Set New Password
         </h1>
         <p className="text-neutral-500 text-xs">
-          {email ? `Enter a new password for ${email}` : "Enter your new password below."}
+          {email
+            ? `Enter a new password for ${email}`
+            : "Enter your new password below."}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="new-password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+          <Label
+            htmlFor="new-password"
+            className="text-xs font-medium text-neutral-700 dark:text-neutral-300"
+          >
             New Password
           </Label>
           <Input
@@ -141,7 +166,10 @@ function ResetPasswordForm() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="confirm-password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+          <Label
+            htmlFor="confirm-password"
+            className="text-xs font-medium text-neutral-700 dark:text-neutral-300"
+          >
             Confirm New Password
           </Label>
           <Input
@@ -173,7 +201,10 @@ function ResetPasswordForm() {
       </form>
 
       <div className="text-center text-xs text-neutral-500 pt-1">
-        <Link href="/login" className="font-medium text-neutral-900 dark:text-neutral-100 hover:underline">
+        <Link
+          href="/login"
+          className="font-medium text-neutral-900 dark:text-neutral-100 hover:underline"
+        >
           Back to sign in
         </Link>
       </div>

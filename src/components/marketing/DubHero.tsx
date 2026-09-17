@@ -119,12 +119,12 @@ export function DubHero() {
               Start for free
             </Link>
 
-            <Link
-              href="/contact"
+            <a
+              href="mailto:contact@pruninglabs.com"
               className="rounded-lg border border-neutral-200 bg-white px-5 py-2.5 text-sm font-medium text-neutral-800 shadow-sm transition-all hover:border-neutral-400 hover:ring-4 hover:ring-neutral-200"
             >
               Get a demo
-            </Link>
+            </a>
           </div>
         </div>
 

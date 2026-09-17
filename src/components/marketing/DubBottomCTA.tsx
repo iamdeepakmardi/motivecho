@@ -24,12 +24,12 @@ export function DubBottomCTA() {
             Start for free
           </Link>
 
-          <Link
-            href="/contact"
+          <a
+            href="mailto:contact@pruninglabs.com"
             className="rounded-lg border border-white/20 bg-white/10 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-white/20 hover:border-white/40"
           >
             Get a demo
-          </Link>
+          </a>
         </div>
 
         <div className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs text-neutral-400">

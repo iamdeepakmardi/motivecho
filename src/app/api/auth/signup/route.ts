@@ -22,6 +22,7 @@ const signupSchema = z.object({
     .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
     .regex(/[0-9]/, "Password must contain at least one number"),
   companyName: z.string().optional(),
+  plan: z.enum(["free", "pro"]).optional(),
 });
 
 export async function POST(request: Request) {
@@ -50,8 +51,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const { name, email, password, companyName } = parseResult.data;
+    const { name, email, password, companyName, plan } = parseResult.data;
     const normalizedEmail = email.toLowerCase().trim();
+    const assignedTier = plan === "pro" ? "pro" : "free";
 
     const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
     if (supabase) {
@@ -114,7 +116,7 @@ export async function POST(request: Request) {
         const { error: orgErr } = await supabase.from("organizations").insert({
           id: orgId,
           name: organizationName,
-          tier: "pro",
+          tier: assignedTier,
           status: "active",
           onboarding_completed: false,
         });
@@ -167,7 +169,7 @@ export async function POST(request: Request) {
               .values({
                 id: orgId,
                 name: organizationName,
-                tier: "pro",
+                tier: assignedTier,
               })
               .onConflictDoNothing();
 

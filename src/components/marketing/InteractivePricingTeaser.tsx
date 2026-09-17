@@ -190,9 +190,9 @@ export function InteractivePricingTeaser() {
             </div>
 
             <Button asChild variant="outline" className="w-full border-white/15 hover:bg-white/10 text-white text-xs">
-              <Link href="/contact">
+              <a href="mailto:contact@pruninglabs.com">
                 Contact Sales
-              </Link>
+              </a>
             </Button>
           </div>
         </div>

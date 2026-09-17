@@ -272,7 +272,7 @@ export function PricingTable() {
 
           <CardFooter className="pt-4 border-t">
             <Button asChild className="w-full text-xs font-medium" variant="outline">
-              <Link href="/contact">Talk to Sales</Link>
+              <a href="mailto:contact@pruninglabs.com">Talk to Sales</a>
             </Button>
           </CardFooter>
         </Card>

@@ -17,12 +17,9 @@ export default defineConfig([
       "workers/crawler/.wrangler/**",
       "workers/crawler/node_modules/**",
       "workers/crawler/dist/**",
+      ".references/**",
+      ".agents/**",
     ],
   },
   ...next,
-  {
-    rules: {
-      "react-hooks/set-state-in-effect": "warn",
-    },
-  },
 ]);

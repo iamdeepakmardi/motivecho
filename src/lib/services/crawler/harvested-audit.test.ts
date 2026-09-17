@@ -1,4 +1,4 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect } from "vitest";
 import { normalizeHtml as normalizeFrontend } from "./normalizer";
 import { normalizeHtml as normalizeWorker } from "../../../../workers/crawler/src/normalizer";
 import { createWebhookSignature } from "../webhooks/dispatcher";
