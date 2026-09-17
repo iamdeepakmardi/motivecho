@@ -493,7 +493,8 @@ export async function getDomainTimeline(
 
   // Ensure rawChanges are strictly sorted newest first (descending)
   rawChanges.sort(
-    (a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
+    (a, b) =>
+      new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
   );
 
   // Ensure domainInfo count precisely reflects the actual total changes in the archive
@@ -599,18 +600,21 @@ export async function recordGlobalSnapshot(params: {
   if (db?.insert) {
     try {
       await withDbTimeout(
-        db.insert(schema.globalSnapshots).values({
-          id,
-          domain,
-          pageType: params.pageType,
-          url: params.url,
-          rawHtmlHash: params.rawHtmlHash,
-          screenshotUrl: params.screenshotUrl || null,
-          textSnippet: params.textSnippet
-            ? params.textSnippet.slice(0, 8000)
-            : null,
-          scannedAt: new Date(),
-        }).onConflictDoNothing(),
+        db
+          .insert(schema.globalSnapshots)
+          .values({
+            id,
+            domain,
+            pageType: params.pageType,
+            url: params.url,
+            rawHtmlHash: params.rawHtmlHash,
+            screenshotUrl: params.screenshotUrl || null,
+            textSnippet: params.textSnippet
+              ? params.textSnippet.slice(0, 8000)
+              : null,
+            scannedAt: new Date(),
+          })
+          .onConflictDoNothing(),
         2000,
         null,
       );
@@ -1321,6 +1325,249 @@ export async function getGlobalDomainDetails(domain: string): Promise<{
       activePages: pages.filter((p) => p.status === "active").length,
       totalChanges: timelineRes.totalTrackedChanges,
       lastScannedAt: domainInfo?.lastScannedAt || null,
+    },
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Intelligence Stream: global changes across ALL domains (Admin only)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getGlobalRecentChanges(params: {
+  limit?: number;
+  impact?: "high" | "medium" | "low" | "all";
+  changeType?: string;
+  search?: string;
+}): Promise<{ changes: GlobalTimelineItem[]; total: number }> {
+  const limit = params.limit || 50;
+  const supabase = getSupabaseAdmin();
+
+  if (supabase) {
+    try {
+      let query = supabase
+        .from("global_change_timeline")
+        .select("*", { count: "exact" })
+        .order("detected_at", { ascending: false })
+        .limit(limit);
+
+      if (params.impact && params.impact !== "all") {
+        query = query.eq("impact", params.impact);
+      }
+      if (params.changeType && params.changeType !== "all") {
+        query = query.ilike("change_type", `%${params.changeType}%`);
+      }
+      if (params.search) {
+        const term = `%${params.search}%`;
+        query = query.or(
+          `title.ilike.${term},domain.ilike.${term},ai_explanation.ilike.${term}`,
+        );
+      }
+
+      const { data: rows, error, count } = await query;
+      if (!error && rows && rows.length > 0) {
+        const changes: GlobalTimelineItem[] = rows.map((r: any) => ({
+          id: r.id,
+          domain: r.domain,
+          pageType: r.page_type || r.pageType,
+          changeType: r.change_type || r.changeType,
+          title: r.title,
+          beforeSnippet: r.before_snippet || r.beforeSnippet,
+          afterSnippet: r.after_snippet || r.afterSnippet,
+          beforeScreenshotUrl: r.before_screenshot_url || r.beforeScreenshotUrl,
+          afterScreenshotUrl: r.after_screenshot_url || r.afterScreenshotUrl,
+          aiExplanation: r.ai_explanation || r.aiExplanation,
+          impact: (r.impact as "low" | "medium" | "high") || "medium",
+          detectedAt: safeIsoString(r.detected_at || r.detectedAt),
+        }));
+        return { changes, total: count ?? changes.length };
+      }
+    } catch (err) {
+      console.warn(
+        "[VaultService] getGlobalRecentChanges Supabase notice:",
+        err,
+      );
+    }
+  }
+
+  // Drizzle fallback
+  if (db?.query?.globalChangeTimeline) {
+    try {
+      const rows = await withDbTimeout(
+        db.query.globalChangeTimeline.findMany({
+          orderBy: [desc(schema.globalChangeTimeline.detectedAt)],
+          limit,
+        }),
+        3000,
+        [],
+      );
+      if (rows && rows.length > 0) {
+        let results = rows.map((r) => ({
+          id: r.id,
+          domain: r.domain,
+          pageType: r.pageType,
+          changeType: r.changeType,
+          title: r.title,
+          beforeSnippet: r.beforeSnippet,
+          afterSnippet: r.afterSnippet,
+          beforeScreenshotUrl: r.beforeScreenshotUrl,
+          afterScreenshotUrl: r.afterScreenshotUrl,
+          aiExplanation: r.aiExplanation,
+          impact: r.impact as "low" | "medium" | "high",
+          detectedAt: safeIsoString(r.detectedAt),
+        }));
+
+        if (params.impact && params.impact !== "all") {
+          results = results.filter((c) => c.impact === params.impact);
+        }
+        if (params.changeType && params.changeType !== "all") {
+          results = results.filter((c) =>
+            c.changeType
+              ?.toLowerCase()
+              .includes(params.changeType!.toLowerCase()),
+          );
+        }
+        if (params.search) {
+          const q = params.search.toLowerCase();
+          results = results.filter(
+            (c) =>
+              c.title?.toLowerCase().includes(q) ||
+              c.domain?.toLowerCase().includes(q) ||
+              c.aiExplanation?.toLowerCase().includes(q),
+          );
+        }
+        return { changes: results, total: results.length };
+      }
+    } catch (err) {
+      console.warn("[VaultService] getGlobalRecentChanges DB notice:", err);
+    }
+  }
+
+  // Runtime in-memory fallback: flatten all domain timelines
+  let allChanges: GlobalTimelineItem[] = Object.values(runtimeTimeline).flat();
+  allChanges.sort(
+    (a, b) =>
+      new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
+  );
+
+  if (params.impact && params.impact !== "all") {
+    allChanges = allChanges.filter((c) => c.impact === params.impact);
+  }
+  if (params.changeType && params.changeType !== "all") {
+    allChanges = allChanges.filter((c) =>
+      c.changeType?.toLowerCase().includes(params.changeType!.toLowerCase()),
+    );
+  }
+  if (params.search) {
+    const q = params.search.toLowerCase();
+    allChanges = allChanges.filter(
+      (c) =>
+        c.title?.toLowerCase().includes(q) ||
+        c.domain?.toLowerCase().includes(q) ||
+        c.aiExplanation?.toLowerCase().includes(q),
+    );
+  }
+
+  const sliced = allChanges.slice(0, limit);
+  return { changes: sliced, total: allChanges.length };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Crawler Health: aggregate per-domain scan recency for the Telemetry page
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getVaultCrawlerHealth(): Promise<{
+  workerUrl: string;
+  queueName: string;
+  cronSchedule: string;
+  workerStatus: "active" | "degraded" | "unknown";
+  queueStatus: "healthy" | "degraded" | "unknown";
+  crawlLogs: Array<{
+    domain: string;
+    lastScannedAt: string | null;
+    status: "success" | "pending" | "failed";
+    totalChanges: number;
+  }>;
+  stats: {
+    totalDomains: number;
+    freshDomains: number;
+    staleDomains: number;
+    crawlSuccessRate: number;
+  };
+}> {
+  const workerUrl =
+    process.env.INTERNAL_CRAWLER_URL ||
+    "https://motivecho-crawler.deepakmardi22.workers.dev";
+  const queueName = "crawl-jobs-queue";
+  const cronSchedule = "0 * * * *";
+
+  // Fetch all domains to build crawl logs
+  const domains = await getGlobalDomains();
+
+  const now = Date.now();
+  const twoHoursMs = 2 * 60 * 60 * 1000;
+  const fourHoursMs = 4 * 60 * 60 * 1000;
+
+  let freshCount = 0;
+  let staleCount = 0;
+
+  const crawlLogs = domains.map((d) => {
+    const lastScan = d.lastScannedAt
+      ? new Date(d.lastScannedAt).getTime()
+      : null;
+    const age = lastScan ? now - lastScan : null;
+
+    let status: "success" | "pending" | "failed" = "pending";
+    if (age !== null) {
+      status = age < fourHoursMs * 6 ? "success" : "failed"; // > 24h treated as failed
+    }
+
+    if (age !== null && age < twoHoursMs) freshCount++;
+    if (age !== null && age > fourHoursMs) staleCount++;
+
+    return {
+      domain: d.domain,
+      lastScannedAt: d.lastScannedAt || null,
+      status,
+      totalChanges: d.totalChangesCount ?? 0,
+    };
+  });
+
+  // Sort: most recently scanned first
+  crawlLogs.sort((a, b) => {
+    if (!a.lastScannedAt && !b.lastScannedAt) return 0;
+    if (!a.lastScannedAt) return 1;
+    if (!b.lastScannedAt) return -1;
+    return (
+      new Date(b.lastScannedAt).getTime() - new Date(a.lastScannedAt).getTime()
+    );
+  });
+
+  const successCount = crawlLogs.filter((l) => l.status === "success").length;
+  const crawlSuccessRate =
+    crawlLogs.length > 0
+      ? Math.round((successCount / crawlLogs.length) * 100)
+      : 100;
+
+  // Determine worker status based on data freshness heuristic
+  const workerStatus: "active" | "degraded" | "unknown" =
+    domains.length === 0
+      ? "unknown"
+      : freshCount > 0 || crawlSuccessRate >= 80
+        ? "active"
+        : "degraded";
+
+  return {
+    workerUrl,
+    queueName,
+    cronSchedule,
+    workerStatus,
+    queueStatus: crawlSuccessRate >= 80 ? "healthy" : "degraded",
+    crawlLogs,
+    stats: {
+      totalDomains: domains.length,
+      freshDomains: freshCount,
+      staleDomains: staleCount,
+      crawlSuccessRate,
     },
   };
 }

@@ -1,19 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import {
-  Crown,
-  ShieldCheck,
-  ShieldAlert,
-  UserCheck,
-  Users,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Sparkles,
-} from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { Crown, ShieldCheck, Users, Search, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -39,16 +35,65 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { AdminUserVaultItem } from "@/app/api/admin/vault/users/route";
-import { format } from "date-fns";
+import { format, isPast } from "date-fns";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+
+const DURATION_PRESETS = [
+  { label: "7 Days (Trial)", value: "7" },
+  { label: "30 Days (1 Month)", value: "30" },
+  { label: "90 Days (Quarterly)", value: "90" },
+  { label: "365 Days (1 Year)", value: "365" },
+  { label: "Lifetime VIP", value: "9999" },
+];
+
+type VaultStatus = "active" | "expired" | "free";
+
+function getVaultStatus(user: AdminUserVaultItem): VaultStatus {
+  if (!user.isVaultUnlocked) return "free";
+  if (user.vaultUnlockedUntil && isPast(new Date(user.vaultUnlockedUntil)))
+    return "expired";
+  return "active";
+}
+
+function VaultStatusBadge({ status }: { status: VaultStatus }) {
+  if (status === "active") {
+    return (
+      <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs gap-1">
+        <Crown className="h-3 w-3 fill-current" />
+        Vault Pro Active
+      </Badge>
+    );
+  }
+  if (status === "expired") {
+    return (
+      <Badge
+        variant="outline"
+        className="text-xs text-red-600 border-red-200 bg-red-50/50 gap-1"
+      >
+        Expired
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="secondary" className="text-xs text-muted-foreground">
+      Free Standard
+    </Badge>
+  );
+}
 
 export default function AdminVaultUsersPage() {
   const [users, setUsers] = useState<AdminUserVaultItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedUser, setSelectedUser] = useState<AdminUserVaultItem | null>(null);
+  const [selectedUser, setSelectedUser] = useState<AdminUserVaultItem | null>(
+    null,
+  );
   const [grantDuration, setGrantDuration] = useState("365");
   const [isGrantDialogOpen, setIsGrantDialogOpen] = useState(false);
+  const [isGranting, setIsGranting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   async function fetchUsers() {
     try {
@@ -89,6 +134,7 @@ export default function AdminVaultUsersPage() {
 
   const handleGrantAccess = async () => {
     if (!selectedUser) return;
+    setIsGranting(true);
     try {
       const res = await fetch("/api/admin/vault/users", {
         method: "POST",
@@ -102,14 +148,21 @@ export default function AdminVaultUsersPage() {
       });
       const data = await res.json();
       if (data.success) {
+        const presetLabel =
+          DURATION_PRESETS.find((p) => p.value === grantDuration)?.label ||
+          `${grantDuration} days`;
         toast.success(`Granted Vault Pro access to ${selectedUser.name}!`, {
-          description: `Full 1-year historical timeline unlocked for ${grantDuration} days.`,
+          description: `${presetLabel} unlocked.`,
         });
         setIsGrantDialogOpen(false);
         fetchUsers();
+      } else {
+        toast.error("Failed to grant access", { description: data.error });
       }
     } catch {
       toast.error("Failed to grant access");
+    } finally {
+      setIsGranting(false);
     }
   };
 
@@ -135,125 +188,223 @@ export default function AdminVaultUsersPage() {
     }
   };
 
-  const premiumCount = users.filter((u) => u.isVaultUnlocked).length;
+  const filteredUsers = useMemo(() => {
+    if (!searchQuery.trim()) return users;
+    const q = searchQuery.toLowerCase();
+    return users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.orgName?.toLowerCase().includes(q),
+    );
+  }, [users, searchQuery]);
+
+  const premiumCount = users.filter(
+    (u) => getVaultStatus(u) === "active",
+  ).length;
+  const expiredCount = users.filter(
+    (u) => getVaultStatus(u) === "expired",
+  ).length;
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div>
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/30 text-xs font-semibold mb-1">
-          <Crown className="h-3 w-3 fill-current" />
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-[11px] font-mono font-semibold text-neutral-700 mb-2 shadow-2xs">
+          <ShieldCheck className="h-3 w-3" />
           VAULT ACCESS MANAGEMENT
         </div>
         <PageHeader
-          title="Vault Pro User Access"
-          description="Grant or revoke retroactive 365-day Radar Vault intelligence access for tenants and customers."
+          title="User Access"
+          description="Grant or revoke retroactive Radar Vault Pro access for users and organizations."
         />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border p-4 bg-card">
-          <div className="text-xs text-muted-foreground">Total Workspace Users</div>
-          <div className="text-2xl font-bold mt-1">{users.length}</div>
-        </Card>
-        <Card className="border p-4 bg-card">
-          <div className="text-xs text-muted-foreground">Vault Pro Active (1-Year Unlocked)</div>
-          <div className="text-2xl font-bold text-amber-500 mt-1">{premiumCount}</div>
-        </Card>
-        <Card className="border p-4 bg-card">
-          <div className="text-xs text-muted-foreground">Standard Free Tier</div>
-          <div className="text-2xl font-bold text-muted-foreground mt-1">
-            {users.length - premiumCount}
+      {/* KPI Cards */}
+      <div className="grid gap-4 md:grid-cols-4">
+        <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs">
+          <div className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider mb-1">
+            Total Users
           </div>
-        </Card>
+          <div className="text-2xl font-bold tracking-tight text-neutral-900">
+            {users.length}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs">
+          <div className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider mb-1">
+            Vault Pro Active
+          </div>
+          <div className="text-2xl font-bold tracking-tight text-amber-600">
+            {premiumCount}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs">
+          <div className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider mb-1">
+            Expired
+          </div>
+          <div className="text-2xl font-bold tracking-tight text-red-500">
+            {expiredCount}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs">
+          <div className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider mb-1">
+            Free Tier
+          </div>
+          <div className="text-2xl font-bold tracking-tight text-neutral-500">
+            {users.length - premiumCount - expiredCount}
+          </div>
+        </div>
       </div>
 
-      <Card className="border shadow-sm">
+      {/* Users Table Card */}
+      <Card className="rounded-2xl border border-neutral-200/80 bg-white shadow-xs overflow-hidden">
         <CardHeader className="border-b pb-4">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Users className="h-5 w-5 text-primary" />
-            User & Organization Access Roster
-          </CardTitle>
-          <CardDescription>
-            Free tier users only see competitive changes from their join date. Vault Pro unlocks complete retroactive archives.
-          </CardDescription>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Users className="h-4 w-4 text-neutral-600" />
+                User & Organization Access Roster
+              </CardTitle>
+              <CardDescription className="text-xs mt-0.5">
+                Free tier users only see competitive changes from their join
+                date. Vault Pro unlocks the full retroactive archive.
+              </CardDescription>
+            </div>
+            {/* Search */}
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Search name, email, org..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8 h-8 text-xs bg-card"
+              />
+            </div>
+          </div>
         </CardHeader>
 
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>User / Organization</TableHead>
-                <TableHead>Plan Tier</TableHead>
-                <TableHead>Vault Status</TableHead>
-                <TableHead>Access Expiration</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.map((user) => (
-                <TableRow key={user.id} className="hover:bg-muted/40">
-                  <TableCell>
-                    <div className="font-semibold text-sm">{user.name}</div>
-                    <div className="text-xs text-muted-foreground font-mono">
-                      {user.email} • {user.orgName}
-                    </div>
-                  </TableCell>
-
-                  <TableCell>
-                    <Badge variant="outline" className="capitalize text-xs font-mono">
-                      {user.tier}
-                    </Badge>
-                  </TableCell>
-
-                  <TableCell>
-                    {user.isVaultUnlocked ? (
-                      <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs">
-                        <Crown className="mr-1 h-3 w-3 fill-current" />
-                        Vault Pro Active
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary" className="text-xs text-muted-foreground">
-                        Free Standard
-                      </Badge>
-                    )}
-                  </TableCell>
-
-                  <TableCell className="text-xs font-mono">
-                    {user.vaultUnlockedUntil ? (
-                      format(new Date(user.vaultUnlockedUntil), "MMM d, yyyy")
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-
-                  <TableCell className="text-right space-x-2">
-                    {user.isVaultUnlocked ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-xs text-destructive hover:bg-destructive/10"
-                        onClick={() => handleRevokeAccess(user)}
-                      >
-                        Revoke Access
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        className="text-xs bg-amber-500 hover:bg-amber-600 text-white font-medium"
-                        onClick={() => {
-                          setSelectedUser(user);
-                          setIsGrantDialogOpen(true);
-                        }}
-                      >
-                        <Crown className="mr-1 h-3 w-3 fill-current" />
-                        Grant Vault Pro
-                      </Button>
-                    )}
-                  </TableCell>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16 gap-2">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              <span className="text-xs font-mono text-muted-foreground">
+                Loading user roster...
+              </span>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-neutral-50/70 text-[11px]">
+                  <TableHead className="font-mono uppercase tracking-wider text-neutral-500">
+                    User / Organization
+                  </TableHead>
+                  <TableHead className="font-mono uppercase tracking-wider text-neutral-500">
+                    Plan Tier
+                  </TableHead>
+                  <TableHead className="font-mono uppercase tracking-wider text-neutral-500">
+                    Vault Status
+                  </TableHead>
+                  <TableHead className="font-mono uppercase tracking-wider text-neutral-500">
+                    Access Until
+                  </TableHead>
+                  <TableHead className="text-right font-mono uppercase tracking-wider text-neutral-500">
+                    Actions
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {filteredUsers.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={5}
+                      className="text-center py-12 text-muted-foreground text-xs"
+                    >
+                      {searchQuery
+                        ? `No users matching "${searchQuery}"`
+                        : "No users found."}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredUsers.map((user) => {
+                    const vaultStatus = getVaultStatus(user);
+                    return (
+                      <TableRow
+                        key={user.id}
+                        className="hover:bg-neutral-50/60"
+                      >
+                        <TableCell>
+                          <div className="font-semibold text-sm text-neutral-900">
+                            {user.name}
+                          </div>
+                          <div className="text-xs text-muted-foreground font-mono">
+                            {user.email} {user.orgName && `• ${user.orgName}`}
+                          </div>
+                        </TableCell>
+
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className="capitalize text-xs font-mono"
+                          >
+                            {user.tier}
+                          </Badge>
+                        </TableCell>
+
+                        <TableCell>
+                          <VaultStatusBadge status={vaultStatus} />
+                        </TableCell>
+
+                        <TableCell className="text-xs font-mono text-neutral-600">
+                          {user.vaultUnlockedUntil ? (
+                            <span
+                              className={cn(
+                                vaultStatus === "expired" && "text-red-500",
+                              )}
+                            >
+                              {format(
+                                new Date(user.vaultUnlockedUntil),
+                                "MMM d, yyyy",
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+
+                        <TableCell className="text-right space-x-2">
+                          {vaultStatus === "active" ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-xs text-destructive hover:bg-destructive/10 border-destructive/30"
+                              onClick={() => handleRevokeAccess(user)}
+                            >
+                              Revoke Access
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              className="text-xs bg-amber-500 hover:bg-amber-600 text-white font-medium gap-1"
+                              onClick={() => {
+                                setSelectedUser(user);
+                                setGrantDuration("365");
+                                setIsGrantDialogOpen(true);
+                              }}
+                            >
+                              <Crown className="h-3 w-3 fill-current" />
+                              {vaultStatus === "expired"
+                                ? "Renew Pro"
+                                : "Grant Vault Pro"}
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
 
@@ -266,33 +417,61 @@ export default function AdminVaultUsersPage() {
               Grant Vault Pro Access
             </DialogTitle>
             <DialogDescription>
-              Select access duration for <strong>{selectedUser?.name}</strong> ({selectedUser?.email}). This unlocks the full 365-day retroactive competitive archive.
+              Select access duration for <strong>{selectedUser?.name}</strong> (
+              {selectedUser?.email}). This unlocks the full retroactive
+              competitive archive.
             </DialogDescription>
           </DialogHeader>
 
           <div className="py-4 space-y-3">
             <label className="text-sm font-medium">Access Duration</label>
-            <Select value={grantDuration} onValueChange={(v) => setGrantDuration(v ?? "365")}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select duration" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="30">30 Days (1 Month Trial)</SelectItem>
-                <SelectItem value="90">90 Days (Quarterly)</SelectItem>
-                <SelectItem value="365">365 Days (1 Full Year Pro Access)</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="grid grid-cols-1 gap-2">
+              {DURATION_PRESETS.map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => setGrantDuration(preset.value)}
+                  className={cn(
+                    "flex items-center justify-between rounded-lg border px-4 py-2.5 text-sm font-medium transition-all",
+                    grantDuration === preset.value
+                      ? "border-amber-500 bg-amber-50 text-amber-800"
+                      : "border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 hover:bg-neutral-50",
+                  )}
+                >
+                  <span>{preset.label}</span>
+                  {preset.value === "9999" && (
+                    <span className="text-[10px] font-mono font-bold text-amber-600 uppercase">
+                      VIP
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsGrantDialogOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setIsGrantDialogOpen(false)}
+              disabled={isGranting}
+            >
               Cancel
             </Button>
             <Button
-              className="bg-amber-500 hover:bg-amber-600 text-white font-medium"
+              className="bg-amber-500 hover:bg-amber-600 text-white font-medium gap-1"
               onClick={handleGrantAccess}
+              disabled={isGranting}
             >
-              Confirm & Grant Access
+              {isGranting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Granting...
+                </>
+              ) : (
+                <>
+                  <Crown className="h-3.5 w-3.5 fill-current" /> Confirm & Grant
+                  Access
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

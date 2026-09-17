@@ -83,12 +83,31 @@ export async function middleware(request: NextRequest) {
       return NextResponse.rewrite(url);
     }
 
-    // 5. Admin user navigating clean paths like /users, /vault, /monitoring, /ops, /audit
-    const adminDirectRoutes = [
-      "/users",
+    // 5. Admin user navigating clean paths on admin subdomain
+    if (pathname === "/vault" || pathname.startsWith("/vault/")) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/admin${pathname}`;
+      return NextResponse.rewrite(url);
+    }
+    if (pathname === "/timeline" || pathname.startsWith("/timeline/")) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/admin/vault${pathname}`;
+      return NextResponse.rewrite(url);
+    }
+    if (pathname === "/telemetry" || pathname.startsWith("/telemetry/")) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/admin/vault${pathname}`;
+      return NextResponse.rewrite(url);
+    }
+    if (pathname === "/users" || pathname.startsWith("/users/")) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/admin/vault/users";
+      return NextResponse.rewrite(url);
+    }
+    // Legacy direct routes -> redirect to /vault
+    const legacyAdminRoutes = [
       "/monitoring",
       "/settings",
-      "/vault",
       "/billing",
       "/tiering",
       "/competitors",
@@ -96,13 +115,11 @@ export async function middleware(request: NextRequest) {
       "/audit",
     ];
     if (
-      adminDirectRoutes.some(
+      legacyAdminRoutes.some(
         (route) => pathname === route || pathname.startsWith(`${route}/`),
       )
     ) {
-      const url = request.nextUrl.clone();
-      url.pathname = `/admin${pathname}`;
-      return NextResponse.rewrite(url);
+      return NextResponse.redirect(new URL("/vault", request.url));
     }
 
     // 6. If user tries to access /app/* on admin subdomain, redirect to main domain

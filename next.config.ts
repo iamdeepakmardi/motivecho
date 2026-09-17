@@ -1,8 +1,5 @@
 import type { NextConfig } from "next";
 
-
-
-
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   eslint: {
@@ -27,6 +24,35 @@ const nextConfig: NextConfig = {
         hostname: "images.unsplash.com",
       },
     ],
+  },
+  async redirects() {
+    return [
+      {
+        source: "/admin/users",
+        destination: "/admin/vault/users",
+        permanent: true,
+      },
+      {
+        source: "/admin/ops/:path*",
+        destination: "/admin/vault/telemetry",
+        permanent: true,
+      },
+      {
+        source: "/admin/ops",
+        destination: "/admin/vault/telemetry",
+        permanent: true,
+      },
+      {
+        source: "/admin/monitoring",
+        destination: "/admin/vault/telemetry",
+        permanent: true,
+      },
+      {
+        source: "/admin/:legacy(billing|audit|settings|tiering|competitors)",
+        destination: "/admin/vault",
+        permanent: true,
+      },
+    ];
   },
   async headers() {
     return [
@@ -55,7 +81,8 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+            value:
+              "camera=(), microphone=(), geolocation=(), interest-cohort=()",
           },
           {
             key: "Content-Security-Policy",
@@ -69,7 +96,6 @@ const nextConfig: NextConfig = {
               "worker-src 'self' blob:",
               "frame-ancestors 'none'",
             ].join("; "),
-
           },
         ],
       },
@@ -89,5 +115,3 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
-
-

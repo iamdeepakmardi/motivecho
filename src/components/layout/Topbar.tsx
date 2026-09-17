@@ -64,8 +64,10 @@ export function Topbar() {
     }
   };
 
-  const displayName = profile?.name || (isAdmin ? "Platform Superadmin" : "Workspace User");
-  const displayEmail = profile?.email || (isAdmin ? "admin@motivecho.com" : "user@motivecho.com");
+  const displayName =
+    profile?.name || (isAdmin ? "Platform Superadmin" : "Workspace User");
+  const displayEmail =
+    profile?.email || (isAdmin ? "admin@motivecho.com" : "user@motivecho.com");
   const initials = displayName
     .split(" ")
     .map((n) => n[0])
@@ -83,7 +85,10 @@ export function Topbar() {
             <Menu className="h-5 w-5" />
             <span className="sr-only">Toggle navigation menu</span>
           </SheetTrigger>
-          <SheetContent side="left" className="p-0 w-64 border-r border-neutral-200/80 dark:border-neutral-800">
+          <SheetContent
+            side="left"
+            className="p-0 w-64 border-r border-neutral-200/80 dark:border-neutral-800"
+          >
             {isAdmin ? <AdminSidebar /> : <AppSidebar />}
           </SheetContent>
         </Sheet>
@@ -105,7 +110,11 @@ export function Topbar() {
           variant="ghost"
           size="icon"
           className="relative text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-          onClick={() => (isAdmin ? router.push("/admin/ops/queues") : router.push("/app/alerts"))}
+          onClick={() =>
+            isAdmin
+              ? router.push("/admin/vault/telemetry")
+              : router.push("/app/alerts")
+          }
         >
           <Bell className="h-4 w-4" />
           {unreadAlerts > 0 && (
@@ -130,11 +139,16 @@ export function Topbar() {
               {initials || "CR"}
             </div>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-56 rounded-xl border border-neutral-200/80 shadow-md dark:border-neutral-800" align="end">
+          <DropdownMenuContent
+            className="w-56 rounded-xl border border-neutral-200/80 shadow-md dark:border-neutral-800"
+            align="end"
+          >
             <DropdownMenuGroup>
               <DropdownMenuLabel className="font-normal p-3">
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium leading-none text-neutral-900 dark:text-neutral-100">{displayName}</p>
+                  <p className="text-sm font-medium leading-none text-neutral-900 dark:text-neutral-100">
+                    {displayName}
+                  </p>
                   <p className="text-xs leading-none text-neutral-500">
                     {displayEmail}
                   </p>
@@ -145,11 +159,20 @@ export function Topbar() {
             <DropdownMenuGroup>
               <DropdownMenuItem
                 className="cursor-pointer text-xs font-medium"
-                onClick={() => (isAdmin ? router.push("/admin/settings") : router.push("/app/settings"))}
+                onClick={() =>
+                  isAdmin
+                    ? router.push("/admin/vault")
+                    : router.push("/app/settings")
+                }
               >
                 Settings
               </DropdownMenuItem>
-              <DropdownMenuItem className="cursor-pointer text-xs font-medium text-red-600 dark:text-red-400" onClick={handleLogout}>Log out</DropdownMenuItem>
+              <DropdownMenuItem
+                className="cursor-pointer text-xs font-medium text-red-600 dark:text-red-400"
+                onClick={handleLogout}
+              >
+                Log out
+              </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>

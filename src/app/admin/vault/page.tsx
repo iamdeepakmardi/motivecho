@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
-  Crown,
   Plus,
   Play,
   Pause,
@@ -98,7 +97,9 @@ export default function AdminVaultDashboard() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused" | "stale">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "paused" | "stale"
+  >("all");
   const [industryFilter, setIndustryFilter] = useState<string>("all");
   const [addOpen, setAddOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -178,11 +179,16 @@ export default function AdminVaultDashboard() {
 
         // Trigger automatic initial sitemap scan
         try {
-          await fetch(`/api/admin/vault/domains/${encodeURIComponent(formDomain)}/sitemap`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ customSitemapUrl: formCustomSitemap || undefined }),
-          });
+          await fetch(
+            `/api/admin/vault/domains/${encodeURIComponent(formDomain)}/sitemap`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                customSitemapUrl: formCustomSitemap || undefined,
+              }),
+            },
+          );
         } catch {}
 
         setFormDomain("");
@@ -256,7 +262,9 @@ export default function AdminVaultDashboard() {
 
   const handleBatchSyncAll = async () => {
     setIsBatchSyncing(true);
-    toast.info("Triggering batch sync across all active domains in the Radar Vault...");
+    toast.info(
+      "Triggering batch sync across all active domains in the Radar Vault...",
+    );
     try {
       const res = await fetch("/api/admin/vault/sync-all", {
         method: "POST",
@@ -341,13 +349,13 @@ export default function AdminVaultDashboard() {
       {/* Header & Main Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/30 text-xs font-semibold mb-1">
-            <Crown className="h-3 w-3 fill-current" />
-            ADMIN MASTER CONTROL
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-[11px] font-mono font-semibold text-neutral-700 mb-2 shadow-2xs">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            RADAR VAULT COMMAND
           </div>
           <PageHeader
-            title="Radar Vault Admin Console"
-            description="Manage background 24/7 global crawlers, XML sitemaps, tracked domain routes, and capture telemetry."
+            title="Sites & Registry"
+            description="Manage tracked domains, XML sitemaps, discovered routes, and trigger live crawl syncs."
           />
         </div>
 
@@ -382,7 +390,8 @@ export default function AdminVaultDashboard() {
                 <DialogTitle>Add Global Tracked Site</DialogTitle>
                 <DialogDescription>
                   The global crawler will monitor this domain 24/7, inspect its
-                  site.xml sitemaps, and record content diffs into the Radar Vault.
+                  site.xml sitemaps, and record content diffs into the Radar
+                  Vault.
                 </DialogDescription>
               </DialogHeader>
 
@@ -422,7 +431,9 @@ export default function AdminVaultDashboard() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="custom-sitemap">Custom site.xml / sitemap (optional)</Label>
+                  <Label htmlFor="custom-sitemap">
+                    Custom site.xml / sitemap (optional)
+                  </Label>
                   <Input
                     id="custom-sitemap"
                     placeholder="e.g. /site.xml or /sitemap.xml"
@@ -435,7 +446,9 @@ export default function AdminVaultDashboard() {
                   <Label htmlFor="industry">Industry Category</Label>
                   <Select
                     value={formIndustry}
-                    onValueChange={(val) => setFormIndustry(val ?? "Technology")}
+                    onValueChange={(val) =>
+                      setFormIndustry(val ?? "Technology")
+                    }
                   >
                     <SelectTrigger id="industry">
                       <SelectValue placeholder="Select industry" />
@@ -443,12 +456,20 @@ export default function AdminVaultDashboard() {
                     <SelectContent>
                       <SelectItem value="Fintech">Fintech</SelectItem>
                       <SelectItem value="Productivity">Productivity</SelectItem>
-                      <SelectItem value="Developer Tools">Developer Tools</SelectItem>
-                      <SelectItem value="Infrastructure">Infrastructure</SelectItem>
+                      <SelectItem value="Developer Tools">
+                        Developer Tools
+                      </SelectItem>
+                      <SelectItem value="Infrastructure">
+                        Infrastructure
+                      </SelectItem>
                       <SelectItem value="Design">Design</SelectItem>
                       <SelectItem value="CRM">CRM</SelectItem>
-                      <SelectItem value="Customer Success">Customer Success</SelectItem>
-                      <SelectItem value="Artificial Intelligence">Artificial Intelligence</SelectItem>
+                      <SelectItem value="Customer Success">
+                        Customer Success
+                      </SelectItem>
+                      <SelectItem value="Artificial Intelligence">
+                        Artificial Intelligence
+                      </SelectItem>
                       <SelectItem value="E-Commerce">E-Commerce</SelectItem>
                       <SelectItem value="Technology">Technology</SelectItem>
                     </SelectContent>
@@ -466,7 +487,8 @@ export default function AdminVaultDashboard() {
                   <Button type="submit" disabled={isSubmitting || !formDomain}>
                     {isSubmitting ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Adding...
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />{" "}
+                        Adding...
                       </>
                     ) : (
                       "Add to Radar Vault"
@@ -517,7 +539,8 @@ export default function AdminVaultDashboard() {
                 Global Tracked Site Registry ({domains.length})
               </CardTitle>
               <CardDescription className="text-xs">
-                Inspect discovered pages from site.xml/sitemaps, trigger manual live syncs, and monitor crawl telemetry.
+                Inspect discovered pages from site.xml/sitemaps, trigger manual
+                live syncs, and monitor crawl telemetry.
               </CardDescription>
             </div>
 
@@ -635,11 +658,16 @@ export default function AdminVaultDashboard() {
                 filteredDomains.map((dom) => {
                   const isSyncing = syncingDomain === dom.domain;
                   return (
-                    <TableRow key={dom.id} className="hover:bg-muted/40 text-xs">
+                    <TableRow
+                      key={dom.id}
+                      className="hover:bg-muted/40 text-xs"
+                    >
                       {/* Domain & Company */}
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <Link href={`/admin/vault/${encodeURIComponent(dom.domain)}`}>
+                          <Link
+                            href={`/admin/vault/${encodeURIComponent(dom.domain)}`}
+                          >
                             <div className="h-8 w-8 rounded-lg bg-muted border flex items-center justify-center overflow-hidden shrink-0 hover:ring-2 hover:ring-primary/40 transition-all">
                               {dom.logoUrl ? (
                                 <Image
@@ -680,7 +708,10 @@ export default function AdminVaultDashboard() {
 
                       {/* Industry */}
                       <TableCell>
-                        <Badge variant="outline" className="text-[10px] capitalize">
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] capitalize"
+                        >
                           {dom.industry}
                         </Badge>
                       </TableCell>
@@ -735,9 +766,12 @@ export default function AdminVaultDashboard() {
                           />
                           <span>
                             {dom.lastScannedAt
-                              ? formatDistanceToNow(new Date(dom.lastScannedAt), {
-                                  addSuffix: true,
-                                })
+                              ? formatDistanceToNow(
+                                  new Date(dom.lastScannedAt),
+                                  {
+                                    addSuffix: true,
+                                  },
+                                )
                               : "Pending"}
                           </span>
                         </div>
@@ -781,9 +815,13 @@ export default function AdminVaultDashboard() {
                           className="h-7 px-2 text-xs"
                           asChild
                         >
-                          <Link href={`/admin/vault/${encodeURIComponent(dom.domain)}`}>
+                          <Link
+                            href={`/admin/vault/${encodeURIComponent(dom.domain)}`}
+                          >
                             <ChevronRight className="h-3 w-3 mr-1" />
-                            <span className="hidden sm:inline">Open Dossier</span>
+                            <span className="hidden sm:inline">
+                              Open Dossier
+                            </span>
                           </Link>
                         </Button>
 

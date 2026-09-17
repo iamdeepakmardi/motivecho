@@ -40,7 +40,9 @@ export default function AppShellLayout({
         }
 
         const isSuperadminOrg = user?.orgId === "platform-superadmin-org";
-        const hasCompleted = Boolean(org?.onboardingCompleted || isSuperadminOrg);
+        const hasCompleted = Boolean(
+          org?.onboardingCompleted || isSuperadminOrg,
+        );
 
         setAuthState({
           isLoggedIn: true,
@@ -95,12 +97,14 @@ export default function AppShellLayout({
               <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
               <span>
                 <strong>Support Impersonation Active:</strong> Viewing tenant as{" "}
-                <code className="bg-black/40 px-1 py-0.5 rounded font-mono">{impersonatedEmail}</code>
+                <code className="bg-black/40 px-1 py-0.5 rounded font-mono">
+                  {impersonatedEmail}
+                </code>
               </span>
             </div>
             <button
               onClick={() => {
-                window.location.href = "/admin/audit";
+                window.location.href = "/admin/vault";
               }}
               className="underline hover:text-white font-medium cursor-pointer"
             >
