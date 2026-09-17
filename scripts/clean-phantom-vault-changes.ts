@@ -1,7 +1,7 @@
 import "dotenv/config";
-import { db, schema } from "../lib/db";
+import { db, schema } from "../src/lib/db";
 import { eq, and, isNull, sql } from "drizzle-orm";
-import { getSupabaseAdmin } from "../lib/supabase/admin";
+import { getSupabaseAdmin } from "../src/lib/supabase/admin";
 
 async function cleanPhantomVaultRecords() {
   console.log("🧹 Auditing and cleaning phantom baseline records from Radar Vault...");
@@ -21,9 +21,9 @@ async function cleanPhantomVaultRecords() {
 
       if (!findErr && phantomRows && phantomRows.length > 0) {
         console.log(`Found ${phantomRows.length} phantom records in Supabase global_change_timeline:`);
-        phantomRows.forEach((r) => console.log(`  - [${r.domain}] ${r.id}: ${r.title}`));
+        phantomRows.forEach((r: { id: string; domain: string; title: string }) => console.log(`  - [${r.domain}] ${r.id}: ${r.title}`));
 
-        const phantomIds = phantomRows.map((r) => r.id);
+        const phantomIds = phantomRows.map((r: { id: string }) => r.id);
         const { error: delErr } = await supabase
           .from("global_change_timeline")
           .delete()

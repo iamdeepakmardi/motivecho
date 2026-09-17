@@ -10,6 +10,39 @@ import { safeIsoStringOrNull } from "@/lib/utils";
 import { recordAuditLog } from "@/lib/services/audit";
 import { saveGlobalDomainPages } from "@/lib/services/vault";
 import { safeWaitUntil } from "@/lib/edge/wait-until";
+import { internalErrorResponse } from "@/lib/api/error";
+import { z } from "zod";
+
+export const dynamic = "force-dynamic";
+
+const pageTypeEnum = z.enum([
+  "homepage",
+  "pricing",
+  "features",
+  "changelog",
+  "docs",
+  "landing-page",
+  "other",
+]);
+
+const discoveredViaEnum = z.enum(["sitemap", "navigation", "manual"]);
+
+const addPageSchema = z.object({
+  routes: z
+    .array(
+      z.object({
+        url: z.string().max(2048).optional(),
+        path: z.string().max(1024).optional(),
+        pageType: pageTypeEnum.optional(),
+        discoveredVia: discoveredViaEnum.optional(),
+      }),
+    )
+    .max(50)
+    .optional(),
+  inputUrl: z.string().trim().min(1).max(2048).optional(),
+  pageType: pageTypeEnum.optional(),
+  discoveredVia: discoveredViaEnum.optional(),
+});
 
 export async function GET(
   request: NextRequest,
@@ -92,12 +125,7 @@ export async function GET(
 
     return NextResponse.json({ success: true, data: [] });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to fetch pages";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch pages");
   }
 }
 
@@ -133,7 +161,19 @@ export async function POST(
       );
     }
 
-    const body = await request.json().catch(() => ({}));
+    const rawBody = await request.json().catch(() => ({}));
+    const parseRes = addPageSchema.safeParse(rawBody);
+    if (!parseRes.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: parseRes.error.issues[0]?.message || "Invalid route input",
+        },
+        { status: 400 },
+      );
+    }
+
+    const body = parseRes.data;
     const domain = comp.domain;
     const name = comp.name;
 
@@ -172,9 +212,9 @@ export async function POST(
           competitorId,
           url: validation.normalizedUrl,
           path: validation.normalizedPath,
-          pageType: route.pageType || validation.pageType,
+          pageType: (route.pageType || validation.pageType) as CompetitorPage["pageType"],
           status: "active",
-          discoveredVia: route.discoveredVia || "sitemap",
+          discoveredVia: (route.discoveredVia || "sitemap") as CompetitorPage["discoveredVia"],
           lastCrawledAt: new Date().toISOString(),
         };
         addedPages.push(pageItem);
@@ -215,7 +255,9 @@ export async function POST(
         }
 
         try {
-          const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+          const supabase = (
+            await import("@/lib/supabase/admin")
+          ).getSupabaseAdmin();
           if (supabase) {
             await supabase.from("competitor_pages").upsert(
               {
@@ -321,7 +363,7 @@ export async function POST(
       lastHash: crawlResult.sha256Hash,
       lastScreenshotUrl: crawlResult.screenshotUrl,
       lastCrawledAt: new Date().toISOString(),
-      discoveredVia: body.discoveredVia || "manual",
+      discoveredVia: (body.discoveredVia || "manual") as CompetitorPage["discoveredVia"],
     };
 
     // 4. Save to Database if active
@@ -357,7 +399,9 @@ export async function POST(
     }
 
     try {
-      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      const supabase = (
+        await import("@/lib/supabase/admin")
+      ).getSupabaseAdmin();
       if (supabase) {
         await supabase.from("competitor_pages").upsert(
           {
@@ -399,16 +443,7 @@ export async function POST(
       },
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to add competitor page";
-    console.error("POST /api/competitors/[id]/pages error:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: message,
-      },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to add competitor page");
   }
 }
 
@@ -482,11 +517,6 @@ export async function DELETE(
 
     return NextResponse.json({ success: true, message: "Page removed" });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to delete page";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to delete page");
   }
 }

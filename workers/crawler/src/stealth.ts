@@ -15,7 +15,6 @@ import type { Page } from "@cloudflare/puppeteer";
  */
 export async function injectStealthScripts(page: Page): Promise<void> {
   await page.evaluateOnNewDocument(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const win = globalThis as any;
     const nav = win.navigator;
 

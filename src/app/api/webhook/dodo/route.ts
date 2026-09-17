@@ -3,6 +3,8 @@ import { verifyDodoWebhook } from "@/lib/payments/dodo";
 import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq } from "drizzle-orm";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(request: Request) {
   const webhookId = request.headers.get("webhook-id");
   const webhookSignature = request.headers.get("webhook-signature");
@@ -18,7 +20,7 @@ export async function POST(request: Request) {
   // 1. Read raw payload text (CRITICAL: Do NOT parse JSON before verification)
   const rawBody = await request.text();
 
-  // 2. Cryptographic signature verification
+  // 2. Cryptographic signature verification and parsing
   let event: any;
   try {
     event = verifyDodoWebhook(rawBody, {
@@ -37,18 +39,61 @@ export async function POST(request: Request) {
   console.log(`[Dodo Webhook] Received ${eventType} (${webhookId})`);
 
   try {
-    // 3. Idempotency Check
+    // 3. Atomic Idempotency Reservation
     if (db) {
-      const alreadyProcessed = await withDbTimeout(
-        db.query.auditLogs.findFirst({
-          where: eq(schema.auditLogs.id, `audit-wh-${webhookId}`),
-        }),
-        1500,
-        null,
-      );
-      if (alreadyProcessed) {
-        console.log(`[Dodo Webhook] Event ${webhookId} already processed.`);
-        return NextResponse.json({ received: true, deduplicated: true });
+      try {
+        const claim = await withDbTimeout(
+          db
+            .insert(schema.auditLogs)
+            .values({
+              id: `audit-wh-${webhookId}`,
+              orgId: "platform",
+              action: `dodo.${eventType}.processing`,
+              actorEmail: data.customer?.email || "dodo-webhook@system",
+              targetType: "subscription",
+              targetId:
+                data.subscription_id || data.customer?.customer_id || webhookId,
+              details: {
+                eventType,
+                subscriptionId: data.subscription_id,
+                customerId: data.customer?.customer_id,
+                totalAmount: data.total_amount,
+                status: "processing",
+              },
+              ipAddress: request.headers.get("cf-connecting-ip") || "127.0.0.1",
+              userAgent:
+                request.headers.get("user-agent") || "DodoPayments/1.0",
+            })
+            .onConflictDoNothing()
+            .returning({ id: schema.auditLogs.id }),
+          2000,
+          null,
+        );
+
+        if (claim && claim.length === 0) {
+          console.log(
+            `[Dodo Webhook] Event ${webhookId} already claimed or processed.`,
+          );
+          return NextResponse.json({ received: true, deduplicated: true });
+        }
+      } catch (claimErr) {
+        console.warn(
+          "[Dodo Webhook] Idempotency pre-reservation notice:",
+          claimErr,
+        );
+        const alreadyProcessed = await withDbTimeout(
+          db.query.auditLogs.findFirst({
+            where: eq(schema.auditLogs.id, `audit-wh-${webhookId}`),
+          }),
+          1500,
+          null,
+        );
+        if (alreadyProcessed) {
+          console.log(
+            `[Dodo Webhook] Event ${webhookId} already processed (fallback).`,
+          );
+          return NextResponse.json({ received: true, deduplicated: true });
+        }
       }
     }
 
@@ -265,25 +310,23 @@ export async function POST(request: Request) {
         console.log(`[Dodo Webhook] Handled unmonitored event: ${eventType}`);
     }
 
-    // 4. Record Audit Log for Idempotency
+    // 4. Update Audit Log with Final Resolution
     if (db) {
       await withDbTimeout(
-        db.insert(schema.auditLogs).values({
-          id: `audit-wh-${webhookId}`,
-          orgId: targetOrgId || "platform",
-          action: `dodo.${eventType}`,
-          actorEmail: data.customer?.email || "dodo-webhook@system",
-          targetType: "subscription",
-          targetId: subscriptionId || customerId || webhookId,
-          details: {
-            eventType,
-            subscriptionId,
-            customerId,
-            totalAmount: data.total_amount,
-          },
-          ipAddress: request.headers.get("cf-connecting-ip") || "127.0.0.1",
-          userAgent: request.headers.get("user-agent") || "DodoPayments/1.0",
-        }),
+        db
+          .update(schema.auditLogs)
+          .set({
+            orgId: targetOrgId || "platform",
+            action: `dodo.${eventType}`,
+            details: {
+              eventType,
+              subscriptionId,
+              customerId,
+              totalAmount: data.total_amount,
+              status: "completed",
+            },
+          })
+          .where(eq(schema.auditLogs.id, `audit-wh-${webhookId}`)),
         2000,
         null,
       );

@@ -582,6 +582,12 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "motivecho-live-storage",
+      partialize: (state) => ({
+        isLoggedIn: state.isLoggedIn,
+        hasCompletedOnboarding: state.hasCompletedOnboarding,
+        userName: state.userName,
+        userEmail: state.userEmail,
+      }),
       storage: createJSONStorage(() =>
         typeof window !== "undefined"
           ? localStorage

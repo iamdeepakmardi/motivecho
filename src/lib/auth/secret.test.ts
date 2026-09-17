@@ -31,4 +31,15 @@ describe("getSessionSecret", () => {
 
     expect(getSessionSecret()).toBe("a".repeat(32));
   });
+
+  it("does not use INTERNAL_API_SECRET to satisfy SESSION_SECRET in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    delete process.env.SESSION_SECRET;
+    vi.stubEnv(
+      "INTERNAL_API_SECRET",
+      "super-secret-internal-crawler-token-32chars",
+    );
+
+    expect(() => getSessionSecret()).toThrow("SESSION_SECRET");
+  });
 });

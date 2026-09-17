@@ -13,11 +13,16 @@ describe("RBAC Authorization Decoupling", () => {
   });
 
   it("identifies configured superadmin email regardless of tenant role", () => {
-    process.env.SUPERADMIN_EMAILS = "deepak@iamdeepakmardi.xyz,admin@motivecho.com";
+    process.env.SUPERADMIN_EMAILS =
+      "deepak@iamdeepakmardi.xyz,admin@motivecho.com";
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
 
-    expect(isSuperAdminUser({ email: "deepak@iamdeepakmardi.xyz", role: "user" })).toBe(true);
-    expect(isSuperAdminUser({ email: "admin@motivecho.com", role: "admin" })).toBe(true);
+    expect(
+      isSuperAdminUser({ email: "deepak@iamdeepakmardi.xyz", role: "user" }),
+    ).toBe(true);
+    expect(
+      isSuperAdminUser({ email: "admin@motivecho.com", role: "admin" }),
+    ).toBe(true);
     expect(isSuperAdminUser({ email: "DEEPAK@iamdeepakmardi.xyz" })).toBe(true);
   });
 
@@ -34,12 +39,17 @@ describe("RBAC Authorization Decoupling", () => {
     expect(isSuperAdminUser(tenantMember)).toBe(false);
   });
 
-  it("handles fallback list when SUPERADMIN_EMAILS is empty string", () => {
+  it("denies access when superadmin environment variables are unset in production", () => {
+    delete process.env.SUPERADMIN_EMAIL;
     delete process.env.SUPERADMIN_EMAILS;
     delete process.env.ADMIN_EMAILS;
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
 
-    expect(isSuperAdminUser({ email: "deepak@iamdeepakmardi.xyz" })).toBe(true);
-    expect(isSuperAdminUser({ email: "random@user.com", role: "admin" })).toBe(false);
+    expect(isSuperAdminUser({ email: "deepak@iamdeepakmardi.xyz" })).toBe(
+      false,
+    );
+    expect(isSuperAdminUser({ email: "random@user.com", role: "admin" })).toBe(
+      false,
+    );
   });
 });

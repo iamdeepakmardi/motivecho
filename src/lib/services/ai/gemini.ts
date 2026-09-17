@@ -126,12 +126,26 @@ Return a valid JSON object matching this schema (do NOT include markdown code bl
               .trim();
           }
           const parsed = JSON.parse(cleaned);
+          const rawScore =
+            typeof parsed.threatScore === "number"
+              ? parsed.threatScore
+              : parsed.impact === "high"
+                ? 85
+                : parsed.impact === "medium"
+                  ? 60
+                  : 35;
           return {
             ...parsed,
-            threatScore: typeof parsed.threatScore === "number" ? parsed.threatScore : (parsed.impact === "high" ? 85 : parsed.impact === "medium" ? 60 : 35),
-            motiveDecoded: parsed.motiveDecoded || "Strategic repositioning to capture category market share.",
-            salesCounterScript: parsed.salesCounterScript || "Highlight your architecture stability, comprehensive feature set, and transparent pricing in discovery calls.",
-            counterMove: parsed.counterMove || "Update sales battlecard and run targeted comparison campaign highlighting unbundled feature costs.",
+            threatScore: Math.round(Math.max(0, Math.min(100, rawScore))),
+            motiveDecoded:
+              parsed.motiveDecoded ||
+              "Strategic repositioning to capture category market share.",
+            salesCounterScript:
+              parsed.salesCounterScript ||
+              "Highlight your architecture stability, comprehensive feature set, and transparent pricing in discovery calls.",
+            counterMove:
+              parsed.counterMove ||
+              "Update sales battlecard and run targeted comparison campaign highlighting unbundled feature costs.",
           };
         }
       }
@@ -271,7 +285,38 @@ Return a valid JSON object matching this schema (raw JSON only, no markdown form
               .replace(/\n?```$/, "")
               .trim();
           }
-          return JSON.parse(cleaned);
+          const parsed = JSON.parse(cleaned);
+          return {
+            title:
+              typeof parsed.title === "string" && parsed.title.trim()
+                ? parsed.title
+                : `Executive Intelligence Brief — ${params.dateRangeLabel}`,
+            executiveSummary:
+              typeof parsed.executiveSummary === "string" &&
+              parsed.executiveSummary.trim()
+                ? parsed.executiveSummary
+                : "Executive intelligence summary unavailable.",
+            biggestChanges: Array.isArray(parsed.biggestChanges)
+              ? parsed.biggestChanges
+              : [],
+            pricingMovement:
+              typeof parsed.pricingMovement === "string"
+                ? parsed.pricingMovement
+                : "No significant pricing movements detected.",
+            productMovement:
+              typeof parsed.productMovement === "string"
+                ? parsed.productMovement
+                : "Product velocity steady across monitored competitors.",
+            positioningTrends:
+              typeof parsed.positioningTrends === "string"
+                ? parsed.positioningTrends
+                : "Positioning remains consistent with previous period.",
+            winners: Array.isArray(parsed.winners) ? parsed.winners : [],
+            threats: Array.isArray(parsed.threats) ? parsed.threats : [],
+            recommendedActions: Array.isArray(parsed.recommendedActions)
+              ? parsed.recommendedActions
+              : [],
+          };
         }
       }
     } catch (err) {

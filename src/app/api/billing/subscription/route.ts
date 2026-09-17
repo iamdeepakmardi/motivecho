@@ -3,6 +3,9 @@ import { getServerSession } from "@/lib/auth/server";
 import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, desc } from "drizzle-orm";
 import { PRO_PLAN_CONFIG } from "@/lib/payments/dodo";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
@@ -88,12 +91,18 @@ export async function GET(request: Request) {
     const tier = (orgData?.tier?.toLowerCase() === "pro" ? "pro" : "free") as
       | "free"
       | "pro";
-    const subscriptionStatus = orgData?.subscription_status || orgData?.subscriptionStatus || "free";
-    const dodoCustomerId = orgData?.dodo_customer_id || orgData?.dodoCustomerId || null;
-    const dodoSubscriptionId = orgData?.dodo_subscription_id || orgData?.dodoSubscriptionId || null;
-    const currentPeriodEnd = orgData?.current_period_end || orgData?.currentPeriodEnd || null;
-    const cancelAtPeriodEnd = orgData?.cancel_at_period_end ?? orgData?.cancelAtPeriodEnd ?? false;
-    const vaultUnlockedUntil = orgData?.vault_unlocked_until || orgData?.vaultUnlockedUntil || null;
+    const subscriptionStatus =
+      orgData?.subscription_status || orgData?.subscriptionStatus || "free";
+    const dodoCustomerId =
+      orgData?.dodo_customer_id || orgData?.dodoCustomerId || null;
+    const dodoSubscriptionId =
+      orgData?.dodo_subscription_id || orgData?.dodoSubscriptionId || null;
+    const currentPeriodEnd =
+      orgData?.current_period_end || orgData?.currentPeriodEnd || null;
+    const cancelAtPeriodEnd =
+      orgData?.cancel_at_period_end ?? orgData?.cancelAtPeriodEnd ?? false;
+    const vaultUnlockedUntil =
+      orgData?.vault_unlocked_until || orgData?.vaultUnlockedUntil || null;
 
     const isVaultUnlocked =
       tier === "pro" ||
@@ -128,14 +137,6 @@ export async function GET(request: Request) {
       },
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to fetch subscription status";
-    console.error("[GET /api/billing/subscription] Error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch subscription status");
   }
 }

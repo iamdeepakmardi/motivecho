@@ -35,13 +35,16 @@ export async function middleware(request: NextRequest) {
     .filter(Boolean)
     .join(",");
 
-  const superAdminEmails = (configuredEmails || "deepak@iamdeepakmardi.xyz")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
+  const superAdminEmails = configuredEmails
+    ? configuredEmails
+        .split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    : [];
 
   const isPlatformAdmin = session
-    ? superAdminEmails.includes((session.email || "").toLowerCase()) ||
+    ? (superAdminEmails.length > 0 &&
+        superAdminEmails.includes((session.email || "").toLowerCase())) ||
       (process.env.NODE_ENV !== "production" &&
         !process.env.SUPERADMIN_EMAILS &&
         !process.env.SUPERADMIN_EMAIL &&

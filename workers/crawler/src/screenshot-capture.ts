@@ -163,7 +163,6 @@ export async function prepareAndCaptureScreenshot(
     // 4. Await webfont loading readiness and image decodes (prevents FOUT / blank image captures)
     try {
       await page.evaluate(async () => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const win = globalThis as any;
         const doc = win.document;
         const fontPromise =

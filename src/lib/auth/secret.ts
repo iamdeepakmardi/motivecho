@@ -1,8 +1,5 @@
 export function getSessionSecret(): string {
-  const secret =
-    process.env.SESSION_SECRET ||
-    process.env.INTERNAL_API_SECRET ||
-    undefined;
+  const secret = process.env.SESSION_SECRET;
 
   if (!secret || secret.length < 32) {
     if (process.env.NODE_ENV === "production") {

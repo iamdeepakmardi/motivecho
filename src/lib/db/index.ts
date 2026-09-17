@@ -56,6 +56,16 @@ export function getOrCreateDbClient() {
       connStr.includes(":6543") ||
       connStr.includes("pgbouncer=true");
 
+    if (
+      process.env.NODE_ENV === "production" &&
+      !isPooler &&
+      connStr.includes(":5432")
+    ) {
+      console.warn(
+        "[Database Warning] Direct session connection (port 5432) detected in production. Highly recommended to use Supabase transaction pooler (port 6543 / pooler.supabase.com) to prevent serverless connection exhaustion.",
+      );
+    }
+
     const client =
       globalThis._pgClient ??
       postgres(connStr, {

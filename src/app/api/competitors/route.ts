@@ -6,6 +6,20 @@ import { isForbiddenHost, normalizeDomain } from "@/lib/utils/url-validator";
 import { db, schema } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { safeWaitUntil } from "@/lib/edge/wait-until";
+import { internalErrorResponse } from "@/lib/api/error";
+import { z } from "zod";
+
+export const dynamic = "force-dynamic";
+
+const createCompetitorSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(100),
+  domain: z.string().trim().min(1, "Domain is required").max(255),
+  industry: z.string().trim().min(1, "Industry is required").max(100),
+  domainType: z
+    .enum(["competitor", "own", "partner", "market_signal"])
+    .default("competitor"),
+  monitoringFrequency: z.enum(["hourly", "daily", "weekly"]).default("daily"),
+});
 
 export async function GET(request: Request) {
   try {
@@ -21,11 +35,7 @@ export async function GET(request: Request) {
     const competitors = await getCompetitors(orgId);
     return NextResponse.json({ success: true, data: competitors });
   } catch (error) {
-    console.error("GET /api/competitors error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch competitors" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch competitors");
   }
 }
 
@@ -60,17 +70,20 @@ export async function POST(request: Request) {
       return rl.response;
     }
 
-    const body = await request.json().catch(() => ({}));
-    if (!body.name || !body.domain || !body.industry) {
+    const rawBody = await request.json().catch(() => ({}));
+    const parsed = createCompetitorSchema.safeParse(rawBody);
+
+    if (!parsed.success) {
       return NextResponse.json(
         {
           success: false,
-          error: "Missing required fields (name, domain, industry)",
+          error: parsed.error.issues[0]?.message || "Invalid competitor input",
         },
         { status: 400 },
       );
     }
 
+    const body = parsed.data;
     const cleanDomain = normalizeDomain(body.domain);
 
     if (isForbiddenHost(cleanDomain)) {
@@ -85,7 +98,9 @@ export async function POST(request: Request) {
 
     // Check for duplicate competitor domain within workspace
     try {
-      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      const supabase = (
+        await import("@/lib/supabase/admin")
+      ).getSupabaseAdmin();
       if (supabase) {
         const { data: duplicate } = await supabase
           .from("competitors")
@@ -132,7 +147,9 @@ export async function POST(request: Request) {
       let tier = "pro";
       let existingCount = 0;
 
-      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      const supabase = (
+        await import("@/lib/supabase/admin")
+      ).getSupabaseAdmin();
       if (supabase) {
         const { data: org } = await supabase
           .from("organizations")
@@ -241,12 +258,7 @@ export async function POST(request: Request) {
       { success: true, data: competitor },
       { status: 201 },
     );
-
   } catch (error) {
-    console.error("POST /api/competitors error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to create competitor" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to create competitor");
   }
 }

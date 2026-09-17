@@ -31,15 +31,9 @@ describe("Platform Superadmin RBAC & Secret Resolution", () => {
     process.env.SUPERADMIN_EMAILS = "founder@motivecho.com,ops@motivecho.com";
     delete process.env.SUPERADMIN_EMAIL;
 
-    expect(
-      isSuperAdminUser({ email: "founder@motivecho.com" }),
-    ).toBe(true);
-    expect(
-      isSuperAdminUser({ email: "ops@motivecho.com" }),
-    ).toBe(true);
-    expect(
-      isSuperAdminUser({ email: "attacker@motivecho.com" }),
-    ).toBe(false);
+    expect(isSuperAdminUser({ email: "founder@motivecho.com" })).toBe(true);
+    expect(isSuperAdminUser({ email: "ops@motivecho.com" })).toBe(true);
+    expect(isSuperAdminUser({ email: "attacker@motivecho.com" })).toBe(false);
   });
 
   it("combines SUPERADMIN_EMAIL and SUPERADMIN_EMAILS seamlessly", () => {
@@ -58,6 +52,20 @@ describe("Platform Superadmin RBAC & Secret Resolution", () => {
     // Tenant owner has role "admin" in database, but is not a platform superadmin
     expect(
       isSuperAdminUser({ email: "customer-owner@acme.corp", role: "admin" }),
+    ).toBe(false);
+  });
+
+  it("denies access when no superadmin emails are configured in production (no hardcoded fallback)", () => {
+    (process.env as any).NODE_ENV = "production";
+    delete process.env.SUPERADMIN_EMAIL;
+    delete process.env.SUPERADMIN_EMAILS;
+    delete process.env.ADMIN_EMAILS;
+
+    expect(
+      isSuperAdminUser({ email: "deepak@iamdeepakmardi.xyz", role: "admin" }),
+    ).toBe(false);
+    expect(
+      isSuperAdminUser({ email: "admin@motivecho.com", role: "admin" }),
     ).toBe(false);
   });
 });

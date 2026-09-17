@@ -838,6 +838,12 @@ const crawlerWorker = {
       return aIsSitemap - bIsSitemap;
     });
 
+    let supabase: ReturnType<typeof createClient> | null = null;
+    if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+      supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+    }
+    const bucketName = env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
+
     if (!env.CRAWL_QUEUE) {
       console.warn(
         "[Cron] CRAWL_QUEUE binding not available — executing crawls directly.",
@@ -894,24 +900,64 @@ const crawlerWorker = {
             }
           } else {
             console.log(
-              `[Cron Direct] Content updated for ${jobMessage.url}, registering snapshot.`,
+              `[Cron Direct] Content updated for ${jobMessage.url}, uploading snapshot and executing diff.`,
             );
-            if (env.API_BASE_URL) {
-              await fetch(
-                `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
-                {
-                  method: "PATCH",
-                  headers: {
-                    Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
-                    "Content-Type": "application/json",
-                  },
-                  body: JSON.stringify({
-                    pageId: jobMessage.pageId,
-                    currentHash: crawlResult.sha256Hash,
-                    hasChange: true,
-                  }),
-                },
-              ).catch(() => {});
+
+            // Store HTML snapshot to Supabase Storage
+            const timestamp = Date.now();
+            const snapshotKey = `snapshots/${jobMessage.competitorId}/${jobMessage.pageId}/${timestamp}.html`;
+            let snapshotUrl = "";
+            let screenshotUrl: string | undefined;
+
+            if (supabase) {
+              await supabase.storage
+                .from(bucketName)
+                .upload(snapshotKey, crawlResult.rawHtml, {
+                  contentType: "text/html",
+                  upsert: true,
+                });
+
+              const { data: urlData } = supabase.storage
+                .from(bucketName)
+                .getPublicUrl(snapshotKey);
+              snapshotUrl = urlData.publicUrl;
+
+              // Store screenshot if available
+              if (crawlResult.screenshotBuffer) {
+                const screenshotKey = `screenshots/${jobMessage.competitorId}/${jobMessage.pageId}/${timestamp}.webp`;
+                await supabase.storage
+                  .from(bucketName)
+                  .upload(screenshotKey, crawlResult.screenshotBuffer, {
+                    contentType: "image/webp",
+                    upsert: true,
+                  });
+
+                const { data: sUrlData } = supabase.storage
+                  .from(bucketName)
+                  .getPublicUrl(screenshotKey);
+                screenshotUrl = sUrlData?.publicUrl || undefined;
+              }
+            }
+
+            const diffMessage: DiffJobMessage = {
+              competitorId: jobMessage.competitorId,
+              competitorName: jobMessage.competitorName,
+              domain: jobMessage.domain,
+              pageId: jobMessage.pageId,
+              url: jobMessage.url,
+              pageType: jobMessage.pageType,
+              currentSnapshotKey: snapshotKey,
+              currentScreenshotUrl: screenshotUrl,
+              currentHash: crawlResult.sha256Hash,
+            };
+
+            if (env.DIFF_QUEUE) {
+              await env.DIFF_QUEUE.send(diffMessage);
+            } else {
+              console.log(
+                `[Cron Direct] DIFF_QUEUE unavailable, executing diff job inline for ${jobMessage.url}`,
+              );
+              await executeDiffJob(diffMessage, env);
             }
           }
           processed++;

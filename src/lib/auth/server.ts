@@ -29,7 +29,8 @@ async function checkSessionRevocation(
   const cached = tokenVersionCache.get(userId);
   if (cached && now - cached.cachedAt < CACHE_TTL_MS) {
     if (cached.suspended) return true;
-    if (tokenVersion !== undefined && tokenVersion < cached.version) return true;
+    if (tokenVersion !== undefined && tokenVersion < cached.version)
+      return true;
     return false;
   }
 
@@ -45,11 +46,16 @@ async function checkSessionRevocation(
       .eq("id", userId)
       .maybeSingle();
 
-    const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
-      setTimeout(
-        () => resolve({ data: null, error: new Error("Revocation check timeout") }),
-        800,
-      ),
+    const timeoutPromise = new Promise<{ data: null; error: Error }>(
+      (resolve) =>
+        setTimeout(
+          () =>
+            resolve({
+              data: null,
+              error: new Error("Revocation check timeout"),
+            }),
+          800,
+        ),
     );
 
     const res = await Promise.race([checkPromise, timeoutPromise]);
@@ -132,7 +138,10 @@ export async function getServerSession(
 
   // Check if session has been revoked (e.g. password changed, account suspended)
   if (payload.id) {
-    const isRevoked = await checkSessionRevocation(payload.id, payload.tokenVersion);
+    const isRevoked = await checkSessionRevocation(
+      payload.id,
+      payload.tokenVersion,
+    );
     if (isRevoked) {
       return null;
     }
@@ -168,7 +177,10 @@ export async function requireAuth(req?: Request): Promise<ServerSession> {
  * Checks if a user is a Platform Superadmin (operator of Motivecho).
  * Allows access to the cross-tenant /admin console and /api/admin/* endpoints.
  */
-export function isSuperAdminUser(user: { email: string; role?: string }): boolean {
+export function isSuperAdminUser(user: {
+  email: string;
+  role?: string;
+}): boolean {
   const configuredEmails = [
     process.env.SUPERADMIN_EMAIL,
     process.env.SUPERADMIN_EMAILS,
@@ -177,10 +189,12 @@ export function isSuperAdminUser(user: { email: string; role?: string }): boolea
     .filter(Boolean)
     .join(",");
 
-  const superAdminEmails = (configuredEmails || "deepak@iamdeepakmardi.xyz")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
+  const superAdminEmails = configuredEmails
+    ? configuredEmails
+        .split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    : [];
 
   if (superAdminEmails.includes(user.email.toLowerCase())) {
     return true;

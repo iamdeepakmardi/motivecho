@@ -6,6 +6,8 @@ import { recordGlobalChange } from "@/lib/services/vault";
 import { sendHighImpactAlertEmail } from "@/lib/services/email/resend";
 import { Change } from "@/lib/mock-data/types";
 
+export const dynamic = "force-dynamic";
+
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
 
 /** Validates the Worker's bearer token */
@@ -74,13 +76,20 @@ export async function GET(request: Request) {
     const isExplicitGlobal = searchParams.get("isGlobal") === "1";
     const isGlobal =
       isExplicitGlobal ||
-      (pageId ? pageId.startsWith("gpage-") || pageId.startsWith("vault-") : Boolean(domainParam));
+      (pageId
+        ? pageId.startsWith("gpage-") || pageId.startsWith("vault-")
+        : Boolean(domainParam));
 
     if (isGlobal) {
       try {
         const cleanDomain = (
           domainParam ||
-          (pageId ? pageId.replace(/^gpage-/, "").replace(/-root$/, "").replace(/_/g, ".") : "")
+          (pageId
+            ? pageId
+                .replace(/^gpage-/, "")
+                .replace(/-root$/, "")
+                .replace(/_/g, ".")
+            : "")
         ).toLowerCase();
 
         const globalSnap = await db.query.globalSnapshots.findFirst({
@@ -398,12 +407,16 @@ export async function POST(request: Request) {
             beforeScreenshotUrl: body.change.beforeScreenshotUrl || null,
             afterScreenshotUrl: body.change.afterScreenshotUrl || null,
             aiExplanation:
-              body.change.aiExplanation || "Automated change detected by crawler.",
+              body.change.aiExplanation ||
+              "Automated change detected by crawler.",
             impact: body.change.impact || "medium",
             detectedAt: body.change.detectedAt || new Date().toISOString(),
           });
         } catch (vaultErr) {
-          console.warn("[DuePages] Global vault change persistence notice:", vaultErr);
+          console.warn(
+            "[DuePages] Global vault change persistence notice:",
+            vaultErr,
+          );
         }
 
         return NextResponse.json({ success: true });

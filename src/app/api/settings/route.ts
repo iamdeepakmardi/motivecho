@@ -3,6 +3,18 @@ import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { internalErrorResponse } from "@/lib/api/error";
+import { z } from "zod";
+
+export const dynamic = "force-dynamic";
+
+const patchSettingsSchema = z.object({
+  highImpactEmail: z.boolean().optional(),
+  weeklyDigestEmail: z.boolean().optional(),
+  competitorAddedEmail: z.boolean().optional(),
+  slackWebhookUrl: z.string().max(2048).nullable().optional(),
+  discordWebhookUrl: z.string().max(2048).nullable().optional(),
+});
 
 export interface NotificationSettings {
   highImpactEmail: boolean;
@@ -67,11 +79,7 @@ export async function GET(request: Request) {
       data: settingsData,
     });
   } catch (error) {
-    console.error("GET /api/settings error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch settings" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch settings");
   }
 }
 
@@ -83,7 +91,15 @@ export async function PATCH(request: Request) {
     }
 
     const userId = session.user.id;
-    const body = (await request.json().catch(() => ({}))) as Partial<NotificationSettings>;
+    const rawBody = await request.json().catch(() => ({}));
+    const parseRes = patchSettingsSchema.safeParse(rawBody);
+    if (!parseRes.success) {
+      return NextResponse.json(
+        { success: false, error: parseRes.error.issues[0]?.message || "Invalid settings data" },
+        { status: 400 },
+      );
+    }
+    const body = parseRes.data;
 
     const patch: Partial<typeof schema.userNotificationSettings.$inferInsert> = {
       ...(body.highImpactEmail !== undefined && {
@@ -135,10 +151,6 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ success: true, message: "Settings saved." });
   } catch (error) {
-    console.error("PATCH /api/settings error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to save settings" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to save settings");
   }
 }

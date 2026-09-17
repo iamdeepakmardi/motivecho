@@ -5,10 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "build:cf": "opennextjs-cloudflare build",
-    "deploy": "opennextjs-cloudflare build && wrangler deploy",
     "deploy:crawler": "cd workers/crawler && wrangler deploy --config ./wrangler.toml",
-    "deploy:all": "npm run deploy && npm run deploy:crawler",
     "start": "next start",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",

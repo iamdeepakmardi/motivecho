@@ -10,6 +10,9 @@ import { verifyPassword } from "@/lib/auth/password";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { isSuperAdminUser } from "@/lib/auth/server";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -44,7 +47,8 @@ export async function POST(request: Request) {
             .insert(schema.organizations)
             .values({
               id: orgId,
-              name: demoRole === "admin" ? "Executive Workspace" : "Demo Workspace",
+              name:
+                demoRole === "admin" ? "Executive Workspace" : "Demo Workspace",
               tier: "pro",
             })
             .onConflictDoNothing();
@@ -84,15 +88,26 @@ export async function POST(request: Request) {
       const normalizedEmail = email.toLowerCase().trim();
 
       // Platform Superadmin Secret Authentication Check
-      const configuredSuperAdminEmail = (process.env.SUPERADMIN_EMAIL || "").trim().toLowerCase();
+      const configuredSuperAdminEmail = (process.env.SUPERADMIN_EMAIL || "")
+        .trim()
+        .toLowerCase();
       const configuredSuperAdminPassword = process.env.SUPERADMIN_PASSWORD;
       let isSecretSuperAdmin = false;
 
-      if (configuredSuperAdminEmail && normalizedEmail === configuredSuperAdminEmail) {
-        if (configuredSuperAdminPassword && password === configuredSuperAdminPassword) {
+      if (
+        configuredSuperAdminEmail &&
+        normalizedEmail === configuredSuperAdminEmail
+      ) {
+        if (
+          configuredSuperAdminPassword &&
+          password === configuredSuperAdminPassword
+        ) {
           isSecretSuperAdmin = true;
         } else if (process.env.SUPERADMIN_PASSWORD_HASH) {
-          isSecretSuperAdmin = await verifyPassword(password, process.env.SUPERADMIN_PASSWORD_HASH);
+          isSecretSuperAdmin = await verifyPassword(
+            password,
+            process.env.SUPERADMIN_PASSWORD_HASH,
+          );
         }
       }
 
@@ -142,7 +157,9 @@ export async function POST(request: Request) {
           }
         }
 
-        const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+        const supabase = (
+          await import("@/lib/supabase/admin")
+        ).getSupabaseAdmin();
         if (supabase) {
           try {
             await supabase.from("organizations").upsert(
@@ -184,7 +201,9 @@ export async function POST(request: Request) {
         }
 
         if (!foundUser) {
-          const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+          const supabase = (
+            await import("@/lib/supabase/admin")
+          ).getSupabaseAdmin();
           if (supabase) {
             try {
               const { data } = await supabase
@@ -220,7 +239,10 @@ export async function POST(request: Request) {
 
         if (foundUser.status === "suspended") {
           return NextResponse.json(
-            { success: false, error: "This account has been suspended. Please contact support." },
+            {
+              success: false,
+              error: "This account has been suspended. Please contact support.",
+            },
             { status: 403 },
           );
         }
@@ -299,9 +321,6 @@ export async function POST(request: Request) {
 
     return response;
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Authentication failed";
-    console.error("POST /api/auth/login error:", error);
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return internalErrorResponse(error, "Authentication failed");
   }
 }

@@ -8,32 +8,44 @@ import {
   uuid,
   varchar,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // Organizations / Multi-tenant workspaces
-export const organizations = pgTable("organizations", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  tier: varchar("tier", { length: 32 }).notNull().default("free"), // "free" | "pro"
-  status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "suspended"
-  maxCompetitorsLimit: integer("max_competitors_limit"),
-  vaultUnlockedUntil: timestamp("vault_unlocked_until", { withTimezone: true }),
-  dodoCustomerId: text("dodo_customer_id"),
-  dodoSubscriptionId: text("dodo_subscription_id"),
-  subscriptionStatus: varchar("subscription_status", { length: 32 })
-    .notNull()
-    .default("free"), // "free" | "active" | "on_hold" | "cancelled" | "expired"
-  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
-  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
-  industry: text("industry"),
-  onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const organizations = pgTable(
+  "organizations",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    tier: varchar("tier", { length: 32 }).notNull().default("free"), // "free" | "pro"
+    status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "suspended"
+    maxCompetitorsLimit: integer("max_competitors_limit"),
+    vaultUnlockedUntil: timestamp("vault_unlocked_until", {
+      withTimezone: true,
+    }),
+    dodoCustomerId: text("dodo_customer_id"),
+    dodoSubscriptionId: text("dodo_subscription_id"),
+    subscriptionStatus: varchar("subscription_status", { length: 32 })
+      .notNull()
+      .default("free"), // "free" | "active" | "on_hold" | "cancelled" | "expired"
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+    industry: text("industry"),
+    onboardingCompleted: boolean("onboarding_completed")
+      .notNull()
+      .default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("orgs_dodo_customer_idx").on(table.dodoCustomerId),
+    index("orgs_status_tier_idx").on(table.status, table.tier),
+  ],
+);
 
 // Users
 export const users = pgTable(
@@ -68,6 +80,7 @@ export const users = pgTable(
     index("users_org_idx").on(table.orgId),
     index("users_email_idx").on(table.email),
     index("users_reset_token_idx").on(table.resetPasswordToken),
+    index("users_email_verif_token_idx").on(table.emailVerificationToken),
   ],
 );
 
@@ -161,7 +174,10 @@ export const competitorPages = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [index("comp_page_idx").on(table.competitorId)],
+  (table) => [
+    index("comp_page_idx").on(table.competitorId),
+    index("comp_page_comp_status_idx").on(table.competitorId, table.status),
+  ],
 );
 
 // Crawl Runs / Execution Telemetry
@@ -210,6 +226,7 @@ export const snapshots = pgTable(
   (table) => [
     index("snapshots_page_idx").on(table.competitorPageId),
     index("snapshots_created_at_idx").on(table.createdAt),
+    index("snapshots_crawl_run_idx").on(table.crawlRunId),
   ],
 );
 
@@ -254,6 +271,12 @@ export const changes = pgTable(
     index("changes_impact_idx").on(table.impact),
     index("changes_threat_score_idx").on(table.threatScore),
     index("changes_detected_idx").on(table.detectedAt),
+    index("changes_comp_page_idx").on(table.competitorPageId),
+    index("changes_snapshot_idx").on(table.snapshotId),
+    index("changes_comp_detected_desc_idx").on(
+      table.competitorId,
+      table.detectedAt,
+    ),
   ],
 );
 
@@ -308,6 +331,7 @@ export const alerts = pgTable(
     index("alerts_org_idx").on(table.orgId),
     index("alerts_comp_idx").on(table.competitorId),
     index("alerts_read_idx").on(table.read),
+    index("alerts_change_idx").on(table.changeId),
   ],
 );
 
@@ -363,7 +387,7 @@ export const monitoringJobs = pgTable(
     status: varchar("status", { length: 32 }).notNull().default("active"), // "active" | "paused" | "error"
   },
   (table) => [
-    index("monitoring_jobs_comp_idx").on(table.competitorId),
+    uniqueIndex("monitoring_jobs_comp_uidx").on(table.competitorId),
     index("monitoring_jobs_status_next_scan_idx").on(
       table.status,
       table.nextScanAt,
@@ -461,7 +485,9 @@ export const globalDomainPages = pgTable(
     domain: text("domain").notNull(), // "stripe.com"
     url: text("url").notNull(),
     path: text("path").notNull().default("/"),
-    pageType: varchar("page_type", { length: 64 }).notNull().default("homepage"),
+    pageType: varchar("page_type", { length: 64 })
+      .notNull()
+      .default("homepage"),
     discoveredVia: varchar("discovered_via", { length: 32 })
       .notNull()
       .default("sitemap"), // "sitemap" | "navigation" | "manual"
@@ -508,6 +534,7 @@ export const auditLogs = pgTable(
     index("audit_logs_org_idx").on(table.orgId),
     index("audit_logs_action_idx").on(table.action),
     index("audit_logs_created_idx").on(table.createdAt),
+    index("audit_logs_user_idx").on(table.userId),
   ],
 );
 
@@ -548,4 +575,3 @@ export const billingTransactions = pgTable(
     index("billing_txn_sub_idx").on(table.dodoSubscriptionId),
   ],
 );
-

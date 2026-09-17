@@ -131,6 +131,7 @@ export async function executeCrawl(
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9", // 2C: suppress geo-personalised content
       },
+      signal: AbortSignal.timeout(10000),
     });
     httpStatus = res.status;
     // 2A: Treat rate-limiting and server errors as "no data" — do NOT hash error pages
