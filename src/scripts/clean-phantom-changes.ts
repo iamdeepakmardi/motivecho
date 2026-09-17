@@ -24,7 +24,11 @@ import { createClient } from "@supabase/supabase-js";
 // -------------------------------------------------------------------------
 // Config
 // -------------------------------------------------------------------------
-const DRY_RUN = process.env.DRY_RUN !== "false";
+const DRY_RUN =
+  process.env.DRY_RUN !== "false" &&
+  !process.argv.includes("--no-dry-run") &&
+  !process.argv.includes("--execute");
+// Shorthand: `ts-node script.ts --dry-run` (default) or `ts-node script.ts --execute` / `DRY_RUN=false`
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 // Max age of change records to inspect (default: 30 days)
@@ -32,12 +36,24 @@ const MAX_AGE_DAYS = Number(process.env.MAX_AGE_DAYS || 30);
 
 /** Ephemeral patterns in change text that indicate a phantom diff */
 const EPHEMERAL_PATTERNS: RegExp[] = [
+  // Phase 1 patterns
   /updated?\s+\d+\s+(?:second|minute|hour|day|week|month)s?\s+ago/i,
   /last\s+updated\s+(?:on\s+)?[\w,\s]+\d{4}/i,
   /(?:©|copyright)\s+\d{4}(?:[-–]\d{4})?/i,
   /cookie\s+(?:consent|banner|notice|policy)/i,
   /accept\s+(?:all\s+)?cookies/i,
   /gdpr|privacy\s+policy\s+updated/i,
+  // Phase 2: extended timestamp patterns (Block 1E)
+  /\bQ[1-4]\s+\d{4}\b/i, // "Q3 2026 Roadmap"
+  /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}\b/i, // "September 2026"
+  /\bVersion\s+[\d.]+(?:\s*[-–]\s*[\w\s]+\d{4})?\b/i, // "Version 3.2.1 — Aug 2026"
+  /\bv\d+\.\d+(?:\.\d+)?\b/i, // version strings like "v2.1.0"
+  /\bjoin\s+[\d,\.]+[km+]*\s+(?:teams?|users?|companies|customers)\b/i, // "Join 50,000+ teams"
+  // Phase 2: social proof / geo noise
+  /\b(?:g2|capterra|trustpilot)\s+(?:rating|stars?|reviews?)/i,
+  /\b(?:intercom|zendesk|tidio|freshdesk|helpscout)\b/i, // chat widget content
+  /nonce="[^"]*"/i, // CSP nonce rotation
+  /radix-:|headlessui-|floating-ui-/i, // Radix/Headless UI volatile IDs
 ];
 
 /** Check if text difference is solely ephemeral / whitespace-only */
@@ -50,6 +66,23 @@ function isEphemeralOrWhitespaceDiff(before: string, after: string): boolean {
   // Check if the combined diff text matches ephemeral patterns
   const combinedDiff = `${normBefore} ${normAfter}`;
   return EPHEMERAL_PATTERNS.some((re) => re.test(combinedDiff));
+}
+
+/**
+ * Infrastructure-type guard: suppress changes where before/after snippets differ
+ * only in a small number of sitemap URL entries (<= 5 URL delta).
+ * These minor sitemap additions are tracked internally but shouldn't surface as
+ * high-visibility change records.
+ */
+function isMinorInfrastructureChange(
+  type: string,
+  before: string,
+  after: string,
+): boolean {
+  if (type !== "infrastructure") return false;
+  const countLocs = (text: string) => (text.match(/<loc>/gi) || []).length;
+  const delta = Math.abs(countLocs(after) - countLocs(before));
+  return delta <= 5;
 }
 
 /** Naive check: if before and after screenshot paths are identical or missing */
@@ -116,7 +149,13 @@ async function main() {
       isIdenticalOrMissingScreenshots(
         change.before_screenshot_url,
         change.after_screenshot_url,
-      ) || isEphemeralOrWhitespaceDiff(change.before || "", change.after || "");
+      ) ||
+      isEphemeralOrWhitespaceDiff(change.before || "", change.after || "") ||
+      isMinorInfrastructureChange(
+        change.type || "",
+        change.before || "",
+        change.after || "",
+      );
 
     if (isPhantom) {
       phantomIds.push(change.id);

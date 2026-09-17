@@ -28,7 +28,10 @@ export function safeWaitUntil(
     promise
       .then(() => {})
       .catch((err) => {
-        console.warn(`[safeWaitUntil] Task "${taskName}" encountered error:`, err);
+        console.warn(
+          `[safeWaitUntil] Task "${taskName}" encountered error:`,
+          err,
+        );
       }),
     timeoutPromise,
   ]).finally(() => {

@@ -33,7 +33,10 @@ export async function captureScreenshot(
         timeout: 15000,
       });
     } catch (navErr) {
-      console.warn("[Crawler] Page goto warning, proceeding with loaded DOM:", navErr);
+      console.warn(
+        "[Crawler] Page goto warning, proceeding with loaded DOM:",
+        navErr,
+      );
     }
 
     const captureResult = await prepareAndCaptureScreenshot(page, {
@@ -93,7 +96,8 @@ export async function executeCrawl(
     // Only capture a screenshot if the content actually changed AND browser is available
     // Note: raw XML/text in browser is not visually rich — we still do it for visual evidence
     let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
-    const isChangedOrInitial = !job.previousHash || job.previousHash !== sha256Hash;
+    const isChangedOrInitial =
+      !job.previousHash || job.previousHash !== sha256Hash;
     if (isChangedOrInitial && captureScreenshotIfChanged && env.BROWSER) {
       try {
         const capture = await captureScreenshot(job.url, env);
@@ -103,7 +107,14 @@ export async function executeCrawl(
       }
     }
 
-    return { rawHtml, cleanText, sha256Hash, screenshotBuffer, httpStatus, usedBrowser: false };
+    return {
+      rawHtml,
+      cleanText,
+      sha256Hash,
+      screenshotBuffer,
+      httpStatus,
+      usedBrowser: false,
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -116,12 +127,39 @@ export async function executeCrawl(
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
         Accept:
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9", // 2C: suppress geo-personalised content
       },
     });
     httpStatus = res.status;
-    rawHtml = await res.text();
+    // 2A: Treat rate-limiting and server errors as "no data" — do NOT hash error pages
+    if (res.status === 429 || res.status >= 500) {
+      console.warn(
+        `[Crawler] HTTP ${res.status} for ${job.url} — treating as no-data, keeping previous hash.`,
+      );
+      rawHtml = "";
+    } else if (res.ok || res.status === 304) {
+      rawHtml = await res.text();
+    }
   } catch (fetchErr) {
-    console.warn("[Crawler] Fast HTTP fetch notice, fallback to browser:", fetchErr);
+    console.warn(
+      "[Crawler] Fast HTTP fetch notice, fallback to browser:",
+      fetchErr,
+    );
+  }
+
+  // 2B: Preserve previous hash when no meaningful content was fetched
+  if (!rawHtml && job.previousHash) {
+    console.log(
+      `[Crawler] Empty body for ${job.url} — preserving previous hash, no diff triggered.`,
+    );
+    return {
+      rawHtml: "",
+      cleanText: "",
+      sha256Hash: job.previousHash,
+      screenshotBuffer: undefined,
+      httpStatus,
+      usedBrowser: false,
+    };
   }
 
   // Normalize content using unified edge-safe normalizer — identical logic to
@@ -134,7 +172,8 @@ export async function executeCrawl(
   let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
   let usedBrowser = false;
 
-  const isChangedOrInitial = !job.previousHash || job.previousHash !== sha256Hash;
+  const isChangedOrInitial =
+    !job.previousHash || job.previousHash !== sha256Hash;
   if (isChangedOrInitial && captureScreenshotIfChanged && env.BROWSER) {
     try {
       usedBrowser = true;

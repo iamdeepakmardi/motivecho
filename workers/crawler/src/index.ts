@@ -40,10 +40,7 @@ export async function executeDiffJob(
 ): Promise<void> {
   let supabase: ReturnType<typeof createClient> | null = null;
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
-    supabase = createClient(
-      env.SUPABASE_URL,
-      env.SUPABASE_SERVICE_ROLE_KEY,
-    );
+    supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
   }
   const bucketName = env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
 
@@ -53,7 +50,9 @@ export async function executeDiffJob(
   // SHORT-CIRCUIT: sitemap / robots — no Gemini AI, just infrastructure snapshot
   // ---------------------------------------------------------------------------
   if (job.pageType === "sitemap" || job.pageType === "robots") {
-    console.log(`[Diff] Infrastructure page (${job.pageType}) — skipping AI, recording snapshot for ${job.url}`);
+    console.log(
+      `[Diff] Infrastructure page (${job.pageType}) — skipping AI, recording snapshot for ${job.url}`,
+    );
 
     // Fetch raw text of current version to count URL changes in sitemaps
     let currentRawText = "";
@@ -67,9 +66,10 @@ export async function executeDiffJob(
     }
 
     // Count URLs in sitemap (rough diff signal for the change title)
-    const urlCount = job.pageType === "sitemap"
-      ? (currentRawText.match(/<loc>/gi) || []).length
-      : 0;
+    const urlCount =
+      job.pageType === "sitemap"
+        ? (currentRawText.match(/<loc>/gi) || []).length
+        : 0;
 
     // Fetch previous snapshot text for comparison
     let previousRawText = "";
@@ -78,15 +78,24 @@ export async function executeDiffJob(
       try {
         const prevRes = await fetch(
           `${env.API_BASE_URL}/api/internal/crawler/due-pages?previousSnapshot=1&pageId=${encodeURIComponent(job.pageId)}&domain=${encodeURIComponent(job.domain || "")}`,
-          { headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}` }, signal: AbortSignal.timeout(6000) },
+          {
+            headers: {
+              Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+            },
+            signal: AbortSignal.timeout(6000),
+          },
         );
         if (prevRes.ok) {
-          const prevBody = (await prevRes.json()) as { success: boolean; data?: { text: string } };
+          const prevBody = (await prevRes.json()) as {
+            success: boolean;
+            data?: { text: string };
+          };
           if (prevBody.success && prevBody.data) {
             previousRawText = prevBody.data.text || "";
-            prevUrlCount = job.pageType === "sitemap"
-              ? (previousRawText.match(/<loc>/gi) || []).length
-              : 0;
+            prevUrlCount =
+              job.pageType === "sitemap"
+                ? (previousRawText.match(/<loc>/gi) || []).length
+                : 0;
           }
         }
       } catch {}
@@ -102,16 +111,20 @@ export async function executeDiffJob(
     if (env.API_BASE_URL) {
       const changeId = `change-${Date.now()}-${job.pageId}`;
       const urlDelta = urlCount - prevUrlCount;
-      const changeTitle = job.pageType === "sitemap"
-        ? `${job.competitorName} sitemap updated${urlDelta !== 0 ? ` (${urlDelta > 0 ? "+" : ""}${urlDelta} URLs)` : ""}`
-        : `${job.competitorName} robots.txt updated`;
+      const changeTitle =
+        job.pageType === "sitemap"
+          ? `${job.competitorName} sitemap updated${urlDelta !== 0 ? ` (${urlDelta > 0 ? "+" : ""}${urlDelta} URLs)` : ""}`
+          : `${job.competitorName} robots.txt updated`;
 
       // Save snapshot via internal API so future diffs compare against new state
       const isGlobalVault = job.competitorId.startsWith("vault-");
       if (isGlobalVault) {
         await fetch(`${env.API_BASE_URL}/api/internal/vault`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`, "Content-Type": "application/json" },
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({
             type: "snapshot",
             domain: job.domain,
@@ -133,7 +146,10 @@ export async function executeDiffJob(
         // Record infrastructure change in vault
         await fetch(`${env.API_BASE_URL}/api/internal/vault`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`, "Content-Type": "application/json" },
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({
             type: "change",
             domain: job.domain,
@@ -159,8 +175,16 @@ export async function executeDiffJob(
         // Tenant: update page hash and snapshot only
         await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
           method: "PATCH",
-          headers: { Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ pageId: job.pageId, currentHash: job.currentHash, hasChange: true, screenshotUrl: job.currentScreenshotUrl }),
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            pageId: job.pageId,
+            currentHash: job.currentHash,
+            hasChange: true,
+            screenshotUrl: job.currentScreenshotUrl,
+          }),
           signal: AbortSignal.timeout(6000),
         }).catch(() => {});
       }
@@ -324,7 +348,8 @@ export async function executeDiffJob(
   const removedLines: string[] = [];
 
   /** High-intent pricing/plan keywords that always warrant AI analysis */
-  const HIGH_INTENT_RE = /[\$€£₹]|\bpric(?:ing|e|es)\b|\bplan\b|\btier\b|\bmonth\b|\byear\b|\bannual\b|\bfree\b|\benterprise\b|\bpro\b|\bstarter\b/i;
+  const HIGH_INTENT_RE =
+    /[\$€£₹]|\bpric(?:ing|e|es)\b|\bplan\b|\btier\b|\bmonth\b|\byear\b|\bannual\b|\bfree\b|\benterprise\b|\bpro\b|\bstarter\b/i;
 
   if (previousText && currentText) {
     // Split on newlines (the delimiter used by normalizeHtml) rather than sentence periods
@@ -350,7 +375,9 @@ export async function executeDiffJob(
     // If >97% of tokens are shared AND no high-intent pricing keywords changed, skip AI.
     const prevTokens = new Set(previousText.toLowerCase().split(/\s+/));
     const currTokens = new Set(currentText.toLowerCase().split(/\s+/));
-    const intersection = [...prevTokens].filter((t) => currTokens.has(t)).length;
+    const intersection = [...prevTokens].filter((t) =>
+      currTokens.has(t),
+    ).length;
     const union = new Set([...prevTokens, ...currTokens]).size;
     const jaccardSimilarity = union > 0 ? intersection / union : 1;
 
@@ -364,6 +391,60 @@ export async function executeDiffJob(
         `[Diff] Suppressing negligible copy flux for ${job.url} — Jaccard similarity ${(jaccardSimilarity * 100).toFixed(1)}%, no pricing keywords changed.`,
       );
       return;
+    }
+
+    // 4A: Structural-only diff guard — suppress if ALL added/removed lines are
+    // URLs, version strings, or long numeric IDs (likely deployment artifacts)
+    const URL_OR_VERSION_RE = /^(?:https?:\/\/\S+|v?\d+\.\d+[\d.]*|\d{10,})$/;
+    const structuralOnlyDiff =
+      addedLines.length > 0 &&
+      removedLines.length > 0 &&
+      addedLines.every((l) => URL_OR_VERSION_RE.test(l.trim())) &&
+      removedLines.every((l) => URL_OR_VERSION_RE.test(l.trim()));
+    if (structuralOnlyDiff && !diffHasHighIntent) {
+      console.log(
+        `[Diff] Suppressing structural-only diff (URLs/versions) for ${job.url}`,
+      );
+      return;
+    }
+
+    // 4B: Counter-change guard — suppress fuzzy user/team counter changes < 20% delta
+    const COUNTER_RE =
+      /\b(\d[\d,\.]*[KMBkm]?)\s*(users?|teams?|companies|customers)/gi;
+    function extractCounters(text: string): number[] {
+      const nums: number[] = [];
+      const re = new RegExp(COUNTER_RE.source, "gi");
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text)) !== null) {
+        const raw = m[1]
+          .replace(/,/g, "")
+          .replace(/k$/i, "000")
+          .replace(/m$/i, "000000")
+          .replace(/b$/i, "000000000");
+        nums.push(Number(raw));
+      }
+      return nums;
+    }
+    const isOnlyCounterChange =
+      addedLines.every((l) => COUNTER_RE.test(l)) &&
+      removedLines.every((l) => COUNTER_RE.test(l));
+    if (isOnlyCounterChange) {
+      const prevCounters = extractCounters(removedLines.join(" "));
+      const currCounters = extractCounters(addedLines.join(" "));
+      if (
+        prevCounters.length === currCounters.length &&
+        prevCounters.length > 0
+      ) {
+        const allSmall = prevCounters.every(
+          (p, i) => Math.abs(currCounters[i] - p) / (p || 1) < 0.2,
+        );
+        if (allSmall) {
+          console.log(
+            `[Diff] Suppressing counter-only change (<20% delta) for ${job.url}`,
+          );
+          return;
+        }
+      }
     }
   }
 
@@ -410,6 +491,12 @@ IMPORTANT NOISE FILTER: If the only changes are any of the following ephemeral /
 - Typewriter / animated text widget content
 - Chat widget greetings or status messages
 - A/B test variant copy that is minor phrasing only
+- Geo-personalised prices (same plan, different currency symbol or region price)
+- User/team/company counter updates < 20% change (e.g. "50K users" → "52K users")
+- Version number or build hash updates in footer or meta tags
+- Hreflang or locale link additions for new language markets
+- Social proof badge text changes (G2, Capterra star ratings, review counts)
+- Newly injected third-party chat or helpdesk widget markup (Intercom, Zendesk, Tidio, etc.)
 
 Return JSON only (no markdown):
 {"isMeaningfulChange":true,"title":"Short headline","type":"pricing|product|messaging|content","impact":"low|medium|high","aiExplanation":"Clear explanation","whyItMatters":"Strategic importance","competitiveImplication":"Impact on competition","recommendedAction":"Suggested counter-action","riskScoreDelta":5}`;
@@ -446,20 +533,17 @@ Return JSON only (no markdown):
         }
       }
     } catch (aiErr) {
-      console.warn(
-        "[Diff] Gemini call failed, using heuristic:",
-        aiErr,
-      );
+      console.warn("[Diff] Gemini call failed, using heuristic:", aiErr);
     }
   }
 
   // Heuristic fallback — only accept as a real change if there is enough substance
   // to avoid flood-of-noise when Gemini is unavailable.
   if (!aiOutput) {
-    const isPricing =
-      job.pageType === "pricing" || job.url.includes("pricing");
+    const isPricing = job.pageType === "pricing" || job.url.includes("pricing");
     const netDiffChars = [...addedLines, ...removedLines].join("").length;
-    const HIGH_INTENT_RE = /[\$€£₹]|\bpric(?:ing|e|es)\b|\bplan\b|\btier\b|\bmonth\b|\byear\b|\bannual\b|\bfree\b|\benterprise\b/i;
+    const HIGH_INTENT_RE =
+      /[\$€£₹]|\bpric(?:ing|e|es)\b|\bplan\b|\btier\b|\bmonth\b|\byear\b|\bannual\b|\bfree\b|\benterprise\b/i;
     const diffHasHighIntent =
       addedLines.some((l) => HIGH_INTENT_RE.test(l)) ||
       removedLines.some((l) => HIGH_INTENT_RE.test(l));
@@ -481,8 +565,7 @@ Return JSON only (no markdown):
       impact: isPricing ? "high" : "medium",
       aiExplanation: `${job.competitorName} made changes to their ${job.pageType} page on ${job.domain}.`,
       whyItMatters: "Competitor updated key customer-facing content.",
-      competitiveImplication:
-        "Monitor for positioning or pricing shifts.",
+      competitiveImplication: "Monitor for positioning or pricing shifts.",
       recommendedAction:
         "Review changes and update sales battlecards if needed.",
       riskScoreDelta: isPricing ? 8 : 3,
@@ -490,9 +573,7 @@ Return JSON only (no markdown):
   }
 
   if (!aiOutput.isMeaningfulChange) {
-    console.log(
-      `[Diff] AI determined no meaningful change for ${job.url}.`,
-    );
+    console.log(`[Diff] AI determined no meaningful change for ${job.url}.`);
     return;
   }
 
@@ -502,70 +583,79 @@ Return JSON only (no markdown):
 
     // 5a. Persist to Tenant DB (only for tenant competitors)
     if (!isGlobalVault) {
-      const changeRes = await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          type: "change",
-          change: {
-            id: changeId,
-            competitorId: job.competitorId,
-            competitorPageId: job.pageId,
-            type: aiOutput.type,
-            title: aiOutput.title,
-            before:
-              removedLines.slice(0, 5).join("\n") ||
-              previousText.slice(0, 300),
-            after:
-              addedLines.slice(0, 5).join("\n") ||
-              currentText.slice(0, 300),
-            beforeScreenshotUrl: previousScreenshotUrl,
-            afterScreenshotUrl: job.currentScreenshotUrl || null,
-            aiExplanation: aiOutput.aiExplanation,
-            whyItMatters: aiOutput.whyItMatters,
-            competitiveImplication: aiOutput.competitiveImplication,
-            recommendedAction: aiOutput.recommendedAction,
-            impact: aiOutput.impact,
-            sourceUrl: job.url,
-            reviewed: false,
-            detectedAt: new Date().toISOString(),
+      const changeRes = await fetch(
+        `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+            "Content-Type": "application/json",
           },
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
+          body: JSON.stringify({
+            type: "change",
+            change: {
+              id: changeId,
+              competitorId: job.competitorId,
+              competitorPageId: job.pageId,
+              type: aiOutput.type,
+              title: aiOutput.title,
+              before:
+                removedLines.slice(0, 5).join("\n") ||
+                previousText.slice(0, 300),
+              after:
+                addedLines.slice(0, 5).join("\n") || currentText.slice(0, 300),
+              beforeScreenshotUrl: previousScreenshotUrl,
+              afterScreenshotUrl: job.currentScreenshotUrl || null,
+              aiExplanation: aiOutput.aiExplanation,
+              whyItMatters: aiOutput.whyItMatters,
+              competitiveImplication: aiOutput.competitiveImplication,
+              recommendedAction: aiOutput.recommendedAction,
+              impact: aiOutput.impact,
+              sourceUrl: job.url,
+              reviewed: false,
+              detectedAt: new Date().toISOString(),
+            },
+          }),
+          signal: AbortSignal.timeout(10000),
+        },
+      );
 
       if (!changeRes.ok) {
-        throw new Error(`Failed to persist tenant change: HTTP ${changeRes.status}`);
+        throw new Error(
+          `Failed to persist tenant change: HTTP ${changeRes.status}`,
+        );
       }
 
       // Also persist updated tenant snapshot to schema.snapshots
-      const snapRes = await fetch(`${env.API_BASE_URL}/api/internal/crawler/due-pages`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          type: "snapshot",
-          snapshot: {
-            id: `snap-${Date.now()}-${job.pageId}`,
-            competitorPageId: job.pageId,
-            rawHtmlHash: job.currentHash,
-            cleanTextHash: job.currentHash,
-            storageUrlScreenshot: job.currentScreenshotUrl || null,
-            textContentSnippet: currentText, // up to 8000 chars
-            hasChange: true,
-            createdAt: new Date().toISOString(),
+      const snapRes = await fetch(
+        `${env.API_BASE_URL}/api/internal/crawler/due-pages`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+            "Content-Type": "application/json",
           },
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
+          body: JSON.stringify({
+            type: "snapshot",
+            snapshot: {
+              id: `snap-${Date.now()}-${job.pageId}`,
+              competitorPageId: job.pageId,
+              rawHtmlHash: job.currentHash,
+              cleanTextHash: job.currentHash,
+              storageUrlScreenshot: job.currentScreenshotUrl || null,
+              textContentSnippet: currentText, // up to 8000 chars
+              hasChange: true,
+              createdAt: new Date().toISOString(),
+            },
+          }),
+          signal: AbortSignal.timeout(10000),
+        },
+      );
 
       if (!snapRes.ok) {
-        throw new Error(`Failed to persist updated tenant snapshot: HTTP ${snapRes.status}`);
+        throw new Error(
+          `Failed to persist updated tenant snapshot: HTTP ${snapRes.status}`,
+        );
       }
     }
 
@@ -587,11 +677,9 @@ Return JSON only (no markdown):
           changeType: aiOutput.type,
           title: aiOutput.title,
           beforeSnippet:
-            removedLines.slice(0, 5).join("\n") ||
-            previousText.slice(0, 300),
+            removedLines.slice(0, 5).join("\n") || previousText.slice(0, 300),
           afterSnippet:
-            addedLines.slice(0, 5).join("\n") ||
-            currentText.slice(0, 300),
+            addedLines.slice(0, 5).join("\n") || currentText.slice(0, 300),
           beforeScreenshotUrl: previousScreenshotUrl,
           afterScreenshotUrl: job.currentScreenshotUrl || null,
           aiExplanation: aiOutput.aiExplanation,
@@ -633,7 +721,9 @@ Return JSON only (no markdown):
       });
 
       if (!snapRes.ok) {
-        throw new Error(`Failed to save updated Global Vault snapshot: HTTP ${snapRes.status}`);
+        throw new Error(
+          `Failed to save updated Global Vault snapshot: HTTP ${snapRes.status}`,
+        );
       }
     }
 
@@ -741,8 +831,10 @@ const crawlerWorker = {
     // Sort sitemap pages to the front — they are lightweight infrastructure checks
     // that should run before DOM pages to detect URL additions early in each cycle.
     duePages.sort((a, b) => {
-      const aIsSitemap = a.pageType === "sitemap" || a.pageType === "robots" ? 0 : 1;
-      const bIsSitemap = b.pageType === "sitemap" || b.pageType === "robots" ? 0 : 1;
+      const aIsSitemap =
+        a.pageType === "sitemap" || a.pageType === "robots" ? 0 : 1;
+      const bIsSitemap =
+        b.pageType === "sitemap" || b.pageType === "robots" ? 0 : 1;
       return aIsSitemap - bIsSitemap;
     });
 
@@ -1062,10 +1154,10 @@ const crawlerWorker = {
         !env.INTERNAL_API_SECRET ||
         authHeader !== `Bearer ${env.INTERNAL_API_SECRET}`
       ) {
-        return new Response(
-          JSON.stringify({ error: "Unauthorized" }),
-          { status: 401, headers: { "Content-Type": "application/json" } },
-        );
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
       }
 
       const payload = (await request.json()) as CrawlJobMessage;
@@ -1094,16 +1186,19 @@ const crawlerWorker = {
         !env.INTERNAL_API_SECRET ||
         authHeader !== `Bearer ${env.INTERNAL_API_SECRET}`
       ) {
-        return new Response(
-          JSON.stringify({ error: "Unauthorized" }),
-          { status: 401, headers: { "Content-Type": "application/json" } },
-        );
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
       }
 
       // 2. Check browser rendering binding
       if (!env.BROWSER) {
         return new Response(
-          JSON.stringify({ error: "Cloudflare Browser Rendering (BROWSER binding) not configured" }),
+          JSON.stringify({
+            error:
+              "Cloudflare Browser Rendering (BROWSER binding) not configured",
+          }),
           { status: 503, headers: { "Content-Type": "application/json" } },
         );
       }
@@ -1116,10 +1211,10 @@ const crawlerWorker = {
           fullPage?: boolean;
         };
       } catch {
-        return new Response(
-          JSON.stringify({ error: "Invalid JSON body" }),
-          { status: 400, headers: { "Content-Type": "application/json" } },
-        );
+        return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
       }
 
       const { url: targetUrl, width = 1440, fullPage = true } = payload;
@@ -1147,7 +1242,10 @@ const crawlerWorker = {
             timeout: 15000,
           });
         } catch (navErr) {
-          console.warn("[Screenshot] Page goto warning, proceeding with loaded DOM:", navErr);
+          console.warn(
+            "[Screenshot] Page goto warning, proceeding with loaded DOM:",
+            navErr,
+          );
         }
 
         // Execute robust full-page auto-scroll, lazy-load trigger, and screenshot capture
@@ -1178,8 +1276,8 @@ const crawlerWorker = {
         }
         if (browser) {
           await browser.close().catch(() => {});
+        }
       }
-    }
     }
 
     return new Response("Not Found", { status: 404 });

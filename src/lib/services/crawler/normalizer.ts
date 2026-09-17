@@ -11,14 +11,27 @@ export interface NormalizedPageContent {
 
 /** Decode common HTML entities without pulling in heavy external dependencies */
 function decodeHtmlEntities(str: string): string {
-  return str
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&#x2F;/g, "/");
+  return (
+    str
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&#x2F;/g, "/")
+      // Block 1D: Extended entity decoding for marketing copy
+      .replace(/&thinsp;|&#8201;/g, " ")
+      .replace(/&mdash;|&#8212;/g, "—")
+      .replace(/&ndash;|&#8211;/g, "–")
+      .replace(/&hellip;|&#8230;/g, "…")
+      .replace(/&trade;|&#8482;/g, "™")
+      .replace(/&reg;|&#174;/g, "®")
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, h) =>
+        String.fromCharCode(parseInt(h, 16)),
+      )
+  );
 }
 
 /**
@@ -42,17 +55,41 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
     };
   }
 
-  // Fast input clamping: 120KB is ample for landing page copy and guarantees <2ms CPU execution
-  const input = rawHtml.length > 120000 ? rawHtml.slice(0, 120000) : rawHtml;
+  // Block 1C: Unicode normalization — applied before any regex processing
+  // Eliminates byte-level hash divergence from invisible/composed characters
+  const input = (rawHtml.length > 120000 ? rawHtml.slice(0, 120000) : rawHtml)
+    .normalize("NFC") // Normalize composed/decomposed Unicode (café vs cafe+combining accent)
+    .replace(/[\u00AD]/g, "") // Soft hyphen (invisible, used in copy-pasted marketing text)
+    .replace(/[\u200B-\u200D\uFEFF]/g, "") // Zero-width space/joiner/non-joiner/BOM
+    .replace(/\u00A0/g, " "); // Non-breaking space → regular space (raw form; &nbsp; handled in entity decoder)
 
   // 1. Strip non-content, noise, and dynamic scripts/styles/svgs
   let text = input
+    // Block 1A: Metadata / SEO tags that rotate — strip BEFORE general <script> strip
+    .replace(
+      /<script\b[^>]*type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi,
+      "",
+    ) // JSON-LD (dateModified, @id URLs, offer prices)
+    .replace(
+      /<meta\b[^>]*(?:property|name)="(?:og:|twitter:|fb:)[^"]*"[^>]*>/gi,
+      "",
+    ) // OG / Twitter / FB meta (CDN-signed image URLs)
+    .replace(
+      /<link\b[^>]*rel="(?:canonical|alternate|preload|prefetch|modulepreload|dns-prefetch|preconnect|manifest|apple-touch-icon|shortcut icon)[^"]*"[^>]*>/gi,
+      "",
+    ) // Canonical, hreflang, preload, prefetch, manifest links
+    // General noise strip
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "")
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
     .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
+    // Layer 3: Chat and support widget iframes/scripts (Intercom, Zendesk, Freshdesk, Tidio, etc.)
+    .replace(
+      /<[a-z]+\b[^>]*(?:zendesk|freshdesk|tidio|helpscout|zopim|tawkto|livechat)[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    )
     // Ephemeral cookie / chat / analytics widgets — full element strip
     .replace(
       /<div\b[^>]*(?:onetrust|cookie|intercom|drift|hubspot|crisp|chatbot|gdpr)[^>]*>[\s\S]*?<\/div>/gi,
@@ -75,6 +112,20 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
     // data-testid cookie selectors
     .replace(
       /<[a-z]+\b[^>]*\bdata-testid="[^"]*cookie[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    );
+
+  // Block 1B: Strip volatile attribute values from remaining tags
+  // (attribute names stay so structure is preserved; only the rotating values are removed)
+  text = text
+    .replace(/\s+nonce="[^"]*"/gi, "")
+    .replace(
+      /\s+data-(?:hydration|react|session|visitor|nonce|state)[^=]*="[^"]*"/gi,
+      "",
+    )
+    .replace(/\s+id="(?:radix-|headlessui-|floating-ui-)[^"]*"/gi, "")
+    .replace(
+      /\s+style="[^"]*(?:animation|transform|opacity|transition)[^"]*"/gi,
       "",
     );
 
@@ -125,14 +176,15 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
     )
     .replace(/<[^>]+>/g, " ");
 
-  // 6. Normalize whitespace, scrub ephemeral timestamp patterns, and deduplicate consecutive lines
+  // 6. Normalize whitespace, scrub ephemeral timestamp/counter patterns, and deduplicate consecutive lines
   const cleanLines = text
     .split("\n")
     .map((line) => decodeHtmlEntities(line).replace(/\s+/g, " ").trim())
     .filter((line) => line.length > 0)
-    // Strip ephemeral timestamp patterns that rotate every render cycle
+    // Block 1E: Strip ephemeral timestamp and counter patterns
     .map((line) =>
       line
+        // Existing patterns
         .replace(
           /\bupdated?\s+\d+\s+(?:second|minute|hour|day|week|month)s?\s+ago\b/gi,
           "",
@@ -140,6 +192,27 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
         .replace(/\blast\s+updated\s+(?:on\s+)?[\w,\s]+\d{4}\b/gi, "")
         .replace(/\b(?:©|copyright)\s+\d{4}(?:[-–]\d{4})?\b/gi, "")
         .replace(/\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/g, "") // short date strings
+        // NEW: Extended timestamp patterns
+        .replace(/\bQ[1-4]\s+\d{4}\b/gi, "") // "Q3 2026 Roadmap"
+        .replace(
+          /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}\b/gi,
+          "",
+        ) // "September 2026"
+        .replace(/\bVersion\s+[\d.]+(?:\s*[-–]\s*[\w\s]+\d{4})?\b/gi, "") // "Version 3.2.1 — Aug 2026"
+        .replace(/\b(?:added|new)\s+(?:this\s+week|recently|today)\b/gi, "") // "New ✨ — added this week"
+        .replace(
+          /\bjoin\s+[\d,\.]+[km+]*\s+(?:teams?|users?|companies|customers)\b/gi,
+          "",
+        ) // "Join 50,000+ teams"
+        .replace(
+          /[\d,\.]+[km+]*\s+(?:teams?|users?|companies|customers|businesses)\s+(?:trust|use|rely)/gi,
+          "",
+        )
+        .replace(/\bv\d+\.\d+(?:\.\d+)?\b/g, "") // version strings like "v2.1.0"
+        // Number normalization: strip digit-group separators so 10,000 (en-US) === 10.000 (de-DE)
+        .replace(/\b(\d{1,3})(?:[,\.](\d{3}))+\b/g, (match) =>
+          match.replace(/[,\.]/g, ""),
+        )
         .trim(),
     )
     .filter((line) => line.length > 0);
