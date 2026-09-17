@@ -25,6 +25,10 @@ function decodeHtmlEntities(str: string): string {
  * High-performance, edge-safe HTML normalization.
  * Consumes <2ms CPU time (well under Cloudflare Workers 10ms limit)
  * and avoids V8 heap exhaustion from large Cheerio DOM trees.
+ *
+ * Produces byte-for-byte identical output as workers/crawler/src/normalizer.ts
+ * so SHA-256 hashes are consistent between the Next.js frontend and the
+ * Cloudflare Worker crawler for the same source HTML.
  */
 export function normalizeHtml(rawHtml: string): NormalizedPageContent {
   if (!rawHtml) {
@@ -49,7 +53,30 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
     .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<div\b[^>]*(?:onetrust|cookie|intercom|drift|hubspot)[^>]*>[\s\S]*?<\/div>/gi, "");
+    // Ephemeral cookie / chat / analytics widgets — full element strip
+    .replace(
+      /<div\b[^>]*(?:onetrust|cookie|intercom|drift|hubspot|crisp|chatbot|gdpr)[^>]*>[\s\S]*?<\/div>/gi,
+      "",
+    )
+    // Live-region and modal overlays — source of animated captions, typewriter demos, alert tickers
+    .replace(/<[a-z]+\b[^>]*\baria-live\b[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    .replace(/<[a-z]+\b[^>]*\brole="alert"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    .replace(/<[a-z]+\b[^>]*\baria-modal="true"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    // Common third-party widget root IDs
+    .replace(
+      /<[a-z]+\b[^>]*\bid="(?:onetrust-banner-sdk|crisp-chatbox|intercom-lightweight-app)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    )
+    // Cookie banner class names
+    .replace(
+      /<[a-z]+\b[^>]*\bclass="[^"]*(?:cookie-banner|cookie-notice|gdpr-banner|consent-banner)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    )
+    // data-testid cookie selectors
+    .replace(
+      /<[a-z]+\b[^>]*\bdata-testid="[^"]*cookie[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    );
 
   // 2. Extract semantic headings (H1, H2, H3)
   const headings: string[] = [];
@@ -65,8 +92,12 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
 
   // 3. Extract pricing / plan blocks
   const pricingBlocks: string[] = [];
-  const pricingRegex = /<(?:div|section|article)[^>]*(?:pricing|price|plan|tier)[^>]*>([\s\S]*?)<\/(?:div|section|article)>/gi;
-  while ((match = pricingRegex.exec(text)) !== null && pricingBlocks.length < 8) {
+  const pricingRegex =
+    /<(?:div|section|article)[^>]*(?:pricing|price|plan|tier)[^>]*>([\s\S]*?)<\/(?:div|section|article)>/gi;
+  while (
+    (match = pricingRegex.exec(text)) !== null &&
+    pricingBlocks.length < 8
+  ) {
     const blockText = match[1]?.replace(/<[^>]+>/g, " ").trim();
     if (blockText) {
       const clean = decodeHtmlEntities(blockText).replace(/\s+/g, " ");
@@ -76,7 +107,8 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
 
   // 4. Extract CTA buttons / links
   const ctaButtons: string[] = [];
-  const ctaRegex = /<(?:button|a)[^>]*(?:class="[^"]*(?:btn|button|cta)[^"]*")[^>]*>([\s\S]*?)<\/(?:button|a)>/gi;
+  const ctaRegex =
+    /<(?:button|a)[^>]*(?:class="[^"]*(?:btn|button|cta)[^"]*")[^>]*>([\s\S]*?)<\/(?:button|a)>/gi;
   while ((match = ctaRegex.exec(text)) !== null && ctaButtons.length < 10) {
     const ctaText = match[1]?.replace(/<[^>]+>/g, " ").trim();
     if (ctaText) {
@@ -87,13 +119,29 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
 
   // 5. Convert block elements to line breaks
   text = text
-    .replace(/<(?:p|br|div|section|article|li|tr|h[1-6]|header|footer)\b[^>]*>/gi, "\n")
+    .replace(
+      /<(?:p|br|div|section|article|li|tr|h[1-6]|header|footer)\b[^>]*>/gi,
+      "\n",
+    )
     .replace(/<[^>]+>/g, " ");
 
-  // 6. Normalize whitespace and deduplicate identical consecutive lines
+  // 6. Normalize whitespace, scrub ephemeral timestamp patterns, and deduplicate consecutive lines
   const cleanLines = text
     .split("\n")
     .map((line) => decodeHtmlEntities(line).replace(/\s+/g, " ").trim())
+    .filter((line) => line.length > 0)
+    // Strip ephemeral timestamp patterns that rotate every render cycle
+    .map((line) =>
+      line
+        .replace(
+          /\bupdated?\s+\d+\s+(?:second|minute|hour|day|week|month)s?\s+ago\b/gi,
+          "",
+        )
+        .replace(/\blast\s+updated\s+(?:on\s+)?[\w,\s]+\d{4}\b/gi, "")
+        .replace(/\b(?:©|copyright)\s+\d{4}(?:[-–]\d{4})?\b/gi, "")
+        .replace(/\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/g, "") // short date strings
+        .trim(),
+    )
     .filter((line) => line.length > 0);
 
   const cleanText = cleanLines

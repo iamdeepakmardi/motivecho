@@ -2,6 +2,7 @@ import puppeteer from "@cloudflare/puppeteer";
 import { Env, CrawlJobMessage } from "./types";
 
 import { prepareAndCaptureScreenshot } from "./screenshot-capture";
+import { normalizeHtml } from "./normalizer";
 
 export interface CrawlResult {
   rawHtml: string;
@@ -123,25 +124,11 @@ export async function executeCrawl(
     console.warn("[Crawler] Fast HTTP fetch notice, fallback to browser:", fetchErr);
   }
 
-  // Clean and normalize content using fast edge-safe regex (<2ms CPU)
-  const cleanText = rawHtml
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
-    .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, "")
-    .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 30000);
-
-  // Compute SHA-256
-  const msgBuffer = new TextEncoder().encode(cleanText);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  const sha256Hash = hashArray
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  // Normalize content using unified edge-safe normalizer — identical logic to
+  // src/lib/services/crawler/normalizer.ts so both produce the same SHA-256.
+  const normalized = await normalizeHtml(rawHtml);
+  const cleanText = normalized.cleanText;
+  const sha256Hash = normalized.sha256Hash;
 
   // Phase 2: Diff-First - ONLY capture screenshot if hash changed (or initial crawl) AND browser is available
   let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
