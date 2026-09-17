@@ -138,7 +138,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.next();
     }
 
-    const adminHost = `admin.${host}`;
+    const baseHost = host.replace(/^www\./, ""); // strip "www." so admin.www.motivecho.com doesn't happen
+    const adminHost = `admin.${baseHost}`;
     const protocol = request.nextUrl.protocol || "http:";
     return NextResponse.redirect(
       new URL(`${protocol}//${adminHost}${pathname}${search}`),

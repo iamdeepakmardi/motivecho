@@ -36,8 +36,11 @@ export const Compare = ({
   autoplayDuration = 5000,
   onSliderChange,
 }: CompareProps) => {
-  const [internalPosition, setInternalPosition] = useState(initialSliderPercentage);
-  const position = controlledPosition !== undefined ? controlledPosition : internalPosition;
+  const [internalPosition, setInternalPosition] = useState(
+    initialSliderPercentage,
+  );
+  const position =
+    controlledPosition !== undefined ? controlledPosition : internalPosition;
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -51,15 +54,8 @@ export const Compare = ({
       setInternalPosition(percent);
       onSliderChange?.(percent);
     },
-    [onSliderChange]
+    [onSliderChange],
   );
-
-  // Sync internal position when initialSliderPercentage or controlledPosition changes
-  useEffect(() => {
-    if (controlledPosition !== undefined) {
-      setInternalPosition(controlledPosition);
-    }
-  }, [controlledPosition]);
 
   // Global pointer tracking when dragging is active
   useEffect(() => {
@@ -127,7 +123,7 @@ export const Compare = ({
       className={cn(
         "w-full relative overflow-hidden select-none rounded-2xl border border-neutral-200 bg-neutral-950 cursor-ew-resize touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500",
         isDragging && "cursor-ew-resize",
-        className
+        className,
       )}
     >
       {/* Second Item (Background / After state) */}
@@ -135,6 +131,7 @@ export const Compare = ({
         {secondContent ? (
           secondContent
         ) : (
+          /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={secondImage}
             alt="After change"
@@ -148,7 +145,7 @@ export const Compare = ({
       <div
         className={cn(
           "absolute inset-0 w-full h-full overflow-hidden select-none pointer-events-none",
-          firstContentClassName
+          firstContentClassName,
         )}
         style={{
           clipPath: `polygon(0 0, ${position}% 0, ${position}% 100%, 0 100%)`,
@@ -157,6 +154,7 @@ export const Compare = ({
         {firstContent ? (
           firstContent
         ) : (
+          /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={firstImage}
             alt="Before change"
@@ -184,7 +182,8 @@ export const Compare = ({
           <div
             className={cn(
               "pointer-events-auto absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white border-2 border-emerald-500 shadow-[0_4px_24px_rgba(0,0,0,0.5),0_0_18px_rgba(16,185,129,0.5)] flex items-center justify-center text-neutral-900 transition-transform duration-150 cursor-ew-resize select-none group",
-              (isDragging || isHovered) && "scale-110 ring-4 ring-emerald-500/30 border-emerald-400"
+              (isDragging || isHovered) &&
+                "scale-110 ring-4 ring-emerald-500/30 border-emerald-400",
             )}
           >
             <ChevronsLeftRight className="h-5 w-5 text-emerald-700 group-hover:text-emerald-600 transition-colors" />
@@ -193,7 +192,7 @@ export const Compare = ({
             <div
               className={cn(
                 "absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-neutral-900/95 border border-emerald-500/40 text-emerald-300 text-[9px] font-mono font-bold tracking-wider uppercase shadow-xl pointer-events-none flex items-center gap-1 transition-opacity duration-200 whitespace-nowrap",
-                isDragging || isHovered ? "opacity-100" : "opacity-90"
+                isDragging || isHovered ? "opacity-100" : "opacity-90",
               )}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -210,4 +209,3 @@ export const Compare = ({
     </div>
   );
 };
-
