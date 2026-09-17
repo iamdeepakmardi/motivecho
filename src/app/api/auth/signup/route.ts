@@ -12,6 +12,9 @@ import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { hashPassword } from "@/lib/auth/password";
 import { sendVerificationEmail } from "@/lib/services/email/resend";
 import { randomBytes } from "crypto";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const signupSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -139,14 +142,12 @@ export async function POST(request: Request) {
 
           if (!userErr) {
             provisioned = true;
-            await supabase
-              .from("user_notification_settings")
-              .insert({
-                user_id: userId,
-                high_impact_email: true,
-                weekly_digest_email: true,
-                competitor_added_email: true,
-              });
+            await supabase.from("user_notification_settings").insert({
+              user_id: userId,
+              high_impact_email: true,
+              weekly_digest_email: true,
+              competitor_added_email: true,
+            });
           } else {
             console.error("[Signup] Supabase user insert error:", userErr);
           }
@@ -214,7 +215,8 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Failed to provision account database records. Please try again.",
+          error:
+            "Failed to provision account database records. Please try again.",
         },
         { status: 500 },
       );
@@ -254,11 +256,6 @@ export async function POST(request: Request) {
 
     return response;
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Signup failed";
-    console.error("POST /api/auth/signup error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Signup failed");
   }
 }

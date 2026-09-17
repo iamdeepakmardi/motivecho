@@ -5,6 +5,9 @@ import { eq, and, gt } from "drizzle-orm";
 import { hashPassword } from "@/lib/auth/password";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { recordAuditLog } from "@/lib/services/audit";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const resetSchema = z.object({
   token: z.string().min(10, "Valid reset token required"),
@@ -150,11 +153,6 @@ export async function POST(request: Request) {
       message: "Password has been reset successfully. You can now sign in.",
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Reset failed";
-    console.error("POST /api/auth/reset-password error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Reset failed");
   }
 }

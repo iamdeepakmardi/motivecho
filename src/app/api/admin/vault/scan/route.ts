@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { runCompetitorCrawl } from "@/lib/services/crawler/engine";
 import { requireAdmin } from "@/lib/auth/server";
-import { handleAuthError } from "@/lib/api/errors";
+import { adminErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -63,12 +65,6 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    const authError = handleAuthError(error);
-    if (authError) return authError;
-    console.error("POST /api/admin/vault/scan error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to complete domain scan" },
-      { status: 500 },
-    );
+    return adminErrorResponse(error, "Failed to complete domain scan");
   }
 }

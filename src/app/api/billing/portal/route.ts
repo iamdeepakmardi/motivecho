@@ -3,6 +3,9 @@ import { getServerSession } from "@/lib/auth/server";
 import { createCustomerPortalSession } from "@/lib/payments/dodo";
 import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq } from "drizzle-orm";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -30,7 +33,10 @@ export async function POST(request: Request) {
           customerId = org.dodo_customer_id;
         }
       } catch (sbErr) {
-        console.warn("[Billing Portal] Supabase customer lookup notice:", sbErr);
+        console.warn(
+          "[Billing Portal] Supabase customer lookup notice:",
+          sbErr,
+        );
       }
     }
 
@@ -69,14 +75,9 @@ export async function POST(request: Request) {
       },
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to create Dodo customer portal session";
-    console.error("[POST /api/billing/portal] Error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
+    return internalErrorResponse(
+      error,
+      "Failed to create Dodo customer portal session",
     );
   }
 }

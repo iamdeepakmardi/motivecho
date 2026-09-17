@@ -7,6 +7,9 @@ import { getReports } from "@/lib/services/reports";
 import { getInsights } from "@/lib/services/insights";
 import { getMonitoringJobs } from "@/lib/services/monitoring";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/bootstrap
@@ -31,39 +34,33 @@ export async function GET(request: Request) {
     const data = await MemoryCache.getOrSet(
       cacheKey,
       async () => {
-        const [
-          competitors,
-          changes,
-          alerts,
-          reports,
-          insights,
-          jobs,
-        ] = await Promise.all([
-          getCompetitors(orgId).catch((err) => {
-            console.warn("[Bootstrap] getCompetitors fallback:", err);
-            return [];
-          }),
-          getChanges(undefined, orgId).catch((err) => {
-            console.warn("[Bootstrap] getChanges fallback:", err);
-            return [];
-          }),
-          getAlerts(orgId).catch((err) => {
-            console.warn("[Bootstrap] getAlerts fallback:", err);
-            return [];
-          }),
-          getReports(orgId).catch((err) => {
-            console.warn("[Bootstrap] getReports fallback:", err);
-            return [];
-          }),
-          getInsights(orgId).catch((err) => {
-            console.warn("[Bootstrap] getInsights fallback:", err);
-            return [];
-          }),
-          getMonitoringJobs(orgId).catch((err) => {
-            console.warn("[Bootstrap] getMonitoringJobs fallback:", err);
-            return [];
-          }),
-        ]);
+        const [competitors, changes, alerts, reports, insights, jobs] =
+          await Promise.all([
+            getCompetitors(orgId).catch((err) => {
+              console.warn("[Bootstrap] getCompetitors fallback:", err);
+              return [];
+            }),
+            getChanges(undefined, orgId).catch((err) => {
+              console.warn("[Bootstrap] getChanges fallback:", err);
+              return [];
+            }),
+            getAlerts(orgId).catch((err) => {
+              console.warn("[Bootstrap] getAlerts fallback:", err);
+              return [];
+            }),
+            getReports(orgId).catch((err) => {
+              console.warn("[Bootstrap] getReports fallback:", err);
+              return [];
+            }),
+            getInsights(orgId).catch((err) => {
+              console.warn("[Bootstrap] getInsights fallback:", err);
+              return [];
+            }),
+            getMonitoringJobs(orgId).catch((err) => {
+              console.warn("[Bootstrap] getMonitoringJobs fallback:", err);
+              return [];
+            }),
+          ]);
 
         return {
           competitors,
@@ -91,10 +88,9 @@ export async function GET(request: Request) {
 
     return response;
   } catch (error) {
-    console.error("GET /api/bootstrap error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to load dashboard bootstrap state" },
-      { status: 500 },
+    return internalErrorResponse(
+      error,
+      "Failed to load dashboard bootstrap state",
     );
   }
 }

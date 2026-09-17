@@ -5,6 +5,9 @@ import { addDays } from "date-fns";
 import { safeIsoStringOrNull } from "@/lib/utils";
 import { requireAdmin } from "@/lib/auth/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { adminErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export interface AdminUserVaultItem {
   id: string;
@@ -27,7 +30,9 @@ let runtimeUsers: AdminUserVaultItem[] = [
     orgName: "Personal Workspace",
     tier: "pro",
     isVaultUnlocked: true,
-    vaultUnlockedUntil: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365).toISOString(),
+    vaultUnlockedUntil: new Date(
+      Date.now() + 1000 * 60 * 60 * 24 * 365,
+    ).toISOString(),
   },
 ];
 
@@ -56,7 +61,8 @@ export async function GET(request: Request) {
           const list: AdminUserVaultItem[] = [];
           for (const org of orgs) {
             const isUnlocked = Boolean(
-              org.vault_unlocked_until && new Date(org.vault_unlocked_until) > new Date()
+              org.vault_unlocked_until &&
+              new Date(org.vault_unlocked_until) > new Date(),
             );
             const orgUsers = orgUsersMap.get(org.id) || [];
             if (orgUsers.length > 0) {
@@ -69,19 +75,26 @@ export async function GET(request: Request) {
                   orgName: org.name,
                   tier: org.tier,
                   isVaultUnlocked: isUnlocked,
-                  vaultUnlockedUntil: safeIsoStringOrNull(org.vault_unlocked_until),
+                  vaultUnlockedUntil: safeIsoStringOrNull(
+                    org.vault_unlocked_until,
+                  ),
                 });
               }
             } else {
               list.push({
                 id: `org-user-${org.id}`,
                 name: org.name,
-                email: "admin@" + org.name.toLowerCase().replace(/\s+/g, "") + ".com",
+                email:
+                  "admin@" +
+                  org.name.toLowerCase().replace(/\s+/g, "") +
+                  ".com",
                 orgId: org.id,
                 orgName: org.name,
                 tier: org.tier,
                 isVaultUnlocked: isUnlocked,
-                vaultUnlockedUntil: safeIsoStringOrNull(org.vault_unlocked_until),
+                vaultUnlockedUntil: safeIsoStringOrNull(
+                  org.vault_unlocked_until,
+                ),
               });
             }
           }
@@ -109,7 +122,8 @@ export async function GET(request: Request) {
           const list: AdminUserVaultItem[] = [];
           for (const org of orgs) {
             const isUnlocked = Boolean(
-              org.vaultUnlockedUntil && new Date(org.vaultUnlockedUntil) > new Date()
+              org.vaultUnlockedUntil &&
+              new Date(org.vaultUnlockedUntil) > new Date(),
             );
             if (org.users && org.users.length > 0) {
               for (const u of org.users) {
@@ -121,14 +135,19 @@ export async function GET(request: Request) {
                   orgName: org.name,
                   tier: org.tier,
                   isVaultUnlocked: isUnlocked,
-                  vaultUnlockedUntil: safeIsoStringOrNull(org.vaultUnlockedUntil),
+                  vaultUnlockedUntil: safeIsoStringOrNull(
+                    org.vaultUnlockedUntil,
+                  ),
                 });
               }
             } else {
               list.push({
                 id: `org-user-${org.id}`,
                 name: org.name,
-                email: "admin@" + org.name.toLowerCase().replace(/\s+/g, "") + ".com",
+                email:
+                  "admin@" +
+                  org.name.toLowerCase().replace(/\s+/g, "") +
+                  ".com",
                 orgId: org.id,
                 orgName: org.name,
                 tier: org.tier,
@@ -146,9 +165,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ success: true, data: runtimeUsers });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to fetch users";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to fetch users");
   }
 }
 
@@ -197,12 +214,16 @@ export async function POST(request: Request) {
 
     if (!targetOrgId) {
       return NextResponse.json(
-        { success: false, error: "Could not resolve organization for this user" },
+        {
+          success: false,
+          error: "Could not resolve organization for this user",
+        },
         { status: 400 },
       );
     }
 
-    const expiryDate = action === "grant" ? addDays(new Date(), durationDays) : null;
+    const expiryDate =
+      action === "grant" ? addDays(new Date(), durationDays) : null;
 
     // 1. Update in Supabase PostgREST
     if (supabase && targetOrgId) {
@@ -260,8 +281,6 @@ export async function POST(request: Request) {
       },
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to update vault access";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to update vault access");
   }
 }

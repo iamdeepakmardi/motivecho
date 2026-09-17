@@ -6,6 +6,9 @@ import { getCompetitors } from "@/lib/services/competitors";
 import { getChanges } from "@/lib/services/changes";
 import { getAlerts } from "@/lib/services/alerts";
 import { getReports } from "@/lib/services/reports";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
@@ -68,11 +71,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
-    console.error("GET /api/account/export error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to export account data" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to export account data");
   }
 }
 
@@ -91,7 +90,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Please confirm deletion by sending { "confirm": "DELETE MY ACCOUNT" }',
+          error:
+            'Please confirm deletion by sending { "confirm": "DELETE MY ACCOUNT" }',
         },
         { status: 400 },
       );
@@ -143,10 +143,6 @@ export async function DELETE(request: Request) {
 
     return response;
   } catch (error) {
-    console.error("DELETE /api/account/export error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to delete account" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to delete account");
   }
 }

@@ -5,6 +5,9 @@ import {
   deleteGlobalDomainPage,
 } from "@/lib/services/vault";
 import { requireAdmin } from "@/lib/auth/server";
+import { adminErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   request: Request,
@@ -18,9 +21,7 @@ export async function GET(
     const pages = await getGlobalDomainPages(cleanDomain);
     return NextResponse.json({ success: true, data: pages });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to fetch domain pages";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to fetch domain pages");
   }
 }
 
@@ -54,9 +55,7 @@ export async function POST(
       message: `Added route ${newPage.path} to ${cleanDomain}`,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to add domain page";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to add domain page");
   }
 }
 
@@ -85,8 +84,6 @@ export async function DELETE(
       message: `Removed route ${pageId} from ${cleanDomain}`,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to delete page";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to delete page");
   }
 }

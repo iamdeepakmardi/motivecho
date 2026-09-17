@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { isProduction } from "@/lib/production";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const startTime = Date.now();
   const checks: Record<string, string> = {};
@@ -28,7 +30,10 @@ export async function GET() {
     if (supabase) {
       try {
         const timeoutFallback = new Promise<{ error: Error }>((resolve) =>
-          setTimeout(() => resolve({ error: new Error("Fallback probe timeout") }), 2000),
+          setTimeout(
+            () => resolve({ error: new Error("Fallback probe timeout") }),
+            2000,
+          ),
         );
         const res = await Promise.race([
           supabase.from("organizations").select("id").limit(1),

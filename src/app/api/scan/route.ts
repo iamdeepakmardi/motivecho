@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { triggerImmediateScan } from "@/lib/services/monitoring";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { getServerSession } from "@/lib/auth/server";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 interface ScanRequestBody {
   competitorId?: string;
@@ -52,12 +55,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, data: result });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to execute scan";
-    console.error("POST /api/scan error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to execute scan");
   }
 }

@@ -1,24 +1,17 @@
 import { NextResponse } from "next/server";
 import { getVaultCrawlerHealth } from "@/lib/services/vault";
 import { requireAdmin } from "@/lib/auth/server";
+import { adminErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
     await requireAdmin(request);
     const health = await getVaultCrawlerHealth();
     return NextResponse.json({ success: true, data: health });
-  } catch (err: any) {
-    if (err?.status === 401 || err?.message?.includes("Unauthorized")) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized" },
-        { status: 401 },
-      );
-    }
-    console.error("[/api/admin/vault/telemetry GET] Error:", err);
-    return NextResponse.json(
-      { success: false, error: "Failed to load crawler telemetry" },
-      { status: 500 },
-    );
+  } catch (err: unknown) {
+    return adminErrorResponse(err, "Failed to load crawler telemetry");
   }
 }
 
@@ -77,17 +70,7 @@ export async function POST(request: Request) {
         { status: 503 },
       );
     }
-  } catch (err: any) {
-    if (err?.status === 401 || err?.message?.includes("Unauthorized")) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized" },
-        { status: 401 },
-      );
-    }
-    console.error("[/api/admin/vault/telemetry POST] Error:", err);
-    return NextResponse.json(
-      { success: false, error: "Failed to trigger crawl" },
-      { status: 500 },
-    );
+  } catch (err: unknown) {
+    return adminErrorResponse(err, "Failed to trigger crawl");
   }
 }

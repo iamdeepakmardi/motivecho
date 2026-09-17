@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
-import { syncGlobalDomainPage, syncGlobalDomainAllPages } from "@/lib/services/vault";
+import {
+  syncGlobalDomainPage,
+  syncGlobalDomainAllPages,
+} from "@/lib/services/vault";
 import { requireAdmin } from "@/lib/auth/server";
+import { adminErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(
   request: Request,
@@ -19,7 +25,11 @@ export async function POST(
     // If specific page requested
     if (body.path || body.url) {
       const pageTarget = body.url || body.path;
-      const result = await syncGlobalDomainPage(cleanDomain, pageTarget, body.pageType);
+      const result = await syncGlobalDomainPage(
+        cleanDomain,
+        pageTarget,
+        body.pageType,
+      );
       return NextResponse.json({
         success: true,
         message: result.hasChange
@@ -41,8 +51,6 @@ export async function POST(
       data: result,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to execute domain sync";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to execute domain sync");
   }
 }

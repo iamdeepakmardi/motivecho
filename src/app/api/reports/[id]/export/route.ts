@@ -3,6 +3,8 @@ import { getReportById } from "@/lib/services/reports";
 import { getServerSession } from "@/lib/auth/server";
 import { format } from "date-fns";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },

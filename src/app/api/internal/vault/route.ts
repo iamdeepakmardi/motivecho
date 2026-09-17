@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { recordGlobalChange, addGlobalDomain } from "@/lib/services/vault";
 import { db, schema } from "@/lib/db";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
 
@@ -105,10 +108,6 @@ export async function POST(request: Request) {
       message: `Persisted ${body.type || "record"} to global Radar Vault for ${domain}`,
     });
   } catch (error) {
-    console.error("POST /api/internal/vault error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to persist to vault" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to persist to vault");
   }
 }

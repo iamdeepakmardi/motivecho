@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { getMonitoringJobs, toggleJobStatus } from "@/lib/services/monitoring";
 import { getServerSession } from "@/lib/auth/server";
-import { handleAuthError } from "@/lib/api/errors";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
@@ -16,13 +18,7 @@ export async function GET(request: Request) {
     const jobs = await getMonitoringJobs(session.user.orgId);
     return NextResponse.json({ success: true, data: jobs });
   } catch (error) {
-    const authError = handleAuthError(error);
-    if (authError) return authError;
-    console.error("GET /api/monitoring error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch monitoring jobs" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch monitoring jobs");
   }
 }
 
@@ -61,12 +57,6 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
-    const authError = handleAuthError(error);
-    if (authError) return authError;
-    console.error("PATCH /api/monitoring error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to toggle monitoring status" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to toggle monitoring status");
   }
 }

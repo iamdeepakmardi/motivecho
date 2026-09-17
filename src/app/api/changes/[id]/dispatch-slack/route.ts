@@ -5,6 +5,9 @@ import { getCompetitorById } from "@/lib/services/competitors";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { sendSlackWebhook } from "@/lib/services/webhooks/dispatcher";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(
   request: Request,
@@ -28,7 +31,10 @@ export async function POST(
       );
     }
 
-    const competitor = await getCompetitorById(change.competitorId, session.user.orgId);
+    const competitor = await getCompetitorById(
+      change.competitorId,
+      session.user.orgId,
+    );
     const compName = competitor?.name || "Competitor";
     const compDomain = competitor?.domain || "example.com";
 
@@ -91,11 +97,7 @@ export async function POST(
       success: true,
       message: "Battlecard dispatched to Slack channel successfully!",
     });
-  } catch (err: any) {
-    console.error("[Dispatch Slack API] Error:", err);
-    return NextResponse.json(
-      { success: false, error: err.message || "Failed to dispatch to Slack" },
-      { status: 500 },
-    );
+  } catch (err: unknown) {
+    return internalErrorResponse(err, "Failed to dispatch to Slack");
   }
 }

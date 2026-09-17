@@ -5,6 +5,9 @@ import { eq, and } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth/server";
 import { MemoryCache } from "@/lib/cache/memory-cache";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/vault/timeline?domain=stripe.com&competitorId=...
@@ -33,7 +36,8 @@ export async function GET(request: Request) {
         { success: true, data: allDomains },
         {
           headers: {
-            "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=120",
+            "Cache-Control":
+              "public, max-age=30, s-maxage=60, stale-while-revalidate=120",
           },
         },
       );
@@ -157,10 +161,6 @@ export async function GET(request: Request) {
       },
     );
   } catch (error) {
-    console.error("GET /api/vault/timeline error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch domain timeline" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch domain timeline");
   }
 }

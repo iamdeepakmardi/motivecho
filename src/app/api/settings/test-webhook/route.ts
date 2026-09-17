@@ -4,6 +4,9 @@ import {
   sendSlackWebhook,
   sendDiscordWebhook,
 } from "@/lib/services/webhooks/dispatcher";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -28,8 +31,7 @@ export async function POST(request: Request) {
     const testPayload = {
       competitorName: "Stripe",
       domain: "stripe.com",
-      changeTitle:
-        "Updated Enterprise Checkout Pricing & Volume Tier Add-ons",
+      changeTitle: "Updated Enterprise Checkout Pricing & Volume Tier Add-ons",
       changeType: "pricing",
       impact: "high",
       threatScore: 88,
@@ -79,11 +81,6 @@ export async function POST(request: Request) {
       message: `Test alert successfully delivered to ${type}!`,
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to test webhook";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to test webhook");
   }
 }

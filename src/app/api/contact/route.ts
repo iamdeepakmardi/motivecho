@@ -3,6 +3,9 @@ import { z } from "zod";
 import { Resend } from "resend";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { getFromEmail } from "@/lib/services/email/resend";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const contactSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -98,12 +101,6 @@ export async function POST(request: Request) {
         "Thank you for reaching out! Our team will get back to you shortly.",
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to process message";
-    console.error("POST /api/contact error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to process message");
   }
 }

@@ -5,6 +5,9 @@ import { getServerSession } from "@/lib/auth/server";
 import { sendVerificationEmail } from "@/lib/services/email/resend";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { randomBytes } from "crypto";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -78,10 +81,6 @@ export async function POST(request: Request) {
       message: "Verification email sent. Please check your inbox.",
     });
   } catch (error) {
-    console.error("POST /api/auth/resend-verification error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to send verification email" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to send verification email");
   }
 }

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { syncGlobalDomainSitemap } from "@/lib/services/vault";
 import { requireAdmin } from "@/lib/auth/server";
+import { adminErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(
   request: Request,
@@ -27,8 +30,6 @@ export async function POST(
       message: `Discovered and persisted ${result.count} routes from site.xml / sitemaps for ${cleanDomain}`,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to sync sitemap";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to sync sitemap");
   }
 }

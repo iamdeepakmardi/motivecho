@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
 import { lt, notInArray, sql } from "drizzle-orm";
 import { storageService } from "@/lib/services/storage";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const CRON_SECRET = process.env.CRON_SECRET || "";
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
@@ -25,19 +28,21 @@ function isAuthorized(request: Request): boolean {
   const xSecret = request.headers.get("x-cron-secret");
   const xInternal = request.headers.get("x-internal-secret");
   const { searchParams } = new URL(request.url);
-  const querySecret = searchParams.get("secret");
+  // Disallow query parameter secrets in production to prevent URL logging in proxies/analytics
+  const allowQuerySecret = process.env.NODE_ENV !== "production";
+  const querySecret = allowQuerySecret ? searchParams.get("secret") : null;
 
   const matchesCron =
     Boolean(CRON_SECRET) &&
     (authHeader === `Bearer ${CRON_SECRET}` ||
       xSecret === CRON_SECRET ||
-      querySecret === CRON_SECRET);
+      (querySecret !== null && querySecret === CRON_SECRET));
 
   const matchesInternal =
     Boolean(INTERNAL_API_SECRET) &&
     (authHeader === `Bearer ${INTERNAL_API_SECRET}` ||
       xInternal === INTERNAL_API_SECRET ||
-      querySecret === INTERNAL_API_SECRET);
+      (querySecret !== null && querySecret === INTERNAL_API_SECRET));
 
   return matchesCron || matchesInternal;
 }
@@ -158,16 +163,6 @@ export async function POST(request: Request) {
       durationMs,
     });
   } catch (error) {
-    console.error("[CRON: Prune Snapshots] Error:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to prune old snapshots",
-      },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to prune old snapshots");
   }
 }

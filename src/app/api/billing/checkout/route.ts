@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/auth/server";
 import { createProCheckoutSession, PRO_PLAN_CONFIG } from "@/lib/payments/dodo";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -55,14 +58,9 @@ export async function POST(request: Request) {
       },
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to initialize Dodo checkout session";
-    console.error("[POST /api/billing/checkout] Error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
+    return internalErrorResponse(
+      error,
+      "Failed to initialize Dodo checkout session",
     );
   }
 }

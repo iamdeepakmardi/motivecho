@@ -12,6 +12,9 @@ import { sendVerificationEmail } from "@/lib/services/email/resend";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const updateProfileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").optional(),
@@ -54,7 +57,9 @@ export async function GET(request: Request) {
         }
 
         // 1. Try Supabase PostgREST (HTTPS fetch - native & fast in Cloudflare Workers)
-        const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+        const supabase = (
+          await import("@/lib/supabase/admin")
+        ).getSupabaseAdmin();
         if (supabase) {
           try {
             const { data: sbUser } = await supabase
@@ -129,12 +134,7 @@ export async function GET(request: Request) {
       data: profileData,
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to load profile";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to load profile");
   }
 }
 
@@ -170,7 +170,9 @@ export async function PATCH(request: Request) {
       if (name && name.trim()) updatedName = name.trim();
       if (email && email.trim()) updatedEmail = email.trim().toLowerCase();
     } else {
-      const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+      const supabase = (
+        await import("@/lib/supabase/admin")
+      ).getSupabaseAdmin();
       let currentUser: any = null;
 
       if (supabase) {
@@ -211,7 +213,11 @@ export async function PATCH(request: Request) {
         let emailChanged = false;
         let verificationToken: string | undefined;
 
-        if (email && email.trim() && email.toLowerCase() !== (currentUser.email || "").toLowerCase()) {
+        if (
+          email &&
+          email.trim() &&
+          email.toLowerCase() !== (currentUser.email || "").toLowerCase()
+        ) {
           const checkEmail = email.toLowerCase().trim();
           let existingEmailUser: any = null;
 
@@ -266,7 +272,8 @@ export async function PATCH(request: Request) {
             );
           }
 
-          const passwordHash = currentUser.password_hash || currentUser.passwordHash;
+          const passwordHash =
+            currentUser.password_hash || currentUser.passwordHash;
           const isCurrentValid = passwordHash
             ? await verifyPassword(currentPassword, passwordHash)
             : false;
@@ -279,7 +286,7 @@ export async function PATCH(request: Request) {
           }
 
           const nextTokenVersion =
-            ((currentUser.token_version ?? currentUser.tokenVersion) ?? 1) + 1;
+            (currentUser.token_version ?? currentUser.tokenVersion ?? 1) + 1;
           const newHashed = await hashPassword(newPassword);
           updateData.password_hash = newHashed;
           updateData.passwordHash = newHashed;
@@ -292,15 +299,28 @@ export async function PATCH(request: Request) {
             const sbPayload: Record<string, any> = {};
             if (updateData.name) sbPayload.name = updateData.name;
             if (updateData.email) sbPayload.email = updateData.email;
-            if (updateData.password_hash) sbPayload.password_hash = updateData.password_hash;
-            if (updateData.token_version) sbPayload.token_version = updateData.token_version;
-            if (updateData.email_verified !== undefined) sbPayload.email_verified = updateData.email_verified;
-            if (updateData.email_verification_token) sbPayload.email_verification_token = updateData.email_verification_token;
-            if (updateData.email_verification_expires) sbPayload.email_verification_expires = updateData.email_verification_expires;
+            if (updateData.password_hash)
+              sbPayload.password_hash = updateData.password_hash;
+            if (updateData.token_version)
+              sbPayload.token_version = updateData.token_version;
+            if (updateData.email_verified !== undefined)
+              sbPayload.email_verified = updateData.email_verified;
+            if (updateData.email_verification_token)
+              sbPayload.email_verification_token =
+                updateData.email_verification_token;
+            if (updateData.email_verification_expires)
+              sbPayload.email_verification_expires =
+                updateData.email_verification_expires;
 
-            await supabase.from("users").update(sbPayload).eq("id", currentUser.id);
+            await supabase
+              .from("users")
+              .update(sbPayload)
+              .eq("id", currentUser.id);
           } catch (sbUpdateErr) {
-            console.warn("[Profile PATCH] Supabase update notice:", sbUpdateErr);
+            console.warn(
+              "[Profile PATCH] Supabase update notice:",
+              sbUpdateErr,
+            );
           }
         }
 
@@ -309,14 +329,25 @@ export async function PATCH(request: Request) {
             const drizzleData: Partial<typeof schema.users.$inferInsert> = {};
             if (updateData.name) drizzleData.name = updateData.name;
             if (updateData.email) drizzleData.email = updateData.email;
-            if (updateData.passwordHash) drizzleData.passwordHash = updateData.passwordHash;
-            if (updateData.tokenVersion) drizzleData.tokenVersion = updateData.tokenVersion;
-            if (updateData.emailVerified !== undefined) drizzleData.emailVerified = updateData.emailVerified;
-            if (updateData.emailVerificationToken) drizzleData.emailVerificationToken = updateData.emailVerificationToken;
-            if (updateData.email_verification_expires) drizzleData.emailVerificationExpires = new Date(updateData.email_verification_expires);
+            if (updateData.passwordHash)
+              drizzleData.passwordHash = updateData.passwordHash;
+            if (updateData.tokenVersion)
+              drizzleData.tokenVersion = updateData.tokenVersion;
+            if (updateData.emailVerified !== undefined)
+              drizzleData.emailVerified = updateData.emailVerified;
+            if (updateData.emailVerificationToken)
+              drizzleData.emailVerificationToken =
+                updateData.emailVerificationToken;
+            if (updateData.email_verification_expires)
+              drizzleData.emailVerificationExpires = new Date(
+                updateData.email_verification_expires,
+              );
 
             await withDbTimeout(
-              db.update(schema.users).set(drizzleData).where(eq(schema.users.id, currentUser.id)),
+              db
+                .update(schema.users)
+                .set(drizzleData)
+                .where(eq(schema.users.id, currentUser.id)),
               3000,
               null,
             );
@@ -368,11 +399,6 @@ export async function PATCH(request: Request) {
 
     return response;
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to update profile";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to update profile");
   }
 }

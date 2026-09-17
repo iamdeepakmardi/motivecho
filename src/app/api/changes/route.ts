@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
 import { getChanges } from "@/lib/services/changes";
 import { getServerSession } from "@/lib/auth/server";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(request);
     if (!session) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
     }
 
     const orgId = session.user.orgId;
@@ -36,10 +42,6 @@ export async function GET(request: Request) {
     );
     return NextResponse.json({ success: true, data: changes });
   } catch (error) {
-    console.error("GET /api/changes error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch changes" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch changes");
   }
 }

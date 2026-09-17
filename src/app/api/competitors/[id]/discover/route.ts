@@ -4,6 +4,9 @@ import { getCompetitorById } from "@/lib/services/competitors";
 import { getServerSession } from "@/lib/auth/server";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { saveGlobalDomainPages } from "@/lib/services/vault";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(
   request: NextRequest,
@@ -54,7 +57,11 @@ export async function POST(
       // json body optional
     }
 
-    const discoveredRoutes = await discoverCompetitorRoutes(domain, 15, customSitemapUrl);
+    const discoveredRoutes = await discoverCompetitorRoutes(
+      domain,
+      15,
+      customSitemapUrl,
+    );
 
     // Persist all discovered routes to the Data Moat (globalDomainPages) immediately for future scannings
     if (discoveredRoutes.length > 0) {
@@ -69,7 +76,10 @@ export async function POST(
           })),
         );
       } catch (moatErr) {
-        console.warn("[Discover Route] Moat route persistence notice:", moatErr);
+        console.warn(
+          "[Discover Route] Moat route persistence notice:",
+          moatErr,
+        );
       }
     }
 
@@ -82,14 +92,9 @@ export async function POST(
       },
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to discover competitor sitemap routes";
-    console.error("POST /api/competitors/[id]/discover error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
+    return internalErrorResponse(
+      error,
+      "Failed to discover competitor sitemap routes",
     );
   }
 }

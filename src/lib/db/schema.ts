@@ -573,5 +573,6 @@ export const billingTransactions = pgTable(
   (table) => [
     index("billing_txn_org_idx").on(table.orgId),
     index("billing_txn_sub_idx").on(table.dodoSubscriptionId),
+    index("billing_txn_payment_idx").on(table.dodoPaymentId),
   ],
 );

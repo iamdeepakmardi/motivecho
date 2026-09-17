@@ -3,6 +3,10 @@ import { db, schema } from "@/lib/db";
 import { lte, eq, and } from "drizzle-orm";
 import { triggerImmediateScan } from "@/lib/services/monitoring";
 
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
+
 const CRON_SECRET = process.env.CRON_SECRET || "";
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || "";
 
@@ -25,19 +29,21 @@ function isAuthorized(request: Request): boolean {
   const xSecret = request.headers.get("x-cron-secret");
   const xInternal = request.headers.get("x-internal-secret");
   const { searchParams } = new URL(request.url);
-  const querySecret = searchParams.get("secret");
+  // Disallow query parameter secrets in production to prevent URL logging in proxies/analytics
+  const allowQuerySecret = process.env.NODE_ENV !== "production";
+  const querySecret = allowQuerySecret ? searchParams.get("secret") : null;
 
   const matchesCron =
     Boolean(CRON_SECRET) &&
     (authHeader === `Bearer ${CRON_SECRET}` ||
       xSecret === CRON_SECRET ||
-      querySecret === CRON_SECRET);
+      (querySecret !== null && querySecret === CRON_SECRET));
 
   const matchesInternal =
     Boolean(INTERNAL_API_SECRET) &&
     (authHeader === `Bearer ${INTERNAL_API_SECRET}` ||
       xInternal === INTERNAL_API_SECRET ||
-      querySecret === INTERNAL_API_SECRET);
+      (querySecret !== null && querySecret === INTERNAL_API_SECRET));
 
   return matchesCron || matchesInternal;
 }
@@ -97,7 +103,12 @@ export async function POST(request: Request) {
 
     // Filter valid active competitors
     const compIds = dueJobs.map((j) => j.competitorId);
-    const targetCompetitors: Array<{ id: string; name: string; domain: string; monitoringFrequency: string }> = [];
+    const targetCompetitors: Array<{
+      id: string;
+      name: string;
+      domain: string;
+      monitoringFrequency: string;
+    }> = [];
 
     for (const job of dueJobs) {
       const comp = await db.query.competitors.findFirst({
@@ -176,12 +187,6 @@ export async function POST(request: Request) {
       durationMs: Date.now() - startTime,
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Cron execution error";
-    console.error("Cron sync endpoint error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Cron execution error");
   }
 }

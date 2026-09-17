@@ -7,6 +7,9 @@ import {
 import { captureAndStoreScreenshot } from "@/lib/services/crawler/screenshot";
 import { safeWaitUntil } from "@/lib/edge/wait-until";
 import { normalizeDomain, isForbiddenHost } from "@/lib/utils/url-validator";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
@@ -97,11 +100,7 @@ export async function POST(request: NextRequest) {
       enrolled: true,
       message: `Prewarm initiated for ${cleanDomain}`,
     });
-  } catch (error: any) {
-    console.error("POST /api/vault/prewarm error:", error?.message);
-    return NextResponse.json(
-      { success: false, error: "Failed to prewarm domain" },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    return internalErrorResponse(error, "Failed to prewarm domain");
   }
 }

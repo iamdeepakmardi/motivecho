@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
-import { getGlobalDomainDetails, deleteGlobalDomain } from "@/lib/services/vault";
+import {
+  getGlobalDomainDetails,
+  deleteGlobalDomain,
+} from "@/lib/services/vault";
 import { requireAdmin } from "@/lib/auth/server";
+import { adminErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   request: Request,
@@ -14,7 +20,10 @@ export async function GET(
     const data = await getGlobalDomainDetails(cleanDomain);
     if (!data.domainInfo) {
       return NextResponse.json(
-        { success: false, error: `Domain ${cleanDomain} not found in Radar Vault` },
+        {
+          success: false,
+          error: `Domain ${cleanDomain} not found in Radar Vault`,
+        },
         { status: 404 },
       );
     }
@@ -24,9 +33,7 @@ export async function GET(
       data,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to fetch domain details";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to fetch domain details");
   }
 }
 
@@ -45,8 +52,6 @@ export async function DELETE(
       message: `Domain ${cleanDomain} deleted from Radar Vault`,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to delete domain";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to delete domain");
   }
 }

@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyUnsubscribeToken } from "@/lib/services/email/resend";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 /**
  * Public, unauthenticated unsubscribe handler complying with CAN-SPAM, GDPR, and RFC 8058.
@@ -67,38 +70,44 @@ export async function POST(request: NextRequest) {
       email,
     });
   } catch (error) {
-    console.error("[Unsubscribe API] Error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to process unsubscribe request" },
-      { status: 500 },
+    return internalErrorResponse(
+      error,
+      "Failed to process unsubscribe request",
     );
   }
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const token = searchParams.get("token");
+  try {
+    const { searchParams } = new URL(request.url);
+    const token = searchParams.get("token");
 
-  if (!token) {
-    return NextResponse.json(
-      { success: false, error: "Token required" },
-      { status: 400 },
+    if (!token) {
+      return NextResponse.json(
+        { success: false, error: "Token required" },
+        { status: 400 },
+      );
+    }
+
+    const email = verifyUnsubscribeToken(token);
+    if (!email) {
+      return NextResponse.json(
+        { success: false, error: "Invalid token" },
+        { status: 400 },
+      );
+    }
+
+    await handleUnsubscribe(email);
+
+    return NextResponse.json({
+      success: true,
+      message: "Unsubscribed successfully",
+      email,
+    });
+  } catch (error) {
+    return internalErrorResponse(
+      error,
+      "Failed to process unsubscribe request",
     );
   }
-
-  const email = verifyUnsubscribeToken(token);
-  if (!email) {
-    return NextResponse.json(
-      { success: false, error: "Invalid token" },
-      { status: 400 },
-    );
-  }
-
-  await handleUnsubscribe(email);
-
-  return NextResponse.json({
-    success: true,
-    message: "Unsubscribed successfully",
-    email,
-  });
 }

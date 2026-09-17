@@ -5,6 +5,9 @@ import {
   createSessionToken,
   getSessionCookieOptions,
 } from "@/lib/auth/session";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
@@ -117,10 +120,6 @@ export async function POST(request: Request) {
     response.cookies.set({ ...cookieOptions, value: sessionToken });
     return response;
   } catch (error) {
-    console.error("POST /api/auth/verify-email error:", error);
-    return NextResponse.json(
-      { success: false, error: "Verification failed" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Verification failed");
   }
 }

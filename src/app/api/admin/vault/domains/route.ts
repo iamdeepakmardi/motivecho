@@ -8,6 +8,9 @@ import {
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { db, schema, withDbTimeout } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/server";
+import { adminErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
@@ -18,18 +21,23 @@ export async function GET(request: Request) {
     let freeUsersCount = 0;
     const supabase = getSupabaseAdmin();
     if (supabase) {
-      const { data: orgs } = await supabase.from("organizations").select("vault_unlocked_until");
+      const { data: orgs } = await supabase
+        .from("organizations")
+        .select("vault_unlocked_until");
       if (orgs) {
         const now = new Date();
         premiumUsersCount = orgs.filter(
-          (o: any) => o.vault_unlocked_until && new Date(o.vault_unlocked_until) > now,
+          (o: any) =>
+            o.vault_unlocked_until && new Date(o.vault_unlocked_until) > now,
         ).length;
         freeUsersCount = Math.max(0, orgs.length - premiumUsersCount);
       }
     } else if (db) {
       try {
         const orgs = await withDbTimeout(
-          db.query.organizations.findMany({ columns: { vaultUnlockedUntil: true } }),
+          db.query.organizations.findMany({
+            columns: { vaultUnlockedUntil: true },
+          }),
           1500,
           [],
         );
@@ -52,7 +60,10 @@ export async function GET(request: Request) {
           .select("domain, discovered_via");
         if (gPages) {
           for (const p of gPages) {
-            const current = pageCountsMap.get(p.domain) || { total: 0, sitemap: 0 };
+            const current = pageCountsMap.get(p.domain) || {
+              total: 0,
+              sitemap: 0,
+            };
             current.total++;
             if (p.discovered_via === "sitemap") current.sitemap++;
             pageCountsMap.set(p.domain, current);
@@ -70,7 +81,10 @@ export async function GET(request: Request) {
         );
         if (gPages) {
           for (const p of gPages) {
-            const current = pageCountsMap.get(p.domain) || { total: 0, sitemap: 0 };
+            const current = pageCountsMap.get(p.domain) || {
+              total: 0,
+              sitemap: 0,
+            };
             current.total++;
             if (p.discoveredVia === "sitemap") current.sitemap++;
             pageCountsMap.set(p.domain, current);
@@ -82,7 +96,9 @@ export async function GET(request: Request) {
     const now = Date.now();
     const enrichedDomains = domains.map((d) => {
       const pageInfo = pageCountsMap.get(d.domain) || { total: 1, sitemap: 0 };
-      const lastScanMs = d.lastScannedAt ? new Date(d.lastScannedAt).getTime() : 0;
+      const lastScanMs = d.lastScannedAt
+        ? new Date(d.lastScannedAt).getTime()
+        : 0;
       const diffHours = (now - lastScanMs) / (1000 * 60 * 60);
       const freshness: "fresh" | "moderate" | "stale" =
         !d.lastScannedAt || diffHours > 168
@@ -104,9 +120,13 @@ export async function GET(request: Request) {
       0,
     );
 
-    const freshCount = enrichedDomains.filter((d) => d.freshness === "fresh").length;
+    const freshCount = enrichedDomains.filter(
+      (d) => d.freshness === "fresh",
+    ).length;
     const crawlHealthRate =
-      domains.length > 0 ? Math.round((freshCount / domains.length) * 100) : 100;
+      domains.length > 0
+        ? Math.round((freshCount / domains.length) * 100)
+        : 100;
 
     const stats = {
       totalDomains: domains.length,
@@ -114,7 +134,10 @@ export async function GET(request: Request) {
       pausedDomains: domains.filter((d) => d.status === "paused").length,
       totalPagesDiscovered,
       crawlHealthRate,
-      totalChanges: domains.reduce((acc, d) => acc + (d.totalChangesCount || 0), 0),
+      totalChanges: domains.reduce(
+        (acc, d) => acc + (d.totalChangesCount || 0),
+        0,
+      ),
       premiumUsersCount,
       freeUsersCount,
     };
@@ -127,9 +150,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to fetch admin domains";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to fetch admin domains");
   }
 }
 
@@ -159,9 +180,7 @@ export async function POST(request: Request) {
       message: `Added ${domain.domain} to 24/7 Global Radar Vault`,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to create domain";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to create domain");
   }
 }
 
@@ -182,9 +201,7 @@ export async function PATCH(request: Request) {
       message: `Updated status for ${body.domain} to ${body.status}`,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to update domain";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to update domain");
   }
 }
 
@@ -207,8 +224,6 @@ export async function DELETE(request: Request) {
       message: `Removed ${domain} from Global Radar Vault`,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to delete domain";
-    const status = message === "UNAUTHORIZED" ? 401 : message === "FORBIDDEN" ? 403 : 500;
-    return NextResponse.json({ success: false, error: message }, { status });
+    return adminErrorResponse(error, "Failed to delete domain");
   }
 }

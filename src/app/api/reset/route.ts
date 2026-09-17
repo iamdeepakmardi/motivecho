@@ -4,6 +4,9 @@ import { clearChangesMemory } from "@/lib/services/changes";
 import { clearCompetitorsMemory } from "@/lib/services/competitors";
 import { clearInsightsMemory } from "@/lib/services/insights";
 import { isProduction } from "@/lib/production";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const ADMIN_RESET_KEY = process.env.ADMIN_RESET_KEY || "";
 
@@ -34,7 +37,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Reset operation is restricted. Provide a valid ADMIN_RESET_KEY (min 32 chars).",
+        error:
+          "Reset operation is restricted. Provide a valid ADMIN_RESET_KEY (min 32 chars).",
       },
       { status: 403 },
     );
@@ -50,12 +54,6 @@ export async function POST(request: Request) {
       message: "Database and services reset successfully to fresh baseline.",
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to reset database";
-    console.error("POST /api/reset error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to reset database");
   }
 }

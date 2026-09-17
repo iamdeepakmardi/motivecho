@@ -59,3 +59,28 @@ export function internalErrorResponse(
   const message = getSafeErrorMessage(error, fallback);
   return NextResponse.json({ success: false, error: message }, { status });
 }
+
+/**
+ * Admin API error responder that preserves 401 Unauthorized / 403 Forbidden
+ * while ensuring internal database/server errors are strictly sanitized as 500.
+ */
+export function adminErrorResponse(
+  error: unknown,
+  fallback = "An internal server error occurred.",
+): NextResponse {
+  if (error instanceof Error) {
+    if (error.message === "UNAUTHORIZED") {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+    if (error.message === "FORBIDDEN") {
+      return NextResponse.json(
+        { success: false, error: "Forbidden: Superadmin access required" },
+        { status: 403 },
+      );
+    }
+  }
+  return internalErrorResponse(error, fallback);
+}

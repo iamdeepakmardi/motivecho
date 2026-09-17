@@ -5,6 +5,9 @@ import { eq } from "drizzle-orm";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { Resend } from "resend";
 import { getFromEmail } from "@/lib/services/email/resend";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const forgotSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -121,8 +124,7 @@ export async function POST(request: Request) {
     }
 
     if (user) {
-      const appUrl =
-        process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
       const resetUrl = `${appUrl}/reset-password?token=${resetToken}&email=${encodeURIComponent(email)}`;
 
       const resend = getResendClient();
@@ -166,12 +168,6 @@ export async function POST(request: Request) {
         "If an account with that email exists, password reset instructions have been sent.",
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Password reset failed";
-    console.error("POST /api/auth/forgot-password error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Password reset failed");
   }
 }

@@ -4,6 +4,9 @@ import { db, schema, withDbTimeout } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const updateRoleSchema = z.object({
   role: z.enum(["admin", "user", "viewer"]),
@@ -130,12 +133,7 @@ export async function PATCH(
       message: `Role updated to ${role} (simulated)`,
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to update member role";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to update member role");
   }
 }
 
@@ -233,11 +231,6 @@ export async function DELETE(
       message: "Member removed from workspace (simulated)",
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to remove member";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to remove member");
   }
 }

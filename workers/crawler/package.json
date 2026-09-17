@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "build": "tsc --noEmit",
     "dev": "wrangler dev --config ./wrangler.toml",
     "deploy": "wrangler deploy --config ./wrangler.toml",
     "typecheck": "tsc --noEmit"

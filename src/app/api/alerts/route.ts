@@ -7,6 +7,9 @@ import {
 } from "@/lib/services/alerts";
 import { getServerSession } from "@/lib/auth/server";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
@@ -22,11 +25,7 @@ export async function GET(request: Request) {
     const alerts = await getAlerts(orgId);
     return NextResponse.json({ success: true, data: alerts });
   } catch (error) {
-    console.error("GET /api/alerts error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch alerts" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch alerts");
   }
 }
 
@@ -66,10 +65,6 @@ export async function PATCH(request: Request) {
       message: `Alert updated (${action})`,
     });
   } catch (error) {
-    console.error("PATCH /api/alerts error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to update alert" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to update alert");
   }
 }

@@ -7,6 +7,9 @@ import { createCompetitor } from "@/lib/services/competitors";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { MemoryCache } from "@/lib/cache/memory-cache";
 import { safeWaitUntil } from "@/lib/edge/wait-until";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const onboardingSchema = z.object({
   companyName: z.string().optional(),
@@ -164,11 +167,7 @@ export async function POST(request: Request) {
           });
 
           // Step B: Discover sitemap.xml, robots.txt, and high-value routes
-          await triggerBackgroundDiscovery(
-            comp.id,
-            comp.domain,
-            comp.name,
-          );
+          await triggerBackgroundDiscovery(comp.id, comp.domain, comp.name);
         } catch (crawlErr) {
           console.warn(
             `[Onboarding] Background baseline crawl/discovery notice for ${comp.domain}:`,
@@ -201,17 +200,8 @@ export async function POST(request: Request) {
         },
       },
     );
-  } catch (error: any) {
-    console.error(
-      "POST /api/onboarding error:",
-      error?.message,
-      "cause:",
-      error?.cause,
-    );
-    return NextResponse.json(
-      { success: false, error: "Failed to complete onboarding" },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    return internalErrorResponse(error, "Failed to complete onboarding");
   }
 }
 
@@ -323,10 +313,6 @@ export async function GET(request: Request) {
       },
     );
   } catch (error) {
-    console.error("GET /api/onboarding error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch onboarding status" },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch onboarding status");
   }
 }

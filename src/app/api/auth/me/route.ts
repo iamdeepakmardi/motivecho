@@ -3,6 +3,9 @@ import { getServerSession } from "@/lib/auth/server";
 import { db, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { MemoryCache } from "@/lib/cache/memory-cache";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
@@ -20,12 +23,16 @@ export async function GET(request: Request) {
       cacheKey,
       async () => {
         let orgDetails = null;
-        const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+        const supabase = (
+          await import("@/lib/supabase/admin")
+        ).getSupabaseAdmin();
         if (supabase && session.user.orgId) {
           try {
             const { data: org } = await supabase
               .from("organizations")
-              .select("id, name, tier, onboarding_completed, industry, dodo_customer_id, dodo_subscription_id, subscription_status, current_period_end, vault_unlocked_until, cancel_at_period_end")
+              .select(
+                "id, name, tier, onboarding_completed, industry, dodo_customer_id, dodo_subscription_id, subscription_status, current_period_end, vault_unlocked_until, cancel_at_period_end",
+              )
               .eq("id", session.user.orgId)
               .maybeSingle();
             if (org) {
@@ -61,8 +68,12 @@ export async function GET(request: Request) {
                 subscriptionStatus: org.subscriptionStatus || "free",
                 dodoCustomerId: org.dodoCustomerId || null,
                 dodoSubscriptionId: org.dodoSubscriptionId || null,
-                currentPeriodEnd: org.currentPeriodEnd ? org.currentPeriodEnd.toISOString() : null,
-                vaultUnlockedUntil: org.vaultUnlockedUntil ? org.vaultUnlockedUntil.toISOString() : null,
+                currentPeriodEnd: org.currentPeriodEnd
+                  ? org.currentPeriodEnd.toISOString()
+                  : null,
+                vaultUnlockedUntil: org.vaultUnlockedUntil
+                  ? org.vaultUnlockedUntil.toISOString()
+                  : null,
                 cancelAtPeriodEnd: org.cancelAtPeriodEnd ?? false,
                 onboardingCompleted: org.onboardingCompleted ?? false,
                 industry: org.industry ?? undefined,
@@ -86,7 +97,8 @@ export async function GET(request: Request) {
           }
         }
 
-        const isPlatformSuperadminOrg = session.user.orgId === "platform-superadmin-org";
+        const isPlatformSuperadminOrg =
+          session.user.orgId === "platform-superadmin-org";
         if (orgDetails && isPlatformSuperadminOrg) {
           orgDetails.onboardingCompleted = true;
         }
@@ -113,16 +125,14 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+          "Cache-Control":
+            "no-store, no-cache, must-revalidate, proxy-revalidate",
           Pragma: "no-cache",
           Expires: "0",
         },
       },
     );
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to fetch session";
-    console.error("GET /api/auth/me error:", error);
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return internalErrorResponse(error, "Failed to fetch session");
   }
 }

@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { getSafeErrorMessage, internalErrorResponse } from "./error";
+import {
+  getSafeErrorMessage,
+  internalErrorResponse,
+  adminErrorResponse,
+} from "./error";
 
 describe("API Error Sanitization", () => {
   afterEach(() => {
@@ -51,6 +55,37 @@ describe("API Error Sanitization", () => {
     expect(json).toEqual({
       success: false,
       error: "Internal failure",
+    });
+  });
+
+  it("adminErrorResponse returns 401 for UNAUTHORIZED", async () => {
+    const res = adminErrorResponse(new Error("UNAUTHORIZED"), "Admin fallback");
+    expect(res.status).toBe(401);
+    const json = await res.json();
+    expect(json).toEqual({ success: false, error: "Unauthorized" });
+  });
+
+  it("adminErrorResponse returns 403 for FORBIDDEN", async () => {
+    const res = adminErrorResponse(new Error("FORBIDDEN"), "Admin fallback");
+    expect(res.status).toBe(403);
+    const json = await res.json();
+    expect(json).toEqual({
+      success: false,
+      error: "Forbidden: Superadmin access required",
+    });
+  });
+
+  it("adminErrorResponse sanitizes internal errors to 500", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const res = adminErrorResponse(
+      new Error("connection pool timeout"),
+      "Failed to load admin domains",
+    );
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json).toEqual({
+      success: false,
+      error: "Failed to load admin domains",
     });
   });
 });

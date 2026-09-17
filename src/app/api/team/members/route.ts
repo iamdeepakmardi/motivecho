@@ -7,6 +7,9 @@ import { randomBytes } from "crypto";
 import { Resend } from "resend";
 import { recordAuditLog } from "@/lib/services/audit";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 const inviteSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -105,12 +108,7 @@ export async function GET(request: Request) {
       ],
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to fetch team members";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to fetch team members");
   }
 }
 
@@ -130,7 +128,8 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Forbidden: Only workspace administrators can invite team members.",
+          error:
+            "Forbidden: Only workspace administrators can invite team members.",
         },
         { status: 403 },
       );
@@ -270,12 +269,10 @@ export async function POST(request: Request) {
 
     // Dispatch invitation email with secure activation link
     const resend = getResendClient();
-    const appUrl =
-      process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
     const acceptInviteUrl = `${appUrl}/accept-invite?token=${inviteToken}&email=${encodeURIComponent(normalizedEmail)}`;
     const fromEmail =
-      process.env.RESEND_FROM_EMAIL ||
-      "Motivecho <alerts@iamdeepakmardi.xyz>";
+      process.env.RESEND_FROM_EMAIL || "Motivecho <alerts@iamdeepakmardi.xyz>";
 
     if (resend) {
       try {
@@ -329,11 +326,6 @@ export async function POST(request: Request) {
       },
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to invite member";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to invite member");
   }
 }

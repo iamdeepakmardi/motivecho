@@ -1,0 +1,1 @@
+CREATE INDEX "billing_txn_payment_idx" ON "billing_transactions" USING btree ("dodo_payment_id");

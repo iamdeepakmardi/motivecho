@@ -7,6 +7,9 @@ import { eq } from "drizzle-orm";
 import { enforceRateLimit } from "@/lib/security/rate-limiter";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { saveGlobalDomainPages } from "@/lib/services/vault";
+import { internalErrorResponse } from "@/lib/api/error";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(
   request: NextRequest,
@@ -121,12 +124,6 @@ export async function POST(
       },
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : "Failed to capture screenshot";
-    console.error("POST /api/competitors/[id]/screenshot error:", error);
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 },
-    );
+    return internalErrorResponse(error, "Failed to capture screenshot");
   }
 }
