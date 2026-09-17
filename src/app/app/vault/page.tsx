@@ -33,7 +33,7 @@ import { format } from "date-fns";
 export default function RadarVaultExplorer() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIndustry, setSelectedIndustry] = useState("All");
-  const [domains, setDomains] = useState<GlobalDomainItem[]>(SEED_GLOBAL_DOMAINS);
+  const [domains, setDomains] = useState<GlobalDomainItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isPaywallOpen, setIsPaywallOpen] = useState(false);
 
@@ -43,7 +43,7 @@ export default function RadarVaultExplorer() {
       try {
         const res = await fetch("/api/vault/timeline");
         const data = await res.json();
-        if (active && data.success && Array.isArray(data.data) && data.data.length > 0) {
+        if (active && data.success && Array.isArray(data.data)) {
           setDomains(data.data);
         }
       } catch (err) {
@@ -103,10 +103,9 @@ export default function RadarVaultExplorer() {
       <div className="relative overflow-hidden rounded-2xl border border-neutral-200/80 bg-white p-6 md:p-8 shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800">
         <div className="grid md:grid-cols-3 gap-6 items-center">
           <div className="md:col-span-2 space-y-2">
-            <span
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900/50"
-            >
-              <Sparkles className="mr-1 h-3 w-3 text-purple-600 dark:text-purple-400" /> 1-Year Pre-Existing History
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900/50">
+              <Sparkles className="mr-1 h-3 w-3 text-purple-600 dark:text-purple-400" />{" "}
+              1-Year Pre-Existing History
             </span>
             <h2 className="font-display text-xl md:text-2xl font-medium tracking-tight text-neutral-900 dark:text-neutral-100">
               Instant Competitive Timelines Before You Joined
@@ -203,7 +202,10 @@ export default function RadarVaultExplorer() {
                       </span>
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[10px] capitalize border-neutral-200 dark:border-neutral-700">
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] capitalize border-neutral-200 dark:border-neutral-700"
+                  >
                     {dom.industry}
                   </Badge>
                 </div>
@@ -232,9 +234,7 @@ export default function RadarVaultExplorer() {
                   <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                     Explore Timeline <ArrowRight className="h-3.5 w-3.5" />
                   </span>
-                  <span
-                    className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50"
-                  >
+                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50">
                     ● 24/7 Tracked
                   </span>
                 </div>

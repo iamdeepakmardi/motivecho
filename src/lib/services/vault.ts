@@ -30,7 +30,7 @@ export async function getGlobalDomains(): Promise<GlobalDomainItem[]> {
         .select("*")
         .order("total_changes_count", { ascending: false });
 
-      if (!sbErr && rows && rows.length > 0) {
+      if (!sbErr && rows) {
         return rows.map((r: any) => ({
           id: r.id,
           domain: r.domain,
@@ -62,7 +62,7 @@ export async function getGlobalDomains(): Promise<GlobalDomainItem[]> {
         2000,
         null,
       );
-      if (rows && rows.length > 0) {
+      if (rows) {
         return rows.map((r) => ({
           id: r.id,
           domain: r.domain,
@@ -432,7 +432,7 @@ export async function getDomainTimeline(
         .eq("domain", cleanDomain)
         .order("detected_at", { ascending: false });
 
-      if (!sbErr && rows && rows.length > 0) {
+      if (!sbErr && rows) {
         rawChanges = rows.map((r: any) => ({
           id: r.id,
           domain: r.domain,
@@ -466,7 +466,7 @@ export async function getDomainTimeline(
         [],
       );
 
-      if (rows && rows.length > 0) {
+      if (rows) {
         rawChanges = rows.map((r) => ({
           id: r.id,
           domain: r.domain,
@@ -769,7 +769,7 @@ export async function getGlobalDomainPages(
         .eq("domain", cleanDomain)
         .order("last_crawled_at", { ascending: false });
 
-      if (!sbErr && rows && rows.length > 0) {
+      if (!sbErr && rows) {
         return rows.map((r: any) => ({
           id: r.id,
           domain: r.domain,
@@ -803,7 +803,7 @@ export async function getGlobalDomainPages(
         2000,
         [],
       );
-      if (rows && rows.length > 0) {
+      if (rows) {
         return rows.map((r) => ({
           id: r.id,
           domain: r.domain,
@@ -1364,7 +1364,7 @@ export async function getGlobalRecentChanges(params: {
       }
 
       const { data: rows, error, count } = await query;
-      if (!error && rows && rows.length > 0) {
+      if (!error && rows) {
         const changes: GlobalTimelineItem[] = rows.map((r: any) => ({
           id: r.id,
           domain: r.domain,
@@ -1400,7 +1400,7 @@ export async function getGlobalRecentChanges(params: {
         3000,
         [],
       );
-      if (rows && rows.length > 0) {
+      if (rows) {
         let results = rows.map((r) => ({
           id: r.id,
           domain: r.domain,
