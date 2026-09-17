@@ -1,13 +1,17 @@
 import { createSessionToken } from "../src/lib/auth/session";
 
-process.env.SESSION_SECRET = "motivecho-production-jwt-secret-key-32-chars-long";
+process.env.SESSION_SECRET =
+  "motivecho-production-jwt-secret-key-32-chars-long";
 
-const TARGET_HOST = process.env.TEST_HOST || "https://motivecho.deepakmardi22.workers.dev";
+const TARGET_HOST =
+  process.env.TEST_HOST || "https://motivecho.deepakmardi22.workers.dev";
 const CUSTOM_DOMAIN = "https://motivecho.com";
 const ADMIN_DOMAIN = "https://admin.motivecho.com";
 
 async function main() {
-  console.log(`\n🚀 RUNNING COMPREHENSIVE PRODUCTION TEST SUITE ON: ${TARGET_HOST}\n`);
+  console.log(
+    `\n🚀 RUNNING COMPREHENSIVE PRODUCTION TEST SUITE ON: ${TARGET_HOST}\n`,
+  );
 
   // 1. Create a signed superadmin token
   const token = await createSessionToken({
@@ -21,14 +25,26 @@ async function main() {
   console.log(`🔑 Superadmin Token Generated: ${token.slice(0, 20)}...`);
 
   const headers = {
-    "Authorization": `Bearer ${token}`,
-    "Cookie": `motivecho_session=${token}`,
+    Authorization: `Bearer ${token}`,
+    Cookie: `motivecho_session=${token}`,
     "Content-Type": "application/json",
   };
 
-  const results: { name: string; url: string; status: number; ok: boolean; data?: any }[] = [];
+  const results: {
+    name: string;
+    url: string;
+    status: number;
+    ok: boolean;
+    data?: any;
+  }[] = [];
 
-  async function testEndpoint(name: string, path: string, method: string = "GET", body?: any, hostOverride?: string) {
+  async function testEndpoint(
+    name: string,
+    path: string,
+    method: string = "GET",
+    body?: any,
+    hostOverride?: string,
+  ) {
     const base = hostOverride || TARGET_HOST;
     const url = `${base}${path}`;
     try {
@@ -47,10 +63,19 @@ async function main() {
       }
 
       const isSuccess = res.status >= 200 && res.status < 300;
-      results.push({ name, url, status: res.status, ok: isSuccess, data: json });
+      results.push({
+        name,
+        url,
+        status: res.status,
+        ok: isSuccess,
+        data: json,
+      });
 
       const icon = isSuccess ? "✅" : "❌";
-      console.log(`${icon} [${method}] ${name} (${res.status}):`, typeof json === "object" ? JSON.stringify(json).slice(0, 120) : json);
+      console.log(
+        `${icon} [${method}] ${name} (${res.status}):`,
+        typeof json === "object" ? JSON.stringify(json).slice(0, 120) : json,
+      );
       return { status: res.status, ok: isSuccess, json };
     } catch (e: any) {
       results.push({ name, url, status: 0, ok: false, data: e.message });
@@ -61,17 +86,34 @@ async function main() {
 
   // A. Public & Root Health
   await testEndpoint("Public Health", "/api/health");
-  await testEndpoint("Landing Page motivecho.com", "/", "GET", undefined, CUSTOM_DOMAIN);
-  await testEndpoint("Admin Subdomain admin.motivecho.com", "/admin/users", "GET", undefined, ADMIN_DOMAIN);
+  await testEndpoint(
+    "Landing Page motivecho.com",
+    "/",
+    "GET",
+    undefined,
+    CUSTOM_DOMAIN,
+  );
+  await testEndpoint(
+    "Admin Subdomain admin.motivecho.com",
+    "/admin/users",
+    "GET",
+    undefined,
+    ADMIN_DOMAIN,
+  );
 
   // B. Governance Superadmin Modules
   await testEndpoint("Tenants List", "/api/admin/tenants");
-  await testEndpoint("Tenant Patch Status/Tier", "/api/admin/tenants", "PATCH", {
-    orgId: "demo-org",
-    tier: "enterprise",
-    status: "active",
-    maxCompetitorsLimit: 50,
-  });
+  await testEndpoint(
+    "Tenant Patch Status/Tier",
+    "/api/admin/tenants",
+    "PATCH",
+    {
+      orgId: "demo-org",
+      tier: "enterprise",
+      status: "active",
+      maxCompetitorsLimit: 50,
+    },
+  );
   await testEndpoint("Master Billing Ledger", "/api/admin/billing");
   await testEndpoint("Tiering Matrix GET", "/api/admin/tiering");
   await testEndpoint("Tiering Matrix Update", "/api/admin/tiering", "POST", {
@@ -150,10 +192,14 @@ async function main() {
   console.log("==========================================");
   const passed = results.filter((r) => r.ok).length;
   const failed = results.filter((r) => !r.ok).length;
-  console.log(`Total: ${results.length} | Passed: ${passed} | Failed: ${failed}`);
+  console.log(
+    `Total: ${results.length} | Passed: ${passed} | Failed: ${failed}`,
+  );
   if (failed > 0) {
     console.log("Failed tests:");
-    results.filter((r) => !r.ok).forEach((r) => console.log(` - ${r.name} (${r.status}): ${r.url}`));
+    results
+      .filter((r) => !r.ok)
+      .forEach((r) => console.log(` - ${r.name} (${r.status}): ${r.url}`));
   }
 }
 

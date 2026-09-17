@@ -22,7 +22,8 @@ export async function injectStealthScripts(page: Page): Promise<void> {
     // 1. Pass the Webdriver Test
     try {
       if (nav && Object.getPrototypeOf(nav)) {
-        delete (Object.getPrototypeOf(nav) as { webdriver?: unknown }).webdriver;
+        delete (Object.getPrototypeOf(nav) as { webdriver?: unknown })
+          .webdriver;
       }
       if (nav) {
         Object.defineProperty(nav, "webdriver", {
@@ -53,8 +54,16 @@ export async function injectStealthScripts(page: Page): Promise<void> {
       if (!win.chrome.app) {
         win.chrome.app = {
           isInstalled: false,
-          InstallState: { DISABLED: "disabled", INSTALLED: "installed", NOT_INSTALLED: "not_installed" },
-          RunningState: { CANNOT_RUN: "cannot_run", READY_TO_RUN: "ready_to_run", RUNNING: "running" },
+          InstallState: {
+            DISABLED: "disabled",
+            INSTALLED: "installed",
+            NOT_INSTALLED: "not_installed",
+          },
+          RunningState: {
+            CANNOT_RUN: "cannot_run",
+            READY_TO_RUN: "ready_to_run",
+            RUNNING: "running",
+          },
         };
       }
     } catch {}
@@ -129,14 +138,18 @@ export async function injectStealthScripts(page: Page): Promise<void> {
 
       if (typeof win.WebGLRenderingContext !== "undefined") {
         const origGetParam1 = win.WebGLRenderingContext.prototype.getParameter;
-        win.WebGLRenderingContext.prototype.getParameter = function (param: number) {
+        win.WebGLRenderingContext.prototype.getParameter = function (
+          param: number,
+        ) {
           return getParameterProxy(origGetParam1, this, param);
         };
       }
 
       if (typeof win.WebGL2RenderingContext !== "undefined") {
         const origGetParam2 = win.WebGL2RenderingContext.prototype.getParameter;
-        win.WebGL2RenderingContext.prototype.getParameter = function (param: number) {
+        win.WebGL2RenderingContext.prototype.getParameter = function (
+          param: number,
+        ) {
           return getParameterProxy(origGetParam2, this, param);
         };
       }

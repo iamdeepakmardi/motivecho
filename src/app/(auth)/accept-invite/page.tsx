@@ -80,9 +80,13 @@ function AcceptInviteForm() {
           Invalid Invitation Link
         </h1>
         <p className="text-neutral-500 text-xs">
-          No invitation token was found in the URL. Please check the link from your email or contact your workspace administrator.
+          No invitation token was found in the URL. Please check the link from
+          your email or contact your workspace administrator.
         </p>
-        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
+        <Button
+          asChild
+          className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium"
+        >
           <Link href="/login">Return to Sign In</Link>
         </Button>
       </div>
@@ -100,10 +104,14 @@ function AcceptInviteForm() {
             Welcome to the Team!
           </h1>
           <p className="text-neutral-500 text-xs">
-            Your account password has been established and your workspace access is active.
+            Your account password has been established and your workspace access
+            is active.
           </p>
         </div>
-        <Button asChild className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium">
+        <Button
+          asChild
+          className="w-full h-10 rounded-lg border border-black bg-black text-white hover:bg-neutral-800 text-xs font-medium"
+        >
           <Link href="/login">Sign In to Dashboard</Link>
         </Button>
       </div>
@@ -123,8 +131,10 @@ function AcceptInviteForm() {
           {email ? (
             <>
               Joining workspace as{" "}
-              <strong className="text-neutral-900 dark:text-neutral-100">{email}</strong>. Set your
-              password to continue.
+              <strong className="text-neutral-900 dark:text-neutral-100">
+                {email}
+              </strong>
+              . Set your password to continue.
             </>
           ) : (
             "Set your account password to complete workspace onboarding."
@@ -134,7 +144,10 @@ function AcceptInviteForm() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="password" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+          <Label
+            htmlFor="password"
+            className="text-xs font-medium text-neutral-700 dark:text-neutral-300"
+          >
             Create Password
           </Label>
           <div className="relative">
@@ -150,13 +163,14 @@ function AcceptInviteForm() {
               minLength={8}
             />
           </div>
-          <p className="text-[11px] text-neutral-400">
-            Minimum 8 characters
-          </p>
+          <p className="text-[11px] text-neutral-400">Minimum 8 characters</p>
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="confirmPassword" className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+          <Label
+            htmlFor="confirmPassword"
+            className="text-xs font-medium text-neutral-700 dark:text-neutral-300"
+          >
             Confirm Password
           </Label>
           <div className="relative">

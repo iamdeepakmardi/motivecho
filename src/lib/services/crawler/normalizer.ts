@@ -206,10 +206,7 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
           /\bupdated?\s+\d+\s+(?:second|minute|hour|day|week|month)s?\s+ago\b/gi,
           "",
         )
-        .replace(
-          /\b(?:just now|moments? ago|\d+\s*(?:s|m|h|d)\s*ago)\b/gi,
-          "",
-        )
+        .replace(/\b(?:just now|moments? ago|\d+\s*(?:s|m|h|d)\s*ago)\b/gi, "")
         .replace(
           /\b(?:today|yesterday)\s+at\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b/gi,
           "",
