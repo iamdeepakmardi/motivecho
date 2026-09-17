@@ -31,7 +31,8 @@ export function AceternityBentoSection() {
       date: "Jan 15",
       headline: "Developer Utility ($19/mo)",
       badge: "BASE TIER",
-      summary: "Low-touch self-serve model with unlimited public project seats.",
+      summary:
+        "Low-touch self-serve model with unlimited public project seats.",
     },
     {
       quarter: "Q2",
@@ -45,7 +46,8 @@ export function AceternityBentoSection() {
       date: "Detected Shift",
       headline: "Enterprise Shift ($99/mo)",
       badge: "SAML PAYWALLED",
-      summary: "SAML SSO, SCIM, and audit logs moved to unpriced enterprise tier.",
+      summary:
+        "SAML SSO, SCIM, and audit logs moved to unpriced enterprise tier.",
     },
   ];
 
@@ -56,7 +58,10 @@ export function AceternityBentoSection() {
   };
 
   return (
-    <section id="features" className="py-24 sm:py-32 bg-white border-t border-neutral-200/80">
+    <section
+      id="features"
+      className="py-24 sm:py-32 bg-white border-t border-neutral-200/80"
+    >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         {/* Section Header */}
         <div className="mx-auto max-w-2xl text-center mb-16">
@@ -68,7 +73,9 @@ export function AceternityBentoSection() {
             An entire competitive intelligence squad on autopilot
           </h2>
           <p className="mt-4 text-base text-neutral-600 sm:text-lg">
-            Motivecho automates the full loop from continuous market surveillance to executive intent decoding and sales objection battlecards.
+            Motivecho automates the full loop from continuous market
+            surveillance to executive intent decoding and sales objection
+            battlecards.
           </p>
         </div>
 
@@ -82,7 +89,9 @@ export function AceternityBentoSection() {
                   <div className="h-7 w-7 rounded-lg bg-neutral-900 text-white flex items-center justify-center">
                     <Radar className="h-4 w-4 text-emerald-400" />
                   </div>
-                  <span className="uppercase tracking-wide">Continuous Revenue Defense Radar</span>
+                  <span className="uppercase tracking-wide">
+                    Continuous Revenue Defense Radar
+                  </span>
                 </div>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-mono font-semibold">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -94,7 +103,10 @@ export function AceternityBentoSection() {
                 Never get surprised on a sales call again
               </h3>
               <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed max-w-xl">
-                Continuous autonomous monitoring across all competitor touchpoints—pricing matrices, packaging limits, enterprise gating, and stealth feature drops—alerting your leadership the moment a move is executed.
+                Continuous autonomous monitoring across all competitor
+                touchpoints—pricing matrices, packaging limits, enterprise
+                gating, and stealth feature drops—alerting your leadership the
+                moment a move is executed.
               </p>
             </div>
 
@@ -109,14 +121,20 @@ export function AceternityBentoSection() {
               <div className="flex items-center justify-between p-2 rounded-lg bg-neutral-50 border border-neutral-100 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-red-500 shrink-0" />
-                  <span className="font-semibold text-neutral-900">ScaleDB</span>
-                  <span className="text-neutral-500 text-[11px]">dropped Pro tier by 40%</span>
+                  <span className="font-semibold text-neutral-900">
+                    ScaleDB
+                  </span>
+                  <span className="text-neutral-500 text-[11px]">
+                    dropped Pro tier by 40%
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 font-mono text-[11px]">
                   <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-semibold">
                     HIGH THREAT
                   </span>
-                  <span className="text-emerald-700 font-semibold hidden sm:inline">Battlecard Ready</span>
+                  <span className="text-emerald-700 font-semibold hidden sm:inline">
+                    Battlecard Ready
+                  </span>
                 </div>
               </div>
 
@@ -124,14 +142,20 @@ export function AceternityBentoSection() {
               <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-neutral-200 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
-                  <span className="font-semibold text-neutral-900">VeloceHQ</span>
-                  <span className="text-neutral-500 text-[11px]">repositioned hero to &quot;Autonomous AI Reps&quot;</span>
+                  <span className="font-semibold text-neutral-900">
+                    VeloceHQ
+                  </span>
+                  <span className="text-neutral-500 text-[11px]">
+                    repositioned hero to &quot;Autonomous AI Reps&quot;
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 font-mono text-[11px]">
                   <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
                     POSITIONING
                   </span>
-                  <span className="text-neutral-600 hidden sm:inline">Talk Track Synced</span>
+                  <span className="text-neutral-600 hidden sm:inline">
+                    Talk Track Synced
+                  </span>
                 </div>
               </div>
 
@@ -139,14 +163,20 @@ export function AceternityBentoSection() {
               <div className="flex items-center justify-between p-2 rounded-lg bg-neutral-50 border border-neutral-100 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-blue-500 shrink-0" />
-                  <span className="font-semibold text-neutral-900">SupportFlow</span>
-                  <span className="text-neutral-500 text-[11px]">launched native WhatsApp integration</span>
+                  <span className="font-semibold text-neutral-900">
+                    SupportFlow
+                  </span>
+                  <span className="text-neutral-500 text-[11px]">
+                    launched native WhatsApp integration
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 font-mono text-[11px]">
                   <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-semibold">
                     PRODUCT DROP
                   </span>
-                  <span className="text-neutral-600 hidden sm:inline">Product Brief Dispatched</span>
+                  <span className="text-neutral-600 hidden sm:inline">
+                    Product Brief Dispatched
+                  </span>
                 </div>
               </div>
             </div>
@@ -167,18 +197,22 @@ export function AceternityBentoSection() {
                 Turnkey Sales Battlecards
               </h3>
               <p className="text-xs text-neutral-600 leading-relaxed">
-                Arm your account executives with objection talk tracks, competitor trap questions, and landmines before their next sales demonstration.
+                Arm your account executives with objection talk tracks,
+                competitor trap questions, and landmines before their next sales
+                demonstration.
               </p>
             </div>
 
             {/* Battlecard Script Preview Box */}
             <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-2 shadow-2xs">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold text-amber-950 font-mono">TRAP QUESTION FOR PROSPECTS</span>
+                <span className="font-bold text-amber-950 font-mono">
+                  TRAP QUESTION FOR PROSPECTS
+                </span>
                 <button
                   onClick={() =>
                     handleCopy(
-                      "When the prospect mentions ScaleDB is $29, ask: 'Did they mention that SAML SSO and audit logs were quietly moved to their unpriced Enterprise tier?'"
+                      "When the prospect mentions ScaleDB is $29, ask: 'Did they mention that SAML SSO and audit logs were quietly moved to their unpriced Enterprise tier?'",
                     )
                   }
                   className="inline-flex items-center gap-1 text-[10px] font-semibold text-neutral-800 hover:text-black bg-white px-1.5 py-0.5 rounded border border-amber-300"
@@ -188,10 +222,12 @@ export function AceternityBentoSection() {
                 </button>
               </div>
               <p className="text-xs text-neutral-800 font-mono leading-relaxed bg-white p-2.5 rounded-lg border border-amber-200/80">
-                &ldquo;When the prospect mentions ScaleDB is $29, ask: Did they mention that SAML SSO was quietly moved to their unpriced Enterprise tier?&rdquo;
+                &ldquo;When the prospect mentions ScaleDB is $29, ask: Did they
+                mention that SAML SSO was quietly moved to their unpriced
+                Enterprise tier?&rdquo;
               </p>
               <div className="text-[10px] font-medium text-amber-900">
-                Auto-formatted for HubSpot, Salesforce, &amp; Gong snippets.
+                Ready to paste into any notes or Slack message.
               </div>
             </div>
           </div>
@@ -211,7 +247,9 @@ export function AceternityBentoSection() {
                 Strategic Motive Decoding
               </h3>
               <p className="text-xs text-neutral-600 leading-relaxed">
-                Move beyond raw pixel diffs. We decode competitor psychology: Are they burning runway, retreating upmarket, or feeling margin pressure?
+                Move beyond raw pixel diffs. We decode competitor psychology:
+                Are they burning runway, retreating upmarket, or feeling margin
+                pressure?
               </p>
             </div>
 
@@ -219,10 +257,14 @@ export function AceternityBentoSection() {
             <div className="mt-5 rounded-xl border border-purple-200 bg-purple-50/50 p-3.5 space-y-2 shadow-2xs">
               <div className="flex items-center justify-between text-[11px] font-semibold text-purple-900">
                 <span className="font-mono">COMMERCIAL MOTIVE ANALYSIS</span>
-                <span className="text-[10px] text-purple-700 font-mono">Confidence: 98.4%</span>
+                <span className="text-[10px] text-purple-700 font-mono">
+                  Confidence: 98.4%
+                </span>
               </div>
               <p className="text-xs text-purple-950 font-serif italic leading-relaxed bg-white p-2.5 rounded-lg border border-purple-200">
-                &ldquo;Rival is repositioning from developer utility to enterprise governance to justify a series B valuation round.&rdquo;
+                &ldquo;Rival is repositioning from developer utility to
+                enterprise governance to justify a series B valuation
+                round.&rdquo;
               </p>
               <div className="flex items-center gap-1.5 text-[11px] text-purple-800 font-medium">
                 <CheckCircle2 className="h-3 w-3 text-purple-600" />
@@ -246,7 +288,9 @@ export function AceternityBentoSection() {
                 Anti-Noise Commercial Filter
               </h3>
               <p className="text-xs text-neutral-600 leading-relaxed">
-                Proprietary noise-filtering automatically discards dynamic session tokens, cookie banners, rotating carousels, and fluctuating copyright dates.
+                Proprietary noise-filtering automatically discards dynamic
+                session tokens, cookie banners, rotating carousels, and
+                fluctuating copyright dates.
               </p>
             </div>
 
@@ -283,16 +327,23 @@ export function AceternityBentoSection() {
                   <div className="h-7 w-7 rounded-lg bg-neutral-900 text-white flex items-center justify-center">
                     <History className="h-4 w-4 text-amber-400" />
                   </div>
-                  <span className="uppercase tracking-wide">365-Day Competitive Evolution Ledger</span>
+                  <span className="uppercase tracking-wide">
+                    365-Day Competitive Evolution Ledger
+                  </span>
                 </div>
-                <span className="text-neutral-400 font-mono text-[11px]">FULL AUDIT ARCHIVE</span>
+                <span className="text-neutral-400 font-mono text-[11px]">
+                  FULL AUDIT ARCHIVE
+                </span>
               </div>
 
               <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900">
-                Audit every pricing experiment and positioning shift over 12 months
+                Audit every pricing experiment and positioning shift over 12
+                months
               </h3>
               <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed max-w-xl">
-                Time-travel back through any competitor&apos;s history. See how their packaging evolved, when they raised entry prices, and how their value proposition transformed.
+                Time-travel back through any competitor&apos;s history. See how
+                their packaging evolved, when they raised entry prices, and how
+                their value proposition transformed.
               </p>
             </div>
 
@@ -312,16 +363,22 @@ export function AceternityBentoSection() {
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono uppercase">{m.quarter} · {m.date}</span>
+                        <span className="text-[10px] font-mono uppercase">
+                          {m.quarter} · {m.date}
+                        </span>
                         <span
                           className={`text-[9px] px-1.5 py-0.5 rounded font-mono ${
-                            isSelected ? "bg-neutral-800 text-amber-300" : "bg-neutral-200 text-neutral-700"
+                            isSelected
+                              ? "bg-neutral-800 text-amber-300"
+                              : "bg-neutral-200 text-neutral-700"
                           }`}
                         >
                           {m.badge}
                         </span>
                       </div>
-                      <div className="text-xs font-bold mt-1 truncate">{m.headline}</div>
+                      <div className="text-xs font-bold mt-1 truncate">
+                        {m.headline}
+                      </div>
                     </button>
                   );
                 })}
@@ -354,7 +411,8 @@ export function AceternityBentoSection() {
                 Intelligence piped directly into your team&apos;s daily workflow
               </h3>
               <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
-                Connect Motivecho straight to Slack, Microsoft Teams, Salesforce, HubSpot, and custom Webhooks. Sales reps receive immediate talking points before customer calls.
+                Connect Motivecho straight to Slack and custom Webhooks. Sales
+                reps receive immediate talking points before customer calls.
               </p>
             </div>
 

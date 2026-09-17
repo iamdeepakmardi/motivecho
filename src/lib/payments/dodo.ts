@@ -38,43 +38,32 @@ export const PRO_PLAN_CONFIG = {
     process.env.NEXT_PUBLIC_DODO_PRODUCT_ID ||
     process.env.DODO_PAYMENTS_PRODUCT_ID ||
     "pdt_pro_radar_vault",
-  name: "Growth Intelligence",
-  basePriceUsd: 199,
-  discountPercentage: 0,
-  discountedPriceUsd: 199,
+  name: "Pro",
+  basePriceUsd: 49,
+  discountPercentage: 20,
+  discountedPriceUsd: 39,
   billingInterval: "month",
   maxCompetitors: 25,
 };
 
 export const PRICING_TIERS = {
-  starter: {
-    name: "Starter",
-    priceUsd: 49,
-    maxDomains: 5,
+  free: {
+    name: "Scout",
+    priceUsd: 0,
+    maxDomains: 2,
     frequency: "Daily automated crawls",
-    target: "Indie founders & solo builders",
+    history: "30-day",
+    target: "Indie founders & solo operators",
   },
-  growth: {
-    name: "Growth",
-    priceUsd: 199,
+  pro: {
+    name: "Pro",
+    priceUsd: 49,
+    discountedPriceUsd: 39,
     maxDomains: 25,
-    frequency: "Hourly crawls + Slack integration",
-    target: "Series A & B scaling startups",
+    frequency: "Hourly automated crawls",
+    history: "Unlimited",
+    target: "Sales leaders & scaling SaaS teams",
     popular: true,
-  },
-  scale: {
-    name: "Scale",
-    priceUsd: 799,
-    maxDomains: 100,
-    frequency: "Real-time crawls + CRM & API",
-    target: "High-growth scale-ups",
-  },
-  enterprise: {
-    name: "Enterprise",
-    priceUsd: "Custom",
-    maxDomains: "Unlimited",
-    frequency: "Custom SLAs + SSO & SAML",
-    target: "Public companies & large enterprises",
   },
 };
 
@@ -142,7 +131,8 @@ export async function createCustomerPortalSession(customerId: string) {
   }
 
   const client = getDodoClient();
-  const portalSession = await client.customers.customerPortal.create(customerId);
+  const portalSession =
+    await client.customers.customerPortal.create(customerId);
 
   return {
     portalUrl: portalSession.link,

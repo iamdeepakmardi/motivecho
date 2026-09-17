@@ -109,7 +109,7 @@ export async function GET(request: Request) {
       (vaultUnlockedUntil && new Date(vaultUnlockedUntil) > new Date());
 
     const maxCompetitorsLimit =
-      tier === "pro" ? PRO_PLAN_CONFIG.maxCompetitors : 3;
+      tier === "pro" ? PRO_PLAN_CONFIG.maxCompetitors : 2;
 
     return NextResponse.json({
       success: true,

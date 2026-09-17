@@ -15,11 +15,12 @@ export function MarketingFooter() {
             </span>
           </Link>
           <p className="text-xs text-neutral-500 max-w-xs leading-relaxed">
-            Know what your competitors are doing before your next demo. 24/7 monitoring, AI motive analysis, and ready-to-use sales battlecards.
+            Know what your competitors are doing before your next demo. 24/7
+            monitoring, AI motive analysis, and ready-to-use sales battlecards.
           </p>
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white border border-neutral-200 text-[11px] font-mono text-neutral-600 shadow-sm">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>ALL RADAR NODES ONLINE</span>
+            <span>24/7 Continuous Monitoring</span>
           </div>
         </div>
 
@@ -29,17 +30,26 @@ export function MarketingFooter() {
           </h4>
           <ul className="space-y-2 text-xs text-neutral-500">
             <li>
-              <Link href="#features" className="hover:text-neutral-900 transition-colors">
+              <Link
+                href="#features"
+                className="hover:text-neutral-900 transition-colors"
+              >
                 Features
               </Link>
             </li>
             <li>
-              <Link href="#workflow" className="hover:text-neutral-900 transition-colors">
+              <Link
+                href="#workflow"
+                className="hover:text-neutral-900 transition-colors"
+              >
                 How It Works
               </Link>
             </li>
             <li>
-              <Link href="#pricing" className="hover:text-neutral-900 transition-colors">
+              <Link
+                href="#pricing"
+                className="hover:text-neutral-900 transition-colors"
+              >
                 Pricing
               </Link>
             </li>
@@ -52,12 +62,18 @@ export function MarketingFooter() {
           </h4>
           <ul className="space-y-2 text-xs text-neutral-500">
             <li>
-              <Link href="/privacy" className="hover:text-neutral-900 transition-colors">
+              <Link
+                href="/privacy"
+                className="hover:text-neutral-900 transition-colors"
+              >
                 Privacy Policy
               </Link>
             </li>
             <li>
-              <Link href="/terms" className="hover:text-neutral-900 transition-colors">
+              <Link
+                href="/terms"
+                className="hover:text-neutral-900 transition-colors"
+              >
                 Terms of Service
               </Link>
             </li>
@@ -67,16 +83,26 @@ export function MarketingFooter() {
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6 mt-10 pt-6 border-t border-neutral-200/80 flex flex-col md:flex-row justify-between items-center text-xs text-neutral-500 gap-4">
         <p>
-          © {new Date().getFullYear()} Motivecho Technologies, Inc. All rights reserved.
+          © {new Date().getFullYear()} Motivecho Technologies, Inc. All rights
+          reserved.
         </p>
         <div className="flex space-x-6">
-          <Link href="https://twitter.com/motivecho" className="hover:text-neutral-900 transition-colors">
+          <Link
+            href="https://twitter.com/motivecho"
+            className="hover:text-neutral-900 transition-colors"
+          >
             Twitter / X
           </Link>
-          <Link href="https://github.com" className="hover:text-neutral-900 transition-colors">
+          <Link
+            href="https://github.com"
+            className="hover:text-neutral-900 transition-colors"
+          >
             GitHub
           </Link>
-          <Link href="https://linkedin.com" className="hover:text-neutral-900 transition-colors">
+          <Link
+            href="https://linkedin.com"
+            className="hover:text-neutral-900 transition-colors"
+          >
             LinkedIn
           </Link>
         </div>

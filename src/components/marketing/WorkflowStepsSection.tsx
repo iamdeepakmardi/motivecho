@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Globe, Cpu, Zap, ArrowRight, CheckCircle2, ShieldAlert, Sparkles } from "lucide-react";
+import {
+  Globe,
+  Cpu,
+  Zap,
+  ArrowRight,
+  CheckCircle2,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
@@ -32,7 +40,11 @@ const STEPS: WorkflowStep[] = [
   • /changelog [Priority: HIGH]
   • /enterprise [Priority: HIGH]
 ✓ Cloudflare Edge Crawlers scheduled hourly`,
-    highlights: ["Automatic sub-page discovery", "SPA & JavaScript rendering", "Zero proxy configuration needed"],
+    highlights: [
+      "Automatic sub-page discovery",
+      "SPA & JavaScript rendering",
+      "Zero proxy configuration needed",
+    ],
   },
   {
     id: 2,
@@ -48,14 +60,18 @@ const STEPS: WorkflowStep[] = [
 ✓ Noise Filter: 14 harmless CSS/timestamp changes discarded
 ✓ Semantic Delta: Pro Plan dropped $49 -> $29 (-40.8%)
 ✓ Motive Vector: Aggressive startup onboarding capture`,
-    highlights: ["99.4% false-alarm filtering", "Visual & HTML diff comparison", "Historical time machine revisions"],
+    highlights: [
+      "99.4% false-alarm filtering",
+      "Visual & HTML diff comparison",
+      "Historical time machine revisions",
+    ],
   },
   {
     id: 3,
     title: "3. Direct-to-Sales Battlecards",
     tagline: "Arm your team before prospects bring it up",
     description:
-      "Receive executive digests and ready-to-use sales objection scripts pushed directly to Slack, email, or your CRM before your next prospect call.",
+      "Receive executive digests and ready-to-use sales objection scripts pushed directly to Slack, email, or custom webhooks before your next prospect call.",
     badge: "STEP 03: TACTICAL EXECUTION",
     icon: Zap,
     terminalCode: `[SLACK DISPATCH: #sales-intel]
@@ -64,7 +80,11 @@ COUNTER-SCRIPT FOR REPS:
 "While their entry price dropped, overage fees for storage
 and egress compound fast. We guarantee fixed costs and enterprise SLAs."
 ✓ 1-Click Copy Battlecard attached`,
-    highlights: ["Turnkey sales counter-scripts", "Weekly executive PDF digests", "Instant Slack & Webhook alerts"],
+    highlights: [
+      "Turnkey sales counter-scripts",
+      "Weekly executive PDF digests",
+      "Instant Slack & Webhook alerts",
+    ],
   },
 ];
 
@@ -83,10 +103,13 @@ export function WorkflowStepsSection() {
             <span>AUTONOMOUS PIPELINE</span>
           </div>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white">
-            From competitor URL to <span className="text-emerald-400">armed battlecard</span> in 3 steps.
+            From competitor URL to{" "}
+            <span className="text-emerald-400">armed battlecard</span> in 3
+            steps.
           </h2>
           <p className="text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto">
-            Set and forget your competitive watchlist. Motivecho does the heavy lifting 24/7.
+            Set and forget your competitive watchlist. Motivecho does the heavy
+            lifting 24/7.
           </p>
         </div>
 
@@ -115,7 +138,9 @@ export function WorkflowStepsSection() {
                 <div className="flex items-center gap-3 mb-2">
                   <div
                     className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                      isActive ? "bg-emerald-500 text-zinc-950" : "bg-white/10 text-zinc-400"
+                      isActive
+                        ? "bg-emerald-500 text-zinc-950"
+                        : "bg-white/10 text-zinc-400"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -124,7 +149,9 @@ export function WorkflowStepsSection() {
                     {step.badge}
                   </span>
                 </div>
-                <h3 className="font-bold text-white text-base mb-1">{step.title}</h3>
+                <h3 className="font-bold text-white text-base mb-1">
+                  {step.title}
+                </h3>
                 <p className="text-xs text-zinc-400">{step.tagline}</p>
               </button>
             );
@@ -148,12 +175,19 @@ export function WorkflowStepsSection() {
                   <span>{current.badge}</span>
                 </div>
 
-                <h3 className="text-2xl sm:text-3xl font-bold text-white">{current.title}</h3>
-                <p className="text-sm text-zinc-300 leading-relaxed">{current.description}</p>
+                <h3 className="text-2xl sm:text-3xl font-bold text-white">
+                  {current.title}
+                </h3>
+                <p className="text-sm text-zinc-300 leading-relaxed">
+                  {current.description}
+                </p>
 
                 <div className="pt-2 space-y-2">
                   {current.highlights.map((highlight, i) => (
-                    <div key={i} className="flex items-center gap-2 text-xs text-zinc-200">
+                    <div
+                      key={i}
+                      className="flex items-center gap-2 text-xs text-zinc-200"
+                    >
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       <span>{highlight}</span>
                     </div>
@@ -161,7 +195,10 @@ export function WorkflowStepsSection() {
                 </div>
 
                 <div className="pt-4">
-                  <Button asChild className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold">
+                  <Button
+                    asChild
+                    className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold"
+                  >
                     <Link href="/signup">
                       Start with {current.title.split(" ")[1]}
                       <ArrowRight className="ml-2 h-4 w-4" />
@@ -177,7 +214,9 @@ export function WorkflowStepsSection() {
                     <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
                     <div className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
                     <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
-                    <span className="ml-2">motivecho-cli // live-execution</span>
+                    <span className="ml-2">
+                      motivecho-cli // live-execution
+                    </span>
                   </div>
                   <span>EDGE-RUNNER-V2</span>
                 </div>

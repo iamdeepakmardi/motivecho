@@ -3,8 +3,10 @@ import { PRO_PLAN_CONFIG, verifyDodoWebhook } from "./dodo";
 import { Webhook } from "standardwebhooks";
 
 describe("Dodo Payments Plan & Configuration", () => {
-  it("defines the Growth plan with price $199 and 25 competitors", () => {
-    expect(PRO_PLAN_CONFIG.basePriceUsd).toBe(199);
+  it("defines the Pro plan with price $49 ($39 discounted) and 25 competitors", () => {
+    expect(PRO_PLAN_CONFIG.name).toBe("Pro");
+    expect(PRO_PLAN_CONFIG.basePriceUsd).toBe(49);
+    expect(PRO_PLAN_CONFIG.discountedPriceUsd).toBe(39);
     expect(PRO_PLAN_CONFIG.maxCompetitors).toBe(25);
     expect(PRO_PLAN_CONFIG.billingInterval).toBe("month");
   });

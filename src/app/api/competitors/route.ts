@@ -143,8 +143,9 @@ export async function POST(request: Request) {
     }
 
     // Enforce tier and plan limits
+    let tier = "free";
+    let frequencyCoerced = false;
     try {
-      let tier = "pro";
       let existingCount = 0;
 
       const supabase = (
@@ -178,7 +179,7 @@ export async function POST(request: Request) {
       }
 
       const isPro = tier.toLowerCase() === "pro";
-      const maxAllowed = isPro ? 15 : 3;
+      const maxAllowed = isPro ? 25 : 2;
 
       if (existingCount >= maxAllowed) {
         return NextResponse.json(
@@ -194,13 +195,20 @@ export async function POST(request: Request) {
       console.warn("[POST /api/competitors] Tier limit check notice:", tierErr);
     }
 
+    // Frequency guard: Free tier is limited to daily monitoring. Hourly requires Pro.
+    let effectiveFrequency = body.monitoringFrequency || "daily";
+    if (tier.toLowerCase() === "free" && effectiveFrequency === "hourly") {
+      effectiveFrequency = "daily";
+      frequencyCoerced = true;
+    }
+
     const competitor = await createCompetitor(
       {
         name: body.name.trim(),
         domain: cleanDomain,
         industry: body.industry.trim(),
         domainType: body.domainType || "competitor",
-        monitoringFrequency: body.monitoringFrequency || "daily",
+        monitoringFrequency: effectiveFrequency,
       },
       orgId,
     );
@@ -255,7 +263,14 @@ export async function POST(request: Request) {
     safeWaitUntil(discoveryPromise, `bg-discovery-${competitor.id}`, 60000);
 
     return NextResponse.json(
-      { success: true, data: competitor },
+      {
+        success: true,
+        data: competitor,
+        ...(frequencyCoerced && {
+          warning:
+            "Hourly monitoring requires the Pro plan. Frequency was adjusted to daily.",
+        }),
+      },
       { status: 201 },
     );
   } catch (error) {

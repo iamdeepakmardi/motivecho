@@ -44,10 +44,12 @@ const EVENTS: CompetitorEvent[] = [
     avatarText: "SD",
     route: "/pricing",
     changeType: "Price Drop",
-    changeSummary: "Pro tier cut from $49/mo to $29/mo (−40%). SAML SSO quietly moved behind enterprise sales contract.",
+    changeSummary:
+      "Pro tier cut from $49/mo to $29/mo (−40%). SAML SSO quietly moved behind enterprise sales contract.",
     timeAgo: "14m ago",
     impact: "High",
-    motive: "Undercutting Supabase and Neon on entry price before Q4 budget cycles close. Locking compliance features behind enterprise to juice ACV on security-conscious accounts.",
+    motive:
+      "Undercutting Supabase and Neon on entry price before Q4 budget cycles close. Locking compliance features behind enterprise to juice ACV on security-conscious accounts.",
     counterScript:
       "When a prospect mentions ScaleDB's price drop, ask: 'Does your security team require SAML SSO? Because ScaleDB just moved that behind an unpriced annual enterprise contract — you're not comparing the same tier.'",
   },
@@ -59,10 +61,12 @@ const EVENTS: CompetitorEvent[] = [
     avatarText: "VH",
     route: "/homepage",
     changeType: "Positioning Shift",
-    changeSummary: "Hero rewritten from 'CRM for Startups' to 'Autonomous AI Sales Reps'. ICP language shifted to mid-market.",
+    changeSummary:
+      "Hero rewritten from 'CRM for Startups' to 'Autonomous AI Sales Reps'. ICP language shifted to mid-market.",
     timeAgo: "42m ago",
     impact: "High",
-    motive: "Chasing higher AI multiples by abandoning the startup segment. Expect a price increase within 60 days as they reposition upmarket.",
+    motive:
+      "Chasing higher AI multiples by abandoning the startup segment. Expect a price increase within 60 days as they reposition upmarket.",
     counterScript:
       "If a prospect is evaluating VeloceHQ, ask: 'Are you comfortable with fully autonomous outreach to your strategic accounts? VeloceHQ just repositioned around AI agents with no human review step — that's a compliance and brand risk for enterprise deals.'",
   },
@@ -74,10 +78,12 @@ const EVENTS: CompetitorEvent[] = [
     avatarText: "SF",
     route: "/features",
     changeType: "Feature Launch",
-    changeSummary: "Launched native WhatsApp Cloud API + live agent escalation. No SOC2 badge on new feature page.",
+    changeSummary:
+      "Launched native WhatsApp Cloud API + live agent escalation. No SOC2 badge on new feature page.",
     timeAgo: "2h ago",
     impact: "Medium",
-    motive: "Targeting European and LATAM retail where WhatsApp is the primary support channel. Moving fast on features without waiting for compliance certification.",
+    motive:
+      "Targeting European and LATAM retail where WhatsApp is the primary support channel. Moving fast on features without waiting for compliance certification.",
     counterScript:
       "Ask the prospect: 'Is your legal team comfortable with WhatsApp data passing through a vendor without SOC2 coverage on that channel? We launched the same integration 90 days ago — already certified.'",
   },
@@ -85,7 +91,9 @@ const EVENTS: CompetitorEvent[] = [
 
 export function DubHero() {
   const [activeTab, setActiveTab] = useState<number>(0);
-  const [selectedEvent, setSelectedEvent] = useState<CompetitorEvent>(EVENTS[0]);
+  const [selectedEvent, setSelectedEvent] = useState<CompetitorEvent>(
+    EVENTS[0],
+  );
   const [copied, setCopied] = useState<boolean>(false);
 
   const handleCopy = (text: string) => {
@@ -107,7 +115,10 @@ export function DubHero() {
           </h1>
 
           <p className="mt-5 text-base text-neutral-600 sm:text-xl max-w-2xl mx-auto leading-relaxed text-pretty">
-            Motivecho watches your rivals&apos; pricing, packaging, and positioning around the clock. When they make a move, you get a plain-English briefing on <em>why</em> — plus a ready-to-use sales script — before your prospect brings it up.
+            Motivecho watches your rivals&apos; pricing, packaging, and
+            positioning around the clock. When they make a move, you get a
+            plain-English briefing on <em>why</em> — plus a ready-to-use sales
+            script — before your prospect brings it up.
           </p>
 
           {/* 3. Primary / Secondary CTAs */}
@@ -131,7 +142,10 @@ export function DubHero() {
         {/* 4. The Signature Dub 3D Tabbed Dashboard Stage */}
         <div className="mt-16 max-w-5xl mx-auto">
           {/* Dub Curved Pill Tab Buttons with Color Badges */}
-          <div className="flex flex-wrap items-center justify-center gap-2 mb-4" role="tablist">
+          <div
+            className="flex flex-wrap items-center justify-center gap-2 mb-4"
+            role="tablist"
+          >
             <button
               type="button"
               onClick={() => setActiveTab(0)}
@@ -198,7 +212,7 @@ export function DubHero() {
               <div className="flex items-center gap-3 text-xs text-neutral-500">
                 <div className="flex items-center gap-1.5 font-mono">
                   <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>2,419 NODES ACTIVE</span>
+                  <span>Monitoring 24/7</span>
                 </div>
               </div>
             </div>
@@ -252,15 +266,15 @@ export function DubHero() {
                         {activeTab === 0
                           ? "Competitor Motive Briefing"
                           : activeTab === 1
-                          ? "Live Crawler Feed"
-                          : "Ready-to-Use Sales Script"}
+                            ? "Live Crawler Feed"
+                            : "Ready-to-Use Sales Script"}
                       </h3>
                       <p className="text-xs text-neutral-500 mt-0.5">
                         {activeTab === 0
                           ? "AI explains the business reason behind every pricing shift and messaging pivot"
                           : activeTab === 1
-                          ? "Hourly full-page snapshots across pricing, changelogs, features, and terms pages"
-                          : "Copy-paste objection scripts tailored to each competitor move — for your next call"}
+                            ? "Hourly full-page snapshots across pricing, changelogs, features, and terms pages"
+                            : "Copy-paste objection scripts tailored to each competitor move — for your next call"}
                       </p>
                     </div>
 
@@ -303,7 +317,8 @@ export function DubHero() {
                                 {selectedEvent.name}
                               </span>
                               <span className="text-xs font-mono text-neutral-400">
-                                {selectedEvent.domain}{selectedEvent.route}
+                                {selectedEvent.domain}
+                                {selectedEvent.route}
                               </span>
                             </div>
                             <span className="text-xs text-neutral-500">
@@ -332,15 +347,17 @@ export function DubHero() {
                     {activeTab === 0 && (
                       <div className="rounded-xl border border-purple-200 bg-purple-50/40 p-4 space-y-2">
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-800">
-                           <Bot className="h-3.5 w-3.5" />
-                           <span>WHY THEY DID IT</span>
-                         </div>
+                          <Bot className="h-3.5 w-3.5" />
+                          <span>WHY THEY DID IT</span>
+                        </div>
                         <p className="text-xs text-neutral-800 leading-relaxed">
                           &ldquo;{selectedEvent.motive}&rdquo;
                         </p>
                         <div className="pt-2 flex items-center justify-between text-[11px] text-neutral-500">
-                          <span>Confidence Score: 98%</span>
-                          <span className="text-purple-700 font-semibold">Gemini 2.5 Reasoner</span>
+                          <span>Threat Score: 87/100</span>
+                          <span className="text-purple-700 font-semibold">
+                            Gemini 2.0 Flash
+                          </span>
                         </div>
                       </div>
                     )}
@@ -349,13 +366,17 @@ export function DubHero() {
                     {activeTab === 1 && (
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div className="p-3.5 rounded-lg border border-neutral-200 bg-white shadow-2xs">
-                          <span className="text-neutral-400 block mb-1">Crawl Engine</span>
+                          <span className="text-neutral-400 block mb-1">
+                            Crawl Engine
+                          </span>
                           <span className="font-semibold text-neutral-800">
                             Cloudflare Headless Chromium
                           </span>
                         </div>
                         <div className="p-3.5 rounded-lg border border-neutral-200 bg-white shadow-2xs">
-                          <span className="text-neutral-400 block mb-1">DOM Change Status</span>
+                          <span className="text-neutral-400 block mb-1">
+                            DOM Change Status
+                          </span>
                           <span className="font-semibold text-emerald-700">
                             Hash Mismatch (-40% line detected)
                           </span>
@@ -368,11 +389,13 @@ export function DubHero() {
                       <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-2">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                             <Flame className="h-3.5 w-3.5" />
-                             <span>YOUR COUNTER-SCRIPT</span>
-                           </div>
+                            <Flame className="h-3.5 w-3.5" />
+                            <span>YOUR COUNTER-SCRIPT</span>
+                          </div>
                           <button
-                            onClick={() => handleCopy(selectedEvent.counterScript)}
+                            onClick={() =>
+                              handleCopy(selectedEvent.counterScript)
+                            }
                             className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-800 hover:text-black"
                           >
                             <Copy className="h-3 w-3" />
@@ -391,14 +414,14 @@ export function DubHero() {
                 <div className="pt-4 mt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                   <span>Synced hourly. Always current.</span>
+                    <span>Synced hourly. Always current.</span>
                   </div>
                   <Link
                     href="/signup"
                     className="font-semibold text-neutral-900 hover:text-neutral-600 inline-flex items-center gap-1"
                   >
-                     <span>Add your competitor →</span>
-                     <ArrowRight className="h-3 w-3" />
+                    <span>Add your competitor →</span>
+                    <ArrowRight className="h-3 w-3" />
                   </Link>
                 </div>
               </div>
@@ -416,15 +439,15 @@ export function DubHero() {
                       {activeTab === 0
                         ? "AI Motive Decoder"
                         : activeTab === 1
-                        ? "24/7 Stealth Crawler"
-                        : "Instant Sales Battlecards"}
+                          ? "24/7 Stealth Crawler"
+                          : "Instant Sales Battlecards"}
                     </h4>
                     <p className="text-xs text-neutral-400 mt-0.5">
                       {activeTab === 0
                         ? "Explains the business intent behind every website change — not just what changed, but why."
                         : activeTab === 1
-                        ? "Headless browser captures your rivals' pages every hour. No blocks. No gaps."
-                        : "One-click scripts that arm your reps before the prospect even knows their vendor moved."}
+                          ? "Headless browser captures your rivals' pages every hour. No blocks. No gaps."
+                          : "One-click scripts that arm your reps before the prospect even knows their vendor moved."}
                     </p>
                   </div>
                 </div>

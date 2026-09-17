@@ -1,5 +1,5 @@
 import { db, schema, withDbTimeout } from "@/lib/db";
-import { eq, desc, and, sql, inArray, type SQL } from "drizzle-orm";
+import { eq, desc, and, sql, inArray, gte, type SQL } from "drizzle-orm";
 import { Change } from "@/lib/mock-data/types";
 import { safeIsoString } from "@/lib/utils";
 import { allowMemoryFallback } from "@/lib/production";
@@ -14,6 +14,7 @@ export interface ChangeFilterParams {
   reviewed?: boolean;
   limit?: number;
   offset?: number;
+  sinceDate?: Date;
 }
 
 export async function getChanges(
@@ -47,7 +48,10 @@ export async function getChanges(
         .range(offset, offset + limit - 1);
 
       if (filters?.competitorId) {
-        if (allowedCompetitorIds && !allowedCompetitorIds.includes(filters.competitorId)) {
+        if (
+          allowedCompetitorIds &&
+          !allowedCompetitorIds.includes(filters.competitorId)
+        ) {
           return [];
         }
         query = query.eq("competitor_id", filters.competitorId);
@@ -63,6 +67,9 @@ export async function getChanges(
       }
       if (filters?.reviewed !== undefined) {
         query = query.eq("reviewed", filters.reviewed);
+      }
+      if (filters?.sinceDate) {
+        query = query.gte("detected_at", filters.sinceDate.toISOString());
       }
 
       const { data, error } = await query;
@@ -82,7 +89,14 @@ export async function getChanges(
           competitiveImplication: r.competitive_implication,
           recommendedAction: r.recommended_action,
           motiveDecoded: r.motive_decoded || undefined,
-          threatScore: typeof r.threat_score === "number" ? r.threat_score : (r.impact === "high" ? 85 : r.impact === "medium" ? 60 : 35),
+          threatScore:
+            typeof r.threat_score === "number"
+              ? r.threat_score
+              : r.impact === "high"
+                ? 85
+                : r.impact === "medium"
+                  ? 60
+                  : 35,
           salesCounterScript: r.sales_counter_script || undefined,
           counterMove: r.counter_move || undefined,
           impact: r.impact as Change["impact"],
@@ -126,6 +140,9 @@ export async function getChanges(
       if (filters?.reviewed !== undefined) {
         conditions.push(eq(schema.changes.reviewed, filters.reviewed));
       }
+      if (filters?.sinceDate) {
+        conditions.push(gte(schema.changes.detectedAt, filters.sinceDate));
+      }
 
       const records = await withDbTimeout(
         db.query.changes.findMany({
@@ -154,7 +171,14 @@ export async function getChanges(
           competitiveImplication: r.competitiveImplication,
           recommendedAction: r.recommendedAction,
           motiveDecoded: r.motiveDecoded || undefined,
-          threatScore: typeof r.threatScore === "number" ? r.threatScore : (r.impact === "high" ? 85 : r.impact === "medium" ? 60 : 35),
+          threatScore:
+            typeof r.threatScore === "number"
+              ? r.threatScore
+              : r.impact === "high"
+                ? 85
+                : r.impact === "medium"
+                  ? 60
+                  : 35,
           salesCounterScript: r.salesCounterScript || undefined,
           counterMove: r.counterMove || undefined,
           impact: r.impact as Change["impact"],
@@ -181,6 +205,11 @@ export async function getChanges(
   }
   if (filters?.reviewed !== undefined) {
     results = results.filter((c) => c.reviewed === filters.reviewed);
+  }
+  if (filters?.sinceDate) {
+    results = results.filter(
+      (c) => new Date(c.detectedAt) >= filters.sinceDate!,
+    );
   }
 
   return results
@@ -234,7 +263,14 @@ export async function getChangeById(
           competitiveImplication: r.competitive_implication,
           recommendedAction: r.recommended_action,
           motiveDecoded: r.motive_decoded || undefined,
-          threatScore: typeof r.threat_score === "number" ? r.threat_score : (r.impact === "high" ? 85 : r.impact === "medium" ? 60 : 35),
+          threatScore:
+            typeof r.threat_score === "number"
+              ? r.threat_score
+              : r.impact === "high"
+                ? 85
+                : r.impact === "medium"
+                  ? 60
+                  : 35,
           salesCounterScript: r.sales_counter_script || undefined,
           counterMove: r.counter_move || undefined,
           impact: r.impact as Change["impact"],
@@ -290,7 +326,14 @@ export async function getChangeById(
           competitiveImplication: r.competitiveImplication,
           recommendedAction: r.recommendedAction,
           motiveDecoded: r.motiveDecoded || undefined,
-          threatScore: typeof r.threatScore === "number" ? r.threatScore : (r.impact === "high" ? 85 : r.impact === "medium" ? 60 : 35),
+          threatScore:
+            typeof r.threatScore === "number"
+              ? r.threatScore
+              : r.impact === "high"
+                ? 85
+                : r.impact === "medium"
+                  ? 60
+                  : 35,
           salesCounterScript: r.salesCounterScript || undefined,
           counterMove: r.counterMove || undefined,
           impact: r.impact as Change["impact"],
@@ -369,7 +412,13 @@ export async function addChange(change: Change): Promise<Change> {
         competitive_implication: change.competitiveImplication,
         recommended_action: change.recommendedAction,
         motive_decoded: change.motiveDecoded || null,
-        threat_score: change.threatScore ?? (change.impact === "high" ? 85 : change.impact === "medium" ? 60 : 35),
+        threat_score:
+          change.threatScore ??
+          (change.impact === "high"
+            ? 85
+            : change.impact === "medium"
+              ? 60
+              : 35),
         sales_counter_script: change.salesCounterScript || null,
         counter_move: change.counterMove || null,
         impact: change.impact,
@@ -422,7 +471,13 @@ export async function addChange(change: Change): Promise<Change> {
               competitiveImplication: change.competitiveImplication,
               recommendedAction: change.recommendedAction,
               motiveDecoded: change.motiveDecoded || null,
-              threatScore: change.threatScore ?? (change.impact === "high" ? 85 : change.impact === "medium" ? 60 : 35),
+              threatScore:
+                change.threatScore ??
+                (change.impact === "high"
+                  ? 85
+                  : change.impact === "medium"
+                    ? 60
+                    : 35),
               salesCounterScript: change.salesCounterScript || null,
               counterMove: change.counterMove || null,
               impact: change.impact,

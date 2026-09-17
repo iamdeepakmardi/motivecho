@@ -11,12 +11,14 @@ interface FAQItem {
 
 const FAQS: FAQItem[] = [
   {
-    question: "How does Motivecho bypass Cloudflare and anti-bot firewalls without getting blocked?",
+    question:
+      "How does Motivecho bypass Cloudflare and anti-bot firewalls without getting blocked?",
     answer:
       "Motivecho leverages distributed Cloudflare Edge Workers across 300+ global data centers with intelligent browser fingerprint rotation and stealth HTTP/3 TLS headers. This renders client-side JavaScript flawlessly while avoiding the 403 Forbidden blocks common in traditional web scrapers.",
   },
   {
-    question: "How does the AI motive engine eliminate false alarms from minor CSS or timestamp changes?",
+    question:
+      "How does the AI motive engine eliminate false alarms from minor CSS or timestamp changes?",
     answer:
       "Traditional diff tools alert you on every single DOM byte change, like cookie banners, blog date updates, and footer copyright years. Motivecho uses semantic Gemini embeddings to filter out 99.4% of harmless cosmetic churn, alerting your team exclusively when pricing, packaging, feature access, or core positioning shifts.",
   },
@@ -26,14 +28,14 @@ const FAQS: FAQItem[] = [
       "Depending on your plan tier, edge crawlers check your target watchlist every 15 to 60 minutes. Once a structural change is detected, our AI vectorizes the diff, generates the sales counter-script, and dispatches an instant notification to Slack or email in less than 45 seconds.",
   },
   {
-    question: "Can we integrate Motivecho battlecards directly into Slack, HubSpot, or Salesforce?",
+    question: "Can we push Motivecho alerts directly into Slack?",
     answer:
-      "Yes. Motivecho supports native 1-click Slack and Discord integrations, along with real-time JSON webhooks that can trigger automated workflows inside Salesforce, HubSpot, or custom internal dashboards.",
+      "Yes. Motivecho supports native 1-click Slack and Discord incoming webhooks, along with custom JSON webhooks to broadcast competitive intelligence to your internal endpoints in real time.",
   },
   {
     question: "What is required to start a free workspace?",
     answer:
-      "You can start monitoring up to 3 competitor domains immediately with no credit card required. Setup takes under 2 minutes: simply paste your competitor root domains and Motivecho automatically discovers their key pricing and changelog endpoints.",
+      "You can start monitoring up to 2 competitor domains immediately on the Scout plan with no credit card required. Setup takes under 2 minutes: simply enter your competitor root domains and Motivecho automatically tracks key pricing and product endpoints.",
   },
 ];
 
@@ -50,7 +52,8 @@ export function FAQSection() {
             <span>FREQUENTLY ASKED QUESTIONS</span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-            Everything you need to know about <span className="text-cyan-400">Motivecho</span>.
+            Everything you need to know about{" "}
+            <span className="text-cyan-400">Motivecho</span>.
           </h2>
           <p className="text-sm text-zinc-400">
             Got questions? We have clear answers.
@@ -70,10 +73,14 @@ export function FAQSection() {
                   onClick={() => setOpenIndex(isOpen ? null : index)}
                   className="w-full p-5 sm:p-6 text-left flex items-center justify-between gap-4 focus:outline-none"
                 >
-                  <span className="font-semibold text-sm sm:text-base text-white">{faq.question}</span>
+                  <span className="font-semibold text-sm sm:text-base text-white">
+                    {faq.question}
+                  </span>
                   <div
                     className={`w-7 h-7 rounded-full bg-white/10 flex items-center justify-center shrink-0 transition-transform duration-300 ${
-                      isOpen ? "rotate-180 bg-emerald-500/20 text-emerald-400" : "text-zinc-400"
+                      isOpen
+                        ? "rotate-180 bg-emerald-500/20 text-emerald-400"
+                        : "text-zinc-400"
                     }`}
                   >
                     <ChevronDown className="h-4 w-4" />

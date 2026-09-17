@@ -10,7 +10,8 @@ export function DubPricing() {
   const tiers = [
     {
       name: "Scout",
-      description: "For founders and solo operators who need to stay one step ahead of key rivals.",
+      description:
+        "For founders and solo operators who need to stay one step ahead of key rivals.",
       monthlyPrice: 0,
       annualPrice: 0,
       period: "forever",
@@ -22,12 +23,13 @@ export function DubPricing() {
         "Daily automated snapshot crawl",
         "Visual before & after diff inspector",
         "Email alerts on any detected change",
-        "7-day change history",
+        "30-day change history",
       ],
     },
     {
       name: "Pro",
-      description: "For sales leaders and SaaS teams who need battlecards before every demo.",
+      description:
+        "For sales leaders and SaaS teams who need battlecards before every demo.",
       monthlyPrice: 49,
       annualPrice: 39,
       period: "per month",
@@ -35,7 +37,7 @@ export function DubPricing() {
       ctaLink: "/signup?plan=pro",
       popular: true,
       features: [
-        "Track up to 10 competitor domains",
+        "Track up to 25 competitor domains",
         "Hourly automated crawl (not daily)",
         "AI Motive Analysis — understand why they changed",
         "Ready-to-paste sales counter-scripts & battlecards",
@@ -44,35 +46,21 @@ export function DubPricing() {
         "Auto-categorized by Pricing, Product, or Messaging",
       ],
     },
-    {
-      name: "Revenue",
-      description: "For revenue organizations that need multi-seat access, CRM sync, and custom alerting.",
-      monthlyPrice: 199,
-      annualPrice: 159,
-      period: "per month",
-      cta: "Contact sales",
-      ctaLink: "mailto:contact@pruninglabs.com",
-      popular: false,
-      features: [
-        "Track up to 50+ competitor domains",
-        "Sub-minute change detection SLA",
-        "Priority crawl capacity — never queued",
-        "CRM & webhook integrations (Salesforce, HubSpot)",
-        "Role-based access & unlimited seats",
-        "Dedicated Slack channel with our engineering team",
-      ],
-    },
   ];
 
   return (
-    <section id="pricing" className="border-t border-neutral-200/80 bg-neutral-50/50 py-24 sm:py-32">
+    <section
+      id="pricing"
+      className="border-t border-neutral-200/80 bg-neutral-50/50 py-24 sm:py-32"
+    >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center mb-14">
           <h2 className="font-display text-3xl font-medium tracking-tight text-neutral-900 sm:text-5xl">
             Simple, transparent pricing
           </h2>
           <p className="mt-4 text-base text-neutral-600 sm:text-lg">
-            Start free. Upgrade when stealth competitor moves start costing you deals.
+            Start free. Upgrade when stealth competitor moves start costing you
+            deals.
           </p>
 
           {/* Billing Cycle Toggle */}
@@ -113,7 +101,7 @@ export function DubPricing() {
         </div>
 
         {/* Pricing Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
           {tiers.map((tier) => {
             const price = annual ? tier.annualPrice : tier.monthlyPrice;
             return (
@@ -154,7 +142,10 @@ export function DubPricing() {
                     </span>
                     <ul className="space-y-2.5">
                       {tier.features.map((feature, i) => (
-                        <li key={i} className="flex items-start gap-2.5 text-xs text-neutral-700">
+                        <li
+                          key={i}
+                          className="flex items-start gap-2.5 text-xs text-neutral-700"
+                        >
                           <Check className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
                           <span>{feature}</span>
                         </li>

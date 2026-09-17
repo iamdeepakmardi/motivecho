@@ -11,7 +11,8 @@ export function DubFeatureShowcase() {
     {
       step: "01",
       title: "Autonomous Headless Crawling",
-      subtitle: "Hourly high-resolution screenshots & structural DOM extraction",
+      subtitle:
+        "Hourly high-resolution screenshots & structural DOM extraction",
       description:
         "Motivecho's distributed crawler renders dynamic JavaScript applications, capturing full-page screenshots, tracking pricing tables, and monitoring changelogs 24/7 without getting blocked.",
       icon: Globe,
@@ -47,13 +48,13 @@ export function DubFeatureShowcase() {
     {
       step: "03",
       title: "Sales Counter-Script, Ready to Send",
-      subtitle: "In your Slack, in your CRM, before the next call",
+      subtitle: "In your Slack, in your inbox, before the next call",
       description:
-        "Never lose a deal because a prospect brings up a competitor move you haven't heard about. Motivecho dispatches ready-to-paste counter-scripts to Slack, email, or your CRM the moment a change is detected.",
+        "Never lose a deal because a prospect brings up a competitor move you haven't heard about. Motivecho dispatches ready-to-paste counter-scripts to Slack and email the moment a change is detected.",
       icon: Send,
       badgeColor: "bg-amber-500",
       preview: {
-        header: "SALES DISPATCH: SLACK & CRM",
+        header: "SALES DISPATCH: SLACK & EMAIL",
         status: "Battlecard synced to 18 reps",
         items: [
           "Instant Slack alert to #competitive-intel with diff summary",
@@ -65,7 +66,10 @@ export function DubFeatureShowcase() {
   ];
 
   return (
-    <section id="workflow" className="border-t border-neutral-200/80 bg-neutral-50/70 py-24 sm:py-32 relative overflow-hidden">
+    <section
+      id="workflow"
+      className="border-t border-neutral-200/80 bg-neutral-50/70 py-24 sm:py-32 relative overflow-hidden"
+    >
       {/* Subtle background ambient glow */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div className="h-[400px] w-[700px] rounded-full bg-emerald-500/5 blur-[120px]" />
@@ -81,7 +85,8 @@ export function DubFeatureShowcase() {
             From stealth change to closed deal in 3 steps
           </h2>
           <p className="mt-4 text-base text-neutral-600 sm:text-lg">
-            A competitor updates their pricing at 4 AM. By 9 AM standup, your reps have a ready-to-use counter-script.
+            A competitor updates their pricing at 4 AM. By 9 AM standup, your
+            reps have a ready-to-use counter-script.
           </p>
         </div>
 
@@ -153,7 +158,10 @@ export function DubFeatureShowcase() {
 
               <div className="mt-6 space-y-3 pt-5 border-t border-neutral-100">
                 {steps[activeStep].preview.items.map((item, i) => (
-                  <div key={i} className="flex items-start gap-2.5 text-xs font-medium text-neutral-700">
+                  <div
+                    key={i}
+                    className="flex items-start gap-2.5 text-xs font-medium text-neutral-700"
+                  >
                     <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
                     <span>{item}</span>
                   </div>
@@ -161,7 +169,9 @@ export function DubFeatureShowcase() {
               </div>
 
               <div className="mt-8 pt-5 border-t border-neutral-100 flex justify-between items-center text-xs">
-                <span className="text-neutral-500 font-mono">Always on. Never misses a move.</span>
+                <span className="text-neutral-500 font-mono">
+                  Always on. Never misses a move.
+                </span>
                 <Link
                   href="/signup"
                   className="inline-flex items-center gap-1.5 font-bold text-neutral-900 hover:text-emerald-700 transition-colors"

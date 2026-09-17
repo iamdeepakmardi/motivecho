@@ -1,9 +1,77 @@
 import { NextResponse } from "next/server";
 import { verifyDodoWebhook } from "@/lib/payments/dodo";
 import { db, schema, withDbTimeout } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { eq, asc, inArray } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
+
+async function pauseExcessCompetitors(orgId: string, keepActiveCount = 2) {
+  try {
+    const supabase = (await import("@/lib/supabase/admin")).getSupabaseAdmin();
+    if (supabase) {
+      const { data: comps, error: compErr } = await supabase
+        .from("competitors")
+        .select("id, created_at")
+        .eq("org_id", orgId)
+        .order("created_at", { ascending: true });
+
+      if (!compErr && comps && comps.length > keepActiveCount) {
+        const excessIds = comps.slice(keepActiveCount).map((c: any) => c.id);
+        await Promise.all([
+          supabase
+            .from("monitoring_jobs")
+            .update({ status: "paused" })
+            .in("competitor_id", excessIds),
+          supabase
+            .from("competitor_pages")
+            .update({ status: "paused" })
+            .in("competitor_id", excessIds),
+        ]);
+        console.log(
+          `[Dodo Webhook] Paused ${excessIds.length} excess competitors for org ${orgId} (Supabase).`,
+        );
+      }
+    }
+
+    if (db) {
+      const comps = await withDbTimeout(
+        db.query.competitors.findMany({
+          where: eq(schema.competitors.orgId, orgId),
+          columns: { id: true, createdAt: true },
+          orderBy: [asc(schema.competitors.createdAt)],
+        }),
+        2000,
+        [],
+      );
+
+      if (comps && comps.length > keepActiveCount) {
+        const excessIds = comps.slice(keepActiveCount).map((c) => c.id);
+        await withDbTimeout(
+          Promise.all([
+            db
+              .update(schema.monitoringJobs)
+              .set({ status: "paused" })
+              .where(inArray(schema.monitoringJobs.competitorId, excessIds)),
+            db
+              .update(schema.competitorPages)
+              .set({ status: "paused" })
+              .where(inArray(schema.competitorPages.competitorId, excessIds)),
+          ]),
+          2500,
+          null,
+        );
+        console.log(
+          `[Dodo Webhook] Paused ${excessIds.length} excess competitors for org ${orgId} (Drizzle).`,
+        );
+      }
+    }
+  } catch (err) {
+    console.warn(
+      `[Dodo Webhook] Error pausing excess competitors for org ${orgId}:`,
+      err,
+    );
+  }
+}
 
 export async function POST(request: Request) {
   const webhookId = request.headers.get("webhook-id");
@@ -224,37 +292,83 @@ export async function POST(request: Request) {
       }
 
       case "subscription.cancelled": {
-        if (targetOrgId && db) {
-          await withDbTimeout(
-            db
-              .update(schema.organizations)
-              .set({
-                subscriptionStatus: "cancelled",
-                cancelAtPeriodEnd: true,
-                updatedAt: new Date(),
-              })
-              .where(eq(schema.organizations.id, targetOrgId)),
-            2000,
-            null,
-          );
+        if (targetOrgId) {
+          const supabase = (
+            await import("@/lib/supabase/admin")
+          ).getSupabaseAdmin();
+          if (supabase) {
+            try {
+              await supabase
+                .from("organizations")
+                .update({
+                  tier: "free",
+                  subscription_status: "cancelled",
+                  cancel_at_period_end: true,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", targetOrgId);
+            } catch (sbErr) {
+              console.warn("[Dodo Webhook] Supabase cancel notice:", sbErr);
+            }
+          }
+
+          if (db) {
+            await withDbTimeout(
+              db
+                .update(schema.organizations)
+                .set({
+                  tier: "free",
+                  subscriptionStatus: "cancelled",
+                  cancelAtPeriodEnd: true,
+                  updatedAt: new Date(),
+                })
+                .where(eq(schema.organizations.id, targetOrgId)),
+              2000,
+              null,
+            );
+          }
+
+          await pauseExcessCompetitors(targetOrgId, 2);
         }
         break;
       }
 
       case "subscription.expired": {
-        if (targetOrgId && db) {
-          await withDbTimeout(
-            db
-              .update(schema.organizations)
-              .set({
-                tier: "free",
-                subscriptionStatus: "expired",
-                updatedAt: new Date(),
-              })
-              .where(eq(schema.organizations.id, targetOrgId)),
-            2000,
-            null,
-          );
+        if (targetOrgId) {
+          const supabase = (
+            await import("@/lib/supabase/admin")
+          ).getSupabaseAdmin();
+          if (supabase) {
+            try {
+              await supabase
+                .from("organizations")
+                .update({
+                  tier: "free",
+                  subscription_status: "expired",
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", targetOrgId);
+            } catch (sbErr) {
+              console.warn("[Dodo Webhook] Supabase expire notice:", sbErr);
+            }
+          }
+
+          if (db) {
+            await withDbTimeout(
+              db
+                .update(schema.organizations)
+                .set({
+                  tier: "free",
+                  subscriptionStatus: "expired",
+                  updatedAt: new Date(),
+                })
+                .where(eq(schema.organizations.id, targetOrgId)),
+              2000,
+              null,
+            );
+          }
+
+          await pauseExcessCompetitors(targetOrgId, 2);
         }
         break;
       }

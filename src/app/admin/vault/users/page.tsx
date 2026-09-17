@@ -248,7 +248,7 @@ export default function AdminVaultUsersPage() {
         </div>
         <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs">
           <div className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider mb-1">
-            Free Tier
+            Scout (Free)
           </div>
           <div className="text-2xl font-bold tracking-tight text-neutral-500">
             {users.length - premiumCount - expiredCount}
@@ -266,8 +266,9 @@ export default function AdminVaultUsersPage() {
                 User & Organization Access Roster
               </CardTitle>
               <CardDescription className="text-xs mt-0.5">
-                Free tier users only see competitive changes from their join
-                date. Vault Pro unlocks the full retroactive archive.
+                Scout (Free) tier users are limited to 2 competitor domains,
+                daily crawls, and 30-day history. Pro tier unlocks 25
+                competitors, hourly crawls, and full retroactive archive.
               </CardDescription>
             </div>
             {/* Search */}
@@ -344,9 +345,16 @@ export default function AdminVaultUsersPage() {
                         <TableCell>
                           <Badge
                             variant="outline"
-                            className="capitalize text-xs font-mono"
+                            className={cn(
+                              "text-xs font-mono",
+                              user.tier?.toLowerCase() === "pro"
+                                ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+                                : "border-neutral-200 bg-neutral-100 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300",
+                            )}
                           >
-                            {user.tier}
+                            {user.tier?.toLowerCase() === "pro"
+                              ? "Pro ($49/mo)"
+                              : "Scout (Free)"}
                           </Badge>
                         </TableCell>
 
