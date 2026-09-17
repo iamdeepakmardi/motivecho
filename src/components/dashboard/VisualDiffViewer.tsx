@@ -16,6 +16,7 @@ import {
   Camera,
   Clock,
   Zap,
+  Loader2,
 } from "lucide-react";
 import {
   Dialog,
@@ -25,6 +26,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { format } from "date-fns";
+import {
+  generateVisualDiffHeatmap,
+  type VisualDiffResult,
+} from "@/lib/utils/visual-diff";
 
 export interface ChangeTimelineEvent {
   id: string;
@@ -89,10 +94,12 @@ export function VisualDiffViewer({
 
   const [sliderPos, setSliderPos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
-  const [mode, setMode] = useState<"slider" | "side-by-side">("slider");
+  const [mode, setMode] = useState<"slider" | "side-by-side" | "heatmap">("slider");
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showHighlightOverlay, setShowHighlightOverlay] = useState(true);
+  const [heatmapResult, setHeatmapResult] = useState<VisualDiffResult | null>(null);
+  const [generatingHeatmap, setGeneratingHeatmap] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [failedBeforeUrl, setFailedBeforeUrl] = useState<string | null>(null);
@@ -106,6 +113,27 @@ export function VisualDiffViewer({
     effectiveAfterUrl && failedAfterUrl !== effectiveAfterUrl
       ? effectiveAfterUrl
       : "";
+
+  // Track previous snapshot URLs to adjust heatmap state during render without effect cascading
+  const [prevUrls, setPrevUrls] = useState({ before: activeBefore, after: activeAfter });
+  if (prevUrls.before !== activeBefore || prevUrls.after !== activeAfter) {
+    setPrevUrls({ before: activeBefore, after: activeAfter });
+    setHeatmapResult(null);
+  }
+
+  // Explicit, on-demand heatmap generator callback (avoids set-state-in-effect warnings)
+  const handleGenerateHeatmap = useCallback(async () => {
+    if (!activeBefore || !activeAfter || generatingHeatmap) return;
+    setGeneratingHeatmap(true);
+    try {
+      const res = await generateVisualDiffHeatmap(activeBefore, activeAfter);
+      setHeatmapResult(res);
+    } catch (err) {
+      console.warn("[VisualDiffViewer] Heatmap notice:", err);
+    } finally {
+      setGeneratingHeatmap(false);
+    }
+  }, [activeBefore, activeAfter, generatingHeatmap]);
 
   const handleBeforeError = () => {
     if (effectiveBeforeUrl) setFailedBeforeUrl(effectiveBeforeUrl);
@@ -221,7 +249,31 @@ export function VisualDiffViewer({
             <Columns2 className="mr-1.5 h-3.5 w-3.5" />
             Side by Side
           </Button>
+          <Button
+            variant={mode === "heatmap" ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 px-2.5 text-xs font-medium"
+            onClick={() => {
+              setMode("heatmap");
+              if (!heatmapResult && !generatingHeatmap) {
+                handleGenerateHeatmap();
+              }
+            }}
+          >
+            <Sparkles className="mr-1.5 h-3.5 w-3.5 text-red-500" />
+            Diff Heatmap
+          </Button>
         </div>
+
+        {/* Live Visual Delta Percentage Badge */}
+        {heatmapResult && (
+          <Badge
+            variant="outline"
+            className="font-mono text-[11px] border-red-500/30 text-red-400 bg-red-500/10 shrink-0 flex items-center gap-1"
+          >
+            🔥 {heatmapResult.diffPercentage}% Visual Delta
+          </Badge>
+        )}
 
         {/* Viewport Switcher, Highlights, & Fullscreen */}
         <div className="flex items-center gap-1.5">
@@ -229,7 +281,12 @@ export function VisualDiffViewer({
             variant={showHighlightOverlay ? "secondary" : "ghost"}
             size="sm"
             className="h-7 px-2.5 text-xs gap-1"
-            onClick={() => setShowHighlightOverlay((prev) => !prev)}
+            onClick={() => {
+              setShowHighlightOverlay((prev) => !prev);
+              if (!heatmapResult && !generatingHeatmap) {
+                handleGenerateHeatmap();
+              }
+            }}
             title="Toggle Difference Highlights"
           >
             <Eye className="h-3.5 w-3.5" />
@@ -498,6 +555,79 @@ export function VisualDiffViewer({
                 onError={activeAfter ? handleAfterError : handleBeforeError}
                 className="w-full h-auto block select-none bg-neutral-900"
               />
+            </div>
+          </div>
+        ) : mode === "heatmap" ? (
+          /* Pixelmatch Heatmap Mode */
+          <div className="space-y-2">
+            <div className="flex items-center justify-between p-2.5 rounded-lg border border-red-500/20 bg-red-500/5 text-xs text-red-400">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 shrink-0 text-red-500" />
+                <span>
+                  <strong>Pixelmatch Heatmap Engine:</strong> Altered regions are highlighted in vivid red with anti-aliasing filtering.
+                </span>
+              </div>
+              {heatmapResult && (
+                <Badge className="bg-red-600/90 text-white font-mono text-[11px] border-none shrink-0">
+                  {heatmapResult.diffPercentage}% Change
+                </Badge>
+              )}
+            </div>
+
+            <div className="relative select-none max-h-[640px] overflow-y-auto rounded-lg border border-border/80 bg-neutral-950 shadow-inner scrollbar-thin">
+              {generatingHeatmap ? (
+                <div className="flex flex-col items-center justify-center p-16 text-center text-muted-foreground min-h-[350px]">
+                  <Loader2 className="h-8 w-8 mb-3 animate-spin text-red-500" />
+                  <p className="text-sm font-medium text-neutral-200">
+                    Computing Visual Pixel Difference...
+                  </p>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    Analyzing pixel buffers and filtering subpixel antialiasing.
+                  </p>
+                </div>
+              ) : heatmapResult?.diffDataUrl ? (
+                <div className="relative">
+                  <div className="sticky top-3 z-30 flex justify-between px-3 pointer-events-none">
+                    <Badge className="bg-neutral-900/90 text-neutral-200 font-mono text-[11px] shadow-sm backdrop-blur border border-neutral-700">
+                      DIFF HEATMAP OVERLAY
+                    </Badge>
+                    <Badge className="bg-red-600/95 text-white font-mono text-[11px] shadow-sm backdrop-blur border border-red-500">
+                      {heatmapResult.diffPercentage}% ALTERED
+                    </Badge>
+                  </div>
+                  <img
+                    src={heatmapResult.diffDataUrl}
+                    alt="Visual difference heatmap"
+                    className="w-full h-auto block select-none bg-neutral-900"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center p-12 text-center text-muted-foreground min-h-[300px]">
+                  <Camera className="h-8 w-8 mb-2 opacity-40 text-neutral-400" />
+                  <p className="text-sm font-medium text-neutral-200">
+                    {activeBefore && activeAfter
+                      ? "Visual Heatmap Ready to Compute"
+                      : "Both Snapshots Required"}
+                  </p>
+                  <p className="text-xs text-neutral-400 max-w-sm mt-1 mb-4">
+                    {activeBefore && activeAfter
+                      ? "Run in-browser pixel difference comparison with anti-aliasing detection."
+                      : "Heatmap comparison requires both a baseline and a subsequent crawl snapshot."}
+                  </p>
+                  {activeBefore && activeAfter && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="gap-2 text-xs"
+                      onClick={handleGenerateHeatmap}
+                      disabled={generatingHeatmap}
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-red-500" />
+                      Compute Pixel Delta
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         ) : (

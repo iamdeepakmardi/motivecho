@@ -109,6 +109,21 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
       /<[a-z]+\b[^>]*\bclass="[^"]*(?:cookie-banner|cookie-notice|gdpr-banner|consent-banner)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
       "",
     )
+    // Extended consent, privacy, and feedback widget elements
+    .replace(
+      /<[a-z]+\b[^>]*(?:didomi|trustarc|axeptio|klaro|quantcast|cookiebot|usercentrics|termly|hotjar|fullstory|userguiding|beamer|pendo|chameleon|appcues|walkme)[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    )
+    // Strip anti-CSRF, nonce, and rotating session inputs (prevent false-positive diffs on every page load)
+    .replace(
+      /<input\b[^>]*(?:name|id|data-testid)="[^"]*(?:csrf|_token|nonce|session|authenticity_token|__RequestVerificationToken)[^"]*"[^>]*>/gi,
+      "",
+    )
+    // Geo/currency/language selectors that introduce locale-dependent false-positive differences
+    .replace(
+      /<(?:select|div|nav)\b[^>]*(?:currency|lang-selector|language-selector|country-selector|timezone-picker)[^>]*>[\s\S]*?<\/(?:select|div|nav)>/gi,
+      "",
+    )
     // data-testid cookie selectors
     .replace(
       /<[a-z]+\b[^>]*\bdata-testid="[^"]*cookie[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
@@ -120,14 +135,16 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
   text = text
     .replace(/\s+nonce="[^"]*"/gi, "")
     .replace(
-      /\s+data-(?:hydration|react|session|visitor|nonce|state)[^=]*="[^"]*"/gi,
+      /\s+data-(?:hydration|react|session|visitor|nonce|state|build-id|deployment-id|trace-id|request-id|v-[a-z0-9]+)[^=]*="[^"]*"/gi,
       "",
     )
     .replace(/\s+id="(?:radix-|headlessui-|floating-ui-)[^"]*"/gi, "")
     .replace(
       /\s+style="[^"]*(?:animation|transform|opacity|transition)[^"]*"/gi,
       "",
-    );
+    )
+    // Strip asset cache-busting query parameters (?v=..., ?ts=...)
+    .replace(/\?(?:v|ver|version|t|ts|hash|cb)=[a-zA-Z0-9_\-]+/gi, "");
 
   // 2. Extract semantic headings (H1, H2, H3)
   const headings: string[] = [];
@@ -187,6 +204,14 @@ export function normalizeHtml(rawHtml: string): NormalizedPageContent {
         // Existing patterns
         .replace(
           /\bupdated?\s+\d+\s+(?:second|minute|hour|day|week|month)s?\s+ago\b/gi,
+          "",
+        )
+        .replace(
+          /\b(?:just now|moments? ago|\d+\s*(?:s|m|h|d)\s*ago)\b/gi,
+          "",
+        )
+        .replace(
+          /\b(?:today|yesterday)\s+at\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b/gi,
           "",
         )
         .replace(/\blast\s+updated\s+(?:on\s+)?[\w,\s]+\d{4}\b/gi, "")

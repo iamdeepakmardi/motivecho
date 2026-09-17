@@ -61,6 +61,17 @@ export async function prepareAndCaptureScreenshot(
           min-height: 100% !important;
         }
 
+        /* Stabilize sticky & fixed headers so they do not duplicate across stitched fullpage captures */
+        header[style*="fixed"],
+        header[style*="sticky"],
+        nav[style*="fixed"],
+        nav[style*="sticky"],
+        .fixed-header,
+        .sticky-header,
+        [data-sticky="true"] {
+          position: absolute !important;
+        }
+
         /* Suppress sticky cookie banners, consent modals, and floating chat bubbles that obscure footers */
         #onetrust-consent-sdk,
         .onetrust-pc-dark,
@@ -149,14 +160,43 @@ export async function prepareAndCaptureScreenshot(
       // Safe fallback if evaluate throws or times out
     }
 
+    // 4. Await webfont loading readiness and image decodes (prevents FOUT / blank image captures)
+    try {
+      await page.evaluate(async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const win = globalThis as any;
+        const doc = win.document;
+        const fontPromise =
+          doc && "fonts" in doc && doc.fonts?.ready
+            ? doc.fonts.ready
+            : Promise.resolve();
+
+        const images = doc ? Array.from(doc.querySelectorAll("img")) : [];
+        const pendingImages = (images as { complete?: boolean; src?: string; decode?: () => Promise<void> }[])
+          .filter((img) => !img.complete && img.src && typeof img.decode === "function")
+          .slice(0, 25)
+          .map((img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()));
+
+        await Promise.race([
+          Promise.all([fontPromise, ...pendingImages]),
+          new Promise((r) => setTimeout(r, 1800)),
+        ]);
+
+        // Explicitly ensure scroll position is reset to top
+        if (typeof win.scrollTo === "function") {
+          win.scrollTo(0, 0);
+        }
+      });
+    } catch {}
+
     // Settle layout cleanly in Worker (avoids rAF freeze in headless Chrome)
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 300));
   }
 
-  // 4. Capture fully hydrated and rendered DOM content
+  // 5. Capture fully hydrated and rendered DOM content
   const rawHtml = await page.content();
 
-  // 5. Capture screenshot in high-efficiency WebP format
+  // 6. Capture screenshot in high-efficiency WebP format
   const screenshot = await page.screenshot({
     fullPage,
     type: "webp",

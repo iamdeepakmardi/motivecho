@@ -218,3 +218,108 @@ export async function sendSlackWebhook(
     return false;
   }
 }
+
+/**
+ * Generates an HMAC-SHA256 signature for outgoing webhook requests.
+ * Surgically adapted from Dub (apps/web/lib/webhook/signature.ts) using Web Crypto API.
+ */
+export async function createWebhookSignature(
+  secret: string,
+  body: unknown,
+): Promise<string> {
+  if (!secret) {
+    throw new Error("A secret must be provided to create a webhook signature.");
+  }
+
+  const keyData = new TextEncoder().encode(secret);
+  const messageData = new TextEncoder().encode(
+    typeof body === "string" ? body : JSON.stringify(body),
+  );
+
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    keyData,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+
+  const signature = await crypto.subtle.sign("HMAC", cryptoKey, messageData);
+  const signatureArray = Array.from(new Uint8Array(signature));
+  return signatureArray
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Dispatches a signed generic webhook event to an external endpoint (Zapier, Make, n8n, internal APIs).
+ * Includes retry backoff on 5xx errors or network drops.
+ */
+export async function sendGenericWebhook(
+  webhookUrl: string,
+  secret: string | null | undefined,
+  eventType: string,
+  payload: WebhookChangePayload | Record<string, unknown>,
+  maxRetries = 2,
+): Promise<boolean> {
+  if (!webhookUrl || !webhookUrl.startsWith("http")) {
+    return false;
+  }
+
+  const timestamp = new Date().toISOString();
+  const bodyString = JSON.stringify({
+    event: eventType,
+    timestamp,
+    data: payload,
+  });
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "User-Agent": "Motivecho-Webhooks/1.0",
+    "X-Motivecho-Event": eventType,
+    "X-Motivecho-Timestamp": timestamp,
+  };
+
+  if (secret) {
+    try {
+      const signature = await createWebhookSignature(secret, bodyString);
+      headers["X-Motivecho-Signature"] = `sha256=${signature}`;
+    } catch (sigErr) {
+      console.warn("[Webhook Dispatcher] Signature calculation notice:", sigErr);
+    }
+  }
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(webhookUrl, {
+        method: "POST",
+        headers,
+        body: bodyString,
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (res.ok) {
+        return true;
+      }
+
+      if (res.status >= 500 && attempt < maxRetries) {
+        // Exponential backoff before retry
+        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+        continue;
+      }
+
+      console.warn(`[Webhook Dispatcher] Generic webhook responded with HTTP ${res.status}`);
+      return false;
+    } catch (err) {
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+        continue;
+      }
+      console.warn("[Webhook Dispatcher] Generic webhook dispatch error:", err);
+      return false;
+    }
+  }
+
+  return false;
+}
+

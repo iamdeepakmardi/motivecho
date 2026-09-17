@@ -3,6 +3,7 @@ import { Env, CrawlJobMessage } from "./types";
 
 import { prepareAndCaptureScreenshot } from "./screenshot-capture";
 import { normalizeHtml } from "./normalizer";
+import { injectStealthScripts } from "./stealth";
 
 export interface CrawlResult {
   rawHtml: string;
@@ -22,6 +23,7 @@ export async function captureScreenshot(
   let page;
   try {
     page = await browser.newPage();
+    await injectStealthScripts(page);
     await page.setViewport({ width: 1440, height: 900 });
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
