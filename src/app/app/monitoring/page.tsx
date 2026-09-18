@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
 import {
@@ -17,11 +17,44 @@ import { Play, Pause, RefreshCw, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
+interface TelemetryData {
+  status: "healthy" | "degraded" | "offline";
+  service: string;
+  cronSchedule: string;
+  queuesActive: boolean;
+  activeRunners: number;
+  totalMonitored: number;
+  lastCrawlAt: string | null;
+  workerHealthTimestamp: string | null;
+}
+
 export default function Monitoring() {
   const { monitoringJobs, competitors, toggleMonitoringStatus, addChange } =
     useAppStore();
   const [scanningId, setScanningId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function fetchTelemetry() {
+      try {
+        const res = await fetch("/api/monitoring");
+        const json = await res.json();
+        if (active && json.success && json.telemetry) {
+          setTelemetry(json.telemetry);
+        }
+      } catch {
+        // Fall back to client state
+      }
+    }
+    fetchTelemetry();
+    const interval = setInterval(fetchTelemetry, 30000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
 
   const handleToggleMonitoring = async (competitorId: string) => {
     setTogglingId(competitorId);
@@ -69,7 +102,20 @@ export default function Monitoring() {
       });
       const data = await res.json();
 
-      if (data.success && data.data?.change) {
+      if (!res.ok || !data.success) {
+        toast.error(
+          data.code === "PRO_TIER_REQUIRED"
+            ? "Radar Pro Feature"
+            : "Scan Failed",
+          {
+            description:
+              data.error || "An error occurred during the live crawl.",
+          },
+        );
+        return;
+      }
+
+      if (data.data?.change) {
         addChange(data.data.change);
         toast.success("Scan & Analysis Complete", {
           description: `Detected: ${data.data.change.title} (${data.data.durationMs}ms)`,
@@ -99,24 +145,69 @@ export default function Monitoring() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-neutral-200/80 bg-white shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800">
         <div className="flex items-center gap-3">
           <span className="relative flex h-2.5 w-2.5">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+            <span
+              className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                telemetry?.status === "offline"
+                  ? "bg-rose-400"
+                  : telemetry?.status === "degraded"
+                    ? "bg-amber-400"
+                    : "bg-emerald-400"
+              }`}
+            />
+            <span
+              className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                telemetry?.status === "offline"
+                  ? "bg-rose-500"
+                  : telemetry?.status === "degraded"
+                    ? "bg-amber-500"
+                    : "bg-emerald-500"
+              }`}
+            />
           </span>
           <div>
-            <div className="text-xs font-mono font-medium text-neutral-900 dark:text-neutral-100">
-              Cloudflare Crawler Network: Healthy
+            <div className="text-xs font-mono font-medium text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
+              <span>Cloudflare Crawler Network:</span>
+              <span
+                className={
+                  telemetry?.status === "offline"
+                    ? "text-rose-600 dark:text-rose-400"
+                    : telemetry?.status === "degraded"
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                }
+              >
+                {telemetry?.status
+                  ? telemetry.status.charAt(0).toUpperCase() +
+                    telemetry.status.slice(1)
+                  : "Healthy"}
+              </span>
             </div>
             <div className="text-xs text-neutral-500">
               motivecho-crawler · Cron: Hourly (`0 * * * *`) · Queues: Active
+              {telemetry?.lastCrawlAt && (
+                <>
+                  {" "}
+                  · Latest scan:{" "}
+                  {format(new Date(telemetry.lastCrawlAt), "MMM d, HH:mm")}
+                </>
+              )}
             </div>
           </div>
         </div>
         <div className="flex items-center gap-4 text-xs font-mono text-neutral-600 dark:text-neutral-400">
           <div>
-            Active Runners: <span className="font-semibold text-neutral-900 dark:text-neutral-100">{monitoringJobs.filter((j) => j.status === "active").length}</span>
+            Active Runners:{" "}
+            <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+              {telemetry
+                ? telemetry.activeRunners
+                : monitoringJobs.filter((j) => j.status === "active").length}
+            </span>
           </div>
           <div>
-            Total Monitored: <span className="font-semibold text-neutral-900 dark:text-neutral-100">{monitoringJobs.length}</span>
+            Total Monitored:{" "}
+            <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+              {telemetry ? telemetry.totalMonitored : monitoringJobs.length}
+            </span>
           </div>
         </div>
       </div>

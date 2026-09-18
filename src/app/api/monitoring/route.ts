@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { getMonitoringJobs, toggleJobStatus } from "@/lib/services/monitoring";
+import {
+  getMonitoringJobs,
+  getCrawlerTelemetry,
+  toggleJobStatus,
+} from "@/lib/services/monitoring";
 import { getServerSession } from "@/lib/auth/server";
 import { internalErrorResponse } from "@/lib/api/error";
 
@@ -15,8 +19,16 @@ export async function GET(request: Request) {
       );
     }
 
-    const jobs = await getMonitoringJobs(session.user.orgId);
-    return NextResponse.json({ success: true, data: jobs });
+    const [jobs, telemetry] = await Promise.all([
+      getMonitoringJobs(session.user.orgId),
+      getCrawlerTelemetry(session.user.orgId),
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      data: jobs,
+      telemetry,
+    });
   } catch (error) {
     return internalErrorResponse(error, "Failed to fetch monitoring jobs");
   }

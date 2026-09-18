@@ -65,6 +65,71 @@ export async function getMonitoringJobs(
   return memoryMonitoringJobs;
 }
 
+export interface CrawlerTelemetry {
+  status: "healthy" | "degraded" | "offline";
+  service: string;
+  cronSchedule: string;
+  queuesActive: boolean;
+  activeRunners: number;
+  totalMonitored: number;
+  lastCrawlAt: string | null;
+  workerHealthTimestamp: string | null;
+}
+
+export async function getCrawlerTelemetry(
+  orgId?: string,
+): Promise<CrawlerTelemetry> {
+  const jobs = await getMonitoringJobs(orgId);
+  const activeRunners = jobs.filter((j) => j.status === "active").length;
+  const totalMonitored = jobs.length;
+
+  let lastCrawlAt: string | null = null;
+  for (const j of jobs) {
+    if (j.lastScanAt) {
+      if (!lastCrawlAt || new Date(j.lastScanAt) > new Date(lastCrawlAt)) {
+        lastCrawlAt = j.lastScanAt;
+      }
+    }
+  }
+
+  let status: "healthy" | "degraded" | "offline" = "healthy";
+  let workerHealthTimestamp: string | null = null;
+  const crawlerUrl =
+    process.env.INTERNAL_CRAWLER_URL ||
+    "https://motivecho-crawler.deepakmardi22.workers.dev";
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(`${crawlerUrl}/health`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      const data = await res.json();
+      workerHealthTimestamp = data.timestamp || new Date().toISOString();
+      status = "healthy";
+    } else {
+      status = "degraded";
+    }
+  } catch {
+    status = activeRunners > 0 ? "degraded" : "healthy";
+  }
+
+  return {
+    status,
+    service: "motivecho-crawler",
+    cronSchedule: "Hourly (0 * * * *)",
+    queuesActive: true,
+    activeRunners,
+    totalMonitored,
+    lastCrawlAt,
+    workerHealthTimestamp,
+  };
+}
+
 export async function triggerImmediateScan(
   competitorId: string,
   extra?: {

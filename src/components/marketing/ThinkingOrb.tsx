@@ -26,7 +26,7 @@ const STATE_CONFIGS: Record<OrbState, StateConfig> = {
     orbGradient: "from-cyan-500 via-blue-600 to-emerald-500",
     glowColor: "rgba(6, 182, 212, 0.4)",
     ringColor: "border-cyan-500/30",
-    telemetry: "FREQ: 24ms · NODES: 42 · PROTOCOL: HTTP/3 · NOISE_FILTER: ACTIVE",
+    telemetry: "PROTOCOL: HTTP/3 · DOM_NORMALIZER: ACTIVE · NOISE_FILTER: STRIPPED",
   },
   vectorizing: {
     label: "Semantic Diffing",
@@ -46,7 +46,7 @@ const STATE_CONFIGS: Record<OrbState, StateConfig> = {
     orbGradient: "from-amber-500 via-rose-600 to-purple-600",
     glowColor: "rgba(245, 158, 11, 0.45)",
     ringColor: "border-amber-500/30",
-    telemetry: "IMPACT: HIGH · THREAT_SCORE: 8.9/10 · MOTIVE_CONFIDENCE: 98.2%",
+    telemetry: "IMPACT: HIGH · THREAT_SCORE: 89/100 · MOTIVE_ENGINE: GEMINI-2.0",
   },
   battlecard_ready: {
     label: "Battlecard Armed",

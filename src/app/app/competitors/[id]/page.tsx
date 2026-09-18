@@ -244,7 +244,18 @@ export default function CompetitorDetail({
         }),
       });
       const data = await res.json();
-      if (data.success && data.data) {
+      if (!res.ok || !data.success) {
+        toast.error(
+          data.code === "PRO_TIER_REQUIRED"
+            ? "Radar Pro Feature"
+            : "Scan Failed",
+          {
+            description: data.error || "Could not complete live scan.",
+          },
+        );
+        return;
+      }
+      if (data.data) {
         if (data.data.screenshotUrl) {
           updatePageScreenshot(
             comp.id,

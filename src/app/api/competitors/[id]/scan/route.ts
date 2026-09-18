@@ -49,6 +49,53 @@ export async function POST(
       );
     }
 
+    // Enforce tier access: on-demand instant crawling is a Radar Pro capability
+    let orgTier = "free";
+    try {
+      const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
+      const supabase = getSupabaseAdmin();
+      if (supabase) {
+        const { data: org } = await supabase
+          .from("organizations")
+          .select("tier")
+          .eq("id", session.user.orgId)
+          .maybeSingle();
+        if (org?.tier) orgTier = org.tier.toLowerCase();
+      } else {
+        const { db, schema, withDbTimeout } = await import("@/lib/db");
+        const { eq } = await import("drizzle-orm");
+        if (db) {
+          const org = await withDbTimeout(
+            () =>
+              db!.query.organizations.findFirst({
+                where: eq(schema.organizations.id, session.user.orgId),
+                columns: { tier: true },
+              }),
+            1500,
+            null,
+          );
+          if (org?.tier) orgTier = org.tier.toLowerCase();
+        }
+      }
+    } catch (tierErr) {
+      console.warn(
+        "[POST /api/competitors/:id/scan] Tier verification notice:",
+        tierErr,
+      );
+    }
+
+    if (orgTier !== "pro") {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "PRO_TIER_REQUIRED",
+          error:
+            "Instant on-demand crawling requires Radar Pro. Your Free (Scout) plan monitors competitors via scheduled automated daily scans.",
+        },
+        { status: 403 },
+      );
+    }
+
     let body: ScanRequestBody = {};
     try {
       body = await request.json();

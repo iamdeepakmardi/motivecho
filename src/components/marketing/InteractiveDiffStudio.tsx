@@ -388,7 +388,7 @@ export function InteractiveDiffStudio() {
                   <Sparkles className="h-4 w-4" />
                   Motivecho AI Motive Decoder & Sales Script
                 </div>
-                <span className="text-[10px] font-mono text-zinc-400">MODEL: GEMINI-2.5-FLASH</span>
+                <span className="text-[10px] font-mono text-zinc-400">MODEL: GEMINI-2.0-FLASH</span>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">

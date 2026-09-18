@@ -186,6 +186,7 @@ export async function createCompetitor(
     industry: string;
     domainType?: "competitor" | "own" | "partner" | "market_signal";
     monitoringFrequency?: "hourly" | "daily" | "weekly";
+    featureCategories?: string[];
   },
   orgId: string = "default-org",
 ): Promise<Competitor> {
@@ -205,7 +206,9 @@ export async function createCompetitor(
     currentHeadline: "Monitoring initialized",
     currentPositioning: "Analyzing initial page scans",
     currentPricingSummary: "Analyzing initial pricing tables",
-    featureCategories: [],
+    featureCategories: Array.isArray(input.featureCategories)
+      ? input.featureCategories
+      : [],
   };
 
   // Check if domain already has an existing screenshot in the Global Radar Vault

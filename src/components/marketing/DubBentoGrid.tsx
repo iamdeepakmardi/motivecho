@@ -27,8 +27,8 @@ export function DubBentoGrid() {
   const pills = [
     { label: "Pricing tracking", icon: Tag, color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
     { label: "Headless Chromium", icon: Globe, color: "text-blue-700 bg-blue-50 border-blue-200" },
-    { label: "Sub-minute alerts", icon: Zap, color: "text-amber-700 bg-amber-50 border-amber-200" },
-    { label: "Gemini 2.5 Motive Engine", icon: Bot, color: "text-purple-700 bg-purple-50 border-purple-200" },
+    { label: "Hourly edge alerts", icon: Zap, color: "text-amber-700 bg-amber-50 border-amber-200" },
+    { label: "Gemini 2.0 Motive Engine", icon: Bot, color: "text-purple-700 bg-purple-50 border-purple-200" },
     { label: "motivecho.com/radar", icon: Radar, color: "text-neutral-900 bg-white border-neutral-300 font-semibold shadow-xs" },
     { label: "Slack webhooks", icon: BellRing, color: "text-rose-700 bg-rose-50 border-rose-200" },
     { label: "Turnkey battlecards", icon: ShieldCheck, color: "text-orange-700 bg-orange-50 border-orange-200" },

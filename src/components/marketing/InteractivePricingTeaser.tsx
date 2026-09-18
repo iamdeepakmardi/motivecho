@@ -150,41 +150,40 @@ export function InteractivePricingTeaser() {
             </Button>
           </div>
 
-          {/* Scale Enterprise Plan */}
+          {/* Enterprise Plan */}
           <div className="rounded-2xl border border-white/10 bg-zinc-950/70 backdrop-blur-xl p-6 flex flex-col justify-between space-y-6">
             <div className="space-y-4">
               <div className="space-y-1">
-                <h3 className="text-lg font-bold text-white">Scale &amp; Enterprise</h3>
-                <p className="text-xs text-zinc-400">For multi-product companies requiring unlimited watchlist scale.</p>
+                <h3 className="text-lg font-bold text-white">Enterprise</h3>
+                <p className="text-xs text-zinc-400">For multi-product companies requiring unlimited watchlist scale and custom SLAs.</p>
               </div>
 
               <div className="flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold font-mono text-white">
-                  ${isAnnual ? "159" : "199"}
+                <span className="text-3xl font-extrabold font-mono text-white">
+                  Custom
                 </span>
-                <span className="text-xs text-zinc-400">/month</span>
               </div>
 
               <ul className="space-y-2.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
                 <li className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span>Unlimited Competitor Domains</span>
+                  <span>Unlimited Monitored Competitors</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span>Sub-minute Edge Frequency</span>
+                  <span>High-Frequency Hourly Crawls &amp; Custom SLAs</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span>Custom CRM & Webhook Webhooks</span>
+                  <span>Slack, Discord &amp; Webhook Integration (CRM Coming Soon)</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span>SAML 2.0 SSO & Role Access</span>
+                  <span>Multi-Tenant Workspaces &amp; RBAC Roles</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span>Dedicated Competitive Strategist</span>
+                  <span>Dedicated Intelligence Strategist</span>
                 </li>
               </ul>
             </div>

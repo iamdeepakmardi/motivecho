@@ -37,7 +37,7 @@ const MATRIX_DATA: MatrixRow[] = [
   {
     feature: "Cloudflare & Anti-Bot Stealth Crawling",
     category: "Infrastructure",
-    motivecho: "300+ Edge Nodes with stealth headers",
+    motivecho: "Cloudflare Browser Rendering & Edge Crawlers",
     manual: "Manual browser visits",
     scrapers: "Frequent 403 Forbidden blocks",
   },

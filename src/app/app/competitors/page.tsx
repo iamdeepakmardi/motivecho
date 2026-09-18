@@ -39,6 +39,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 
 export default function CompetitorsList() {
   const { competitors, competitorPages, addCompetitor, deleteCompetitor } =
@@ -384,6 +386,10 @@ function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
   const [domainType, setDomainType] = useState<
     "competitor" | "own" | "partner" | "market_signal"
   >("competitor");
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([
+    "pricing",
+    "product",
+  ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const normalized = normalizeDomainInput(domainInput);
@@ -407,6 +413,7 @@ function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
           domain: normalized,
           industry: industry.trim() || "Technology",
           domainType,
+          featureCategories: selectedCategories,
         }),
       });
 
@@ -425,6 +432,7 @@ function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
         });
         setDomainInput("");
         setCustomName("");
+        setSelectedCategories(["pricing", "product"]);
         setShowAdvanced(false);
       }
     } catch {
@@ -474,6 +482,53 @@ function AddCompetitorDialog({ competitors, onAdd }: AddCompetitorDialogProps) {
                 (<span className="font-mono">{normalized}</span>)
               </p>
             )}
+          </div>
+
+          {/* Target Focus Areas / Feature Categories */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-semibold text-foreground">
+                Priority Monitoring Areas
+              </Label>
+              <span className="text-[11px] text-muted-foreground">
+                Auto-scans matching routes
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: "pricing", label: "Pricing & Plans" },
+                { id: "product", label: "Features & Platform" },
+                { id: "changelog", label: "Changelog & Releases" },
+                { id: "docs", label: "Docs & Developer API" },
+              ].map((cat) => {
+                const checked = selectedCategories.includes(cat.id);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategories((prev) =>
+                        checked
+                          ? prev.filter((c) => c !== cat.id)
+                          : [...prev, cat.id],
+                      );
+                    }}
+                    className={cn(
+                      "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs text-left transition-all",
+                      checked
+                        ? "border-primary bg-primary/10 text-primary font-medium dark:bg-primary/20"
+                        : "border-border text-muted-foreground hover:border-foreground/30",
+                    )}
+                  >
+                    <Checkbox
+                      checked={checked}
+                      className="pointer-events-none"
+                    />
+                    <span className="truncate">{cat.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Collapsible Advanced Options Toggle */}

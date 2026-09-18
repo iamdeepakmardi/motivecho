@@ -19,6 +19,7 @@ const createCompetitorSchema = z.object({
     .enum(["competitor", "own", "partner", "market_signal"])
     .default("competitor"),
   monitoringFrequency: z.enum(["hourly", "daily", "weekly"]).default("daily"),
+  featureCategories: z.array(z.string().trim().max(50)).optional().default([]),
 });
 
 export async function GET(request: Request) {
@@ -209,6 +210,7 @@ export async function POST(request: Request) {
         industry: body.industry.trim(),
         domainType: body.domainType || "competitor",
         monitoringFrequency: effectiveFrequency,
+        featureCategories: body.featureCategories,
       },
       orgId,
     );

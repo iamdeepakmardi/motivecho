@@ -157,6 +157,66 @@ export async function POST(request: Request) {
     const inviteExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const newUserId = `user-${Date.now()}-${randomBytes(4).toString("hex")}`;
 
+    // 0. Enforce workspace tier seat limits
+    let orgTier = "free";
+    let memberCount = 1;
+
+    try {
+      if (supabase) {
+        const { data: org } = await supabase
+          .from("organizations")
+          .select("tier")
+          .eq("id", orgId)
+          .maybeSingle();
+        if (org?.tier) orgTier = org.tier.toLowerCase();
+
+        const { count } = await supabase
+          .from("users")
+          .select("id", { count: "exact", head: true })
+          .eq("org_id", orgId);
+        if (typeof count === "number") memberCount = count;
+      } else if (db) {
+        const org = await withDbTimeout(
+          () =>
+            db!.query.organizations.findFirst({
+              where: eq(schema.organizations.id, orgId),
+              columns: { tier: true },
+            }),
+          1500,
+          null,
+        );
+        if (org?.tier) orgTier = org.tier.toLowerCase();
+
+        const members = await withDbTimeout(
+          () =>
+            db!.query.users.findMany({
+              where: eq(schema.users.orgId, orgId),
+              columns: { id: true },
+            }),
+          1500,
+          [],
+        );
+        if (members) memberCount = members.length;
+      }
+    } catch (seatErr) {
+      console.warn("[POST /api/team/members] Seat verification notice:", seatErr);
+    }
+
+    const maxSeats = orgTier === "pro" ? 10 : 1;
+    if (memberCount >= maxSeats) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "TIER_SEAT_LIMIT_REACHED",
+          error:
+            orgTier === "free"
+              ? "The Free (Scout) plan is limited to 1 user seat. Upgrade to Radar Pro to invite team members."
+              : `Your workspace has reached the limit of ${maxSeats} seats for the ${orgTier.toUpperCase()} plan. Contact Enterprise sales for custom team expansion.`,
+        },
+        { status: 403 },
+      );
+    }
+
     // 1. Primary: Supabase PostgREST execution
     if (supabase) {
       const { data: existing } = await supabase
