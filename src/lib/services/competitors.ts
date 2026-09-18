@@ -470,6 +470,45 @@ export async function deleteCompetitor(
         isAdminTracked: true,
         status: "active",
       });
+
+      // Also reconcile Shared Vault crawl frequency and freeze if 0 trackers
+      try {
+        const { reconcileDomainCrawlFrequency, memoryVaultDomains, memoryUserTrackers } =
+          await import("./vault-domain");
+
+        if (db?.query?.vaultDomains) {
+          const vDom = await db.query.vaultDomains.findFirst({
+            where: eq(schema.vaultDomains.canonicalDomain, cleanDomain),
+          });
+          if (vDom) {
+            // Soft-untrack in userTrackedCompetitors
+            if (orgId) {
+              await db
+                .update(schema.userTrackedCompetitors)
+                .set({ removedAt: new Date() })
+                .where(
+                  and(
+                    eq(schema.userTrackedCompetitors.vaultDomainId, vDom.id),
+                    eq(schema.userTrackedCompetitors.orgId, orgId),
+                  ),
+                );
+            }
+            await reconcileDomainCrawlFrequency(vDom.id);
+          }
+        } else {
+          const memDom = memoryVaultDomains.get(cleanDomain);
+          if (memDom) {
+            for (const t of memoryUserTrackers.values()) {
+              if (t.vaultDomainId === memDom.id && (!orgId || t.orgId === orgId)) {
+                t.removedAt = new Date().toISOString();
+              }
+            }
+            await reconcileDomainCrawlFrequency(memDom.id);
+          }
+        }
+      } catch (vaultReconcileErr) {
+        console.warn("[Competitor Delete] Vault reconciliation notice:", vaultReconcileErr);
+      }
     } catch (moatErr) {
       console.warn("[Competitor Delete] Moat preservation notice:", moatErr);
     }

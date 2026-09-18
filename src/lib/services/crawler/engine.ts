@@ -544,6 +544,107 @@ export async function runCompetitorCrawl(
       console.warn("[Crawl Engine] Global baseline snapshot sync notice:", gSnapErr);
     }
 
+    // Sync to Shared Vault Architecture (vault_domains, vault_pages, vault_snapshots)
+    try {
+      const { memoryVaultDomains, memoryVaultPages, memoryVaultSnapshots } =
+        await import("../vault-domain");
+      const vDomId = `vdom_${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}`;
+      const vPageId = `vpage_${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}_${pageType}`;
+
+      if (db?.insert) {
+        await db
+          .insert(schema.vaultDomains)
+          .values({
+            id: vDomId,
+            canonicalDomain: cleanDomain,
+            name: params.competitorName || cleanDomain,
+            crawlStatus: "active",
+          })
+          .onConflictDoNothing();
+
+        await db
+          .insert(schema.vaultPages)
+          .values({
+            id: vPageId,
+            vaultDomainId: vDomId,
+            pageType,
+            sourceUrl: targetUrl,
+            path: params.path || "/",
+            lastCrawledAt: new Date(),
+            lastCrawlStatus: "completed",
+            lastSnapshotHash: normalized.sha256Hash,
+            lastScreenshotUrl: baselineScreenshotUrl,
+          })
+          .onConflictDoNothing();
+
+        await db
+          .insert(schema.vaultSnapshots)
+          .values({
+            id: `vsnap_${baselineSnapshot.id}`,
+            vaultPageId: vPageId,
+            screenshotUrl: baselineScreenshotUrl,
+            storageUrlHtml: htmlStorageKey || null,
+            rawHtmlHash: normalized.sha256Hash,
+            cleanTextHash: normalized.sha256Hash,
+            extractedText: normalized.cleanText,
+          })
+          .onConflictDoNothing();
+      }
+
+      if (!memoryVaultDomains.has(cleanDomain)) {
+        memoryVaultDomains.set(cleanDomain, {
+          id: vDomId,
+          canonicalDomain: cleanDomain,
+          name: params.competitorName || cleanDomain,
+          industry: "Technology",
+          crawlStatus: "active",
+          retryCount: 0,
+          firstSeenAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      const existingPages = memoryVaultPages.get(vDomId) || [];
+      const pageIndex = existingPages.findIndex((p) => p.id === vPageId);
+      const updatedPage = {
+        id: vPageId,
+        vaultDomainId: vDomId,
+        pageType,
+        sourceUrl: targetUrl,
+        path: params.path || "/",
+        crawlFrequency: "daily" as const,
+        lastCrawledAt: new Date().toISOString(),
+        lastCrawlStatus: "completed" as const,
+        lastSnapshotHash: normalized.sha256Hash,
+        lastScreenshotUrl: baselineScreenshotUrl,
+        retryCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      if (pageIndex >= 0) existingPages[pageIndex] = updatedPage;
+      else existingPages.push(updatedPage);
+      memoryVaultPages.set(vDomId, existingPages);
+
+      const pageSnaps = memoryVaultSnapshots.get(vPageId) || [];
+      pageSnaps.unshift({
+        id: `vsnap_${baselineSnapshot.id}`,
+        vaultPageId: vPageId,
+        timestamp: new Date().toISOString(),
+        screenshotUrl: baselineScreenshotUrl,
+        rawHtmlHash: normalized.sha256Hash,
+        cleanTextHash: normalized.sha256Hash,
+        extractedText: normalized.cleanText,
+        diffFromPrevious: null,
+        httpStatus: 200,
+        executionDurationMs: 1000,
+        createdAt: new Date().toISOString(),
+      });
+      memoryVaultSnapshots.set(vPageId, pageSnaps);
+    } catch (vSyncErr) {
+      console.warn("[Crawl Engine] Shared Vault baseline sync notice:", vSyncErr);
+    }
+
     if (db) {
       try {
         await db
@@ -798,6 +899,56 @@ export async function runCompetitorCrawl(
     });
   } catch (gSnapErr) {
     console.warn("[Crawl Engine] Global snapshot sync notice:", gSnapErr);
+  }
+
+  // Sync to Shared Vault Architecture (vault_pages, vault_snapshots)
+  try {
+    const { memoryVaultPages, memoryVaultSnapshots } = await import("../vault-domain");
+    const vPageId = `vpage_${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}_${pageType}`;
+
+    if (db?.insert) {
+      await db
+        .insert(schema.vaultSnapshots)
+        .values({
+          id: `vsnap_${currentSnapshot.id}`,
+          vaultPageId: vPageId,
+          screenshotUrl: newScreenshotUrl,
+          storageUrlHtml: htmlStorageKey || null,
+          rawHtmlHash: normalized.sha256Hash,
+          cleanTextHash: normalized.sha256Hash,
+          extractedText: normalized.cleanText,
+        })
+        .onConflictDoNothing();
+
+      await db
+        .update(schema.vaultPages)
+        .set({
+          lastCrawledAt: new Date(),
+          lastCrawlStatus: "completed",
+          lastSnapshotHash: normalized.sha256Hash,
+          lastScreenshotUrl: newScreenshotUrl,
+        })
+        .where(eq(schema.vaultPages.id, vPageId))
+        .catch(() => {});
+    }
+
+    const pageSnaps = memoryVaultSnapshots.get(vPageId) || [];
+    pageSnaps.unshift({
+      id: `vsnap_${currentSnapshot.id}`,
+      vaultPageId: vPageId,
+      timestamp: new Date().toISOString(),
+      screenshotUrl: newScreenshotUrl,
+      rawHtmlHash: normalized.sha256Hash,
+      cleanTextHash: normalized.sha256Hash,
+      extractedText: normalized.cleanText,
+      diffFromPrevious: null,
+      httpStatus: 200,
+      executionDurationMs: 1000,
+      createdAt: new Date().toISOString(),
+    });
+    memoryVaultSnapshots.set(vPageId, pageSnaps);
+  } catch (vSyncErr) {
+    console.warn("[Crawl Engine] Shared Vault recurring sync notice:", vSyncErr);
   }
 
   if (db) {

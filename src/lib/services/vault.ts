@@ -936,6 +936,33 @@ export async function getLatestVaultScreenshot(
     }
   }
 
+  // 5. Check Shared Vault Architecture pages (vault_pages)
+  try {
+    const { memoryVaultPages, memoryVaultDomains } = await import("./vault-domain");
+    const vDom = memoryVaultDomains.get(cleanDomain);
+    if (vDom) {
+      const vPages = memoryVaultPages.get(vDom.id) || [];
+      for (const vp of vPages) {
+        if (vp.lastScreenshotUrl) return vp.lastScreenshotUrl;
+      }
+    }
+  } catch {}
+
+  if (db?.query?.vaultPages) {
+    try {
+      const vDom = await db.query.vaultDomains.findFirst({
+        where: eq(schema.vaultDomains.canonicalDomain, cleanDomain),
+      });
+      if (vDom) {
+        const vPage = await db.query.vaultPages.findFirst({
+          where: eq(schema.vaultPages.vaultDomainId, vDom.id),
+          orderBy: [desc(schema.vaultPages.lastCrawledAt)],
+        });
+        if (vPage?.lastScreenshotUrl) return vPage.lastScreenshotUrl;
+      }
+    } catch {}
+  }
+
   return null;
 }
 

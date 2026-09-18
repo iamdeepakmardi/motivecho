@@ -576,3 +576,196 @@ export const billingTransactions = pgTable(
     index("billing_txn_payment_idx").on(table.dodoPaymentId),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Shared Vault Architecture (Global Domain Crawl Pool)
+// ---------------------------------------------------------------------------
+
+// 1. Canonical domains tracked globally across all workspaces
+export const vaultDomains = pgTable(
+  "vault_domains",
+  {
+    id: text("id").primaryKey(),
+    canonicalDomain: text("canonical_domain").notNull().unique(), // e.g. "stripe.com"
+    name: text("name").notNull(), // e.g. "Stripe"
+    industry: text("industry").notNull().default("Technology"),
+    logoUrl: text("logo_url"),
+    crawlStatus: varchar("crawl_status", { length: 32 })
+      .notNull()
+      .default("active"), // "active" | "frozen" | "failed"
+    failureReason: text("failure_reason"),
+    retryCount: integer("retry_count").notNull().default(0),
+    nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("vault_domains_domain_uidx").on(table.canonicalDomain),
+    index("vault_domains_crawl_status_idx").on(table.crawlStatus),
+  ],
+);
+
+// 2. Canonical pages per domain (homepage, pricing, changelog, etc.)
+export const vaultPages = pgTable(
+  "vault_pages",
+  {
+    id: text("id").primaryKey(),
+    vaultDomainId: text("vault_domain_id")
+      .notNull()
+      .references(() => vaultDomains.id, { onDelete: "cascade" }),
+    pageType: varchar("page_type", { length: 64 })
+      .notNull()
+      .default("homepage"), // "homepage" | "pricing" | "features" | "changelog" | "security" | "terms" | "docs" | "other"
+    sourceUrl: text("source_url").notNull(),
+    path: text("path").notNull().default("/"),
+    crawlFrequency: varchar("crawl_frequency", { length: 32 })
+      .notNull()
+      .default("daily"), // "hourly" | "daily" | "weekly" (dynamically derived)
+    lastCrawledAt: timestamp("last_crawled_at", { withTimezone: true }),
+    lastCrawlStatus: varchar("last_crawl_status", { length: 32 })
+      .notNull()
+      .default("pending"), // "pending" | "crawling" | "completed" | "failed"
+    lastSnapshotHash: text("last_snapshot_hash"),
+    lastScreenshotUrl: text("last_screenshot_url"),
+    failureReason: text("failure_reason"),
+    retryCount: integer("retry_count").notNull().default(0),
+    nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("vault_pages_domain_pagetype_uidx").on(
+      table.vaultDomainId,
+      table.pageType,
+    ),
+    index("vault_pages_domain_idx").on(table.vaultDomainId),
+    index("vault_pages_crawl_status_idx").on(table.lastCrawlStatus),
+  ],
+);
+
+// 3. Historical snapshots (screenshots + extracted text + diffs) per vault page
+export const vaultSnapshots = pgTable(
+  "vault_snapshots",
+  {
+    id: text("id").primaryKey(),
+    vaultPageId: text("vault_page_id")
+      .notNull()
+      .references(() => vaultPages.id, { onDelete: "cascade" }),
+    timestamp: timestamp("timestamp", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    screenshotUrl: text("screenshot_url"),
+    storageUrlHtml: text("storage_url_html"),
+    rawHtmlHash: text("raw_html_hash").notNull(),
+    cleanTextHash: text("clean_text_hash").notNull(),
+    extractedText: text("extracted_text"),
+    diffFromPrevious: jsonb("diff_from_previous").$type<
+      Record<string, unknown> | string | null
+    >(),
+    httpStatus: integer("http_status").default(200),
+    executionDurationMs: integer("execution_duration_ms").default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("vault_snapshots_page_idx").on(table.vaultPageId),
+    index("vault_snapshots_timestamp_idx").on(table.timestamp),
+  ],
+);
+
+// 4. Join table: users & workspaces tracking canonical vault domains
+export const userTrackedCompetitors = pgTable(
+  "user_tracked_competitors",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    vaultDomainId: text("vault_domain_id")
+      .notNull()
+      .references(() => vaultDomains.id, { onDelete: "cascade" }),
+    customName: text("custom_name"),
+    trackedPageTypes: jsonb("tracked_page_types")
+      .$type<string[]>()
+      .notNull()
+      .default(["homepage"]),
+    monitoringFrequency: varchar("monitoring_frequency", { length: 32 })
+      .notNull()
+      .default("daily"), // "hourly" | "daily" | "weekly"
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }), // null = active; set = soft-untracked
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("user_tracked_org_idx").on(table.orgId),
+    index("user_tracked_user_idx").on(table.userId),
+    index("user_tracked_domain_idx").on(table.vaultDomainId),
+    index("user_tracked_org_domain_idx").on(table.orgId, table.vaultDomainId),
+  ],
+);
+
+// 5. Private user-specific outputs: AI motive analysis, battlecards, counter-scripts, notes
+export const userSnapshotAnalyses = pgTable(
+  "user_snapshot_analyses",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    vaultSnapshotId: text("vault_snapshot_id")
+      .notNull()
+      .references(() => vaultSnapshots.id, { onDelete: "cascade" }),
+    vaultDomainId: text("vault_domain_id")
+      .notNull()
+      .references(() => vaultDomains.id, { onDelete: "cascade" }),
+    aiExplanation: text("ai_explanation").notNull(),
+    whyItMatters: text("why_it_matters").notNull().default(""),
+    competitiveImplication: text("competitive_implication")
+      .notNull()
+      .default(""),
+    recommendedAction: text("recommended_action").notNull().default(""),
+    threatScore: integer("threat_score").notNull().default(50),
+    salesCounterScript: text("sales_counter_script"),
+    counterMove: text("counter_move"),
+    motiveDecoded: text("motive_decoded"),
+    personalNotes: text("personal_notes"),
+    tags: jsonb("tags").$type<string[]>().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("user_snap_analysis_user_idx").on(table.userId),
+    index("user_snap_analysis_org_idx").on(table.orgId),
+    index("user_snap_analysis_snap_idx").on(table.vaultSnapshotId),
+    index("user_snap_analysis_domain_idx").on(table.vaultDomainId),
+  ],
+);

@@ -14,6 +14,11 @@ import {
   userNotificationSettings,
   auditLogs,
   billingTransactions,
+  vaultDomains,
+  vaultPages,
+  vaultSnapshots,
+  userTrackedCompetitors,
+  userSnapshotAnalyses,
 } from "./schema";
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
@@ -24,6 +29,8 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   reports: many(reports),
   auditLogs: many(auditLogs),
   billingTransactions: many(billingTransactions),
+  trackedCompetitors: many(userTrackedCompetitors),
+  snapshotAnalyses: many(userSnapshotAnalyses),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -36,6 +43,8 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     references: [userNotificationSettings.userId],
   }),
   auditLogs: many(auditLogs),
+  trackedCompetitors: many(userTrackedCompetitors),
+  snapshotAnalyses: many(userSnapshotAnalyses),
 }));
 
 export const competitorsRelations = relations(competitors, ({ one, many }) => ({
@@ -146,6 +155,77 @@ export const billingTransactionsRelations = relations(
     organization: one(organizations, {
       fields: [billingTransactions.orgId],
       references: [organizations.id],
+    }),
+  }),
+);
+
+export const vaultDomainsRelations = relations(
+  vaultDomains,
+  ({ many }) => ({
+    pages: many(vaultPages),
+    trackedCompetitors: many(userTrackedCompetitors),
+    analyses: many(userSnapshotAnalyses),
+  }),
+);
+
+export const vaultPagesRelations = relations(
+  vaultPages,
+  ({ one, many }) => ({
+    domain: one(vaultDomains, {
+      fields: [vaultPages.vaultDomainId],
+      references: [vaultDomains.id],
+    }),
+    snapshots: many(vaultSnapshots),
+  }),
+);
+
+export const vaultSnapshotsRelations = relations(
+  vaultSnapshots,
+  ({ one, many }) => ({
+    page: one(vaultPages, {
+      fields: [vaultSnapshots.vaultPageId],
+      references: [vaultPages.id],
+    }),
+    analyses: many(userSnapshotAnalyses),
+  }),
+);
+
+export const userTrackedCompetitorsRelations = relations(
+  userTrackedCompetitors,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userTrackedCompetitors.userId],
+      references: [users.id],
+    }),
+    organization: one(organizations, {
+      fields: [userTrackedCompetitors.orgId],
+      references: [organizations.id],
+    }),
+    vaultDomain: one(vaultDomains, {
+      fields: [userTrackedCompetitors.vaultDomainId],
+      references: [vaultDomains.id],
+    }),
+  }),
+);
+
+export const userSnapshotAnalysesRelations = relations(
+  userSnapshotAnalyses,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userSnapshotAnalyses.userId],
+      references: [users.id],
+    }),
+    organization: one(organizations, {
+      fields: [userSnapshotAnalyses.orgId],
+      references: [organizations.id],
+    }),
+    snapshot: one(vaultSnapshots, {
+      fields: [userSnapshotAnalyses.vaultSnapshotId],
+      references: [vaultSnapshots.id],
+    }),
+    vaultDomain: one(vaultDomains, {
+      fields: [userSnapshotAnalyses.vaultDomainId],
+      references: [vaultDomains.id],
     }),
   }),
 );

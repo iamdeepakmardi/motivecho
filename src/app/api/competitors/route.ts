@@ -85,9 +85,15 @@ export async function POST(request: Request) {
     }
 
     const body = parsed.data;
-    const cleanDomain = normalizeDomain(body.domain);
+    const {
+      canonicalizeDomain,
+      checkNewDomainRateLimit,
+      enrollTrackedCompetitor,
+    } = await import("@/lib/services/vault-domain");
 
-    if (isForbiddenHost(cleanDomain)) {
+    const cleanDomain = canonicalizeDomain(body.domain);
+
+    if (!cleanDomain || isForbiddenHost(cleanDomain)) {
       return NextResponse.json(
         {
           success: false,
@@ -95,52 +101,6 @@ export async function POST(request: Request) {
         },
         { status: 400 },
       );
-    }
-
-    // Check for duplicate competitor domain within workspace
-    try {
-      const supabase = (
-        await import("@/lib/supabase/admin")
-      ).getSupabaseAdmin();
-      if (supabase) {
-        const { data: duplicate } = await supabase
-          .from("competitors")
-          .select("id, name")
-          .eq("org_id", orgId)
-          .eq("domain", cleanDomain)
-          .maybeSingle();
-
-        if (duplicate) {
-          return NextResponse.json(
-            {
-              success: false,
-              code: "DUPLICATE_COMPETITOR",
-              error: `You are already tracking "${duplicate.name}" (${cleanDomain}) in your workspace.`,
-            },
-            { status: 409 },
-          );
-        }
-      } else if (db) {
-        const duplicate = await db.query.competitors.findFirst({
-          where: and(
-            eq(schema.competitors.orgId, orgId),
-            eq(schema.competitors.domain, cleanDomain),
-          ),
-        });
-
-        if (duplicate) {
-          return NextResponse.json(
-            {
-              success: false,
-              code: "DUPLICATE_COMPETITOR",
-              error: `You are already tracking "${duplicate.name}" (${cleanDomain}) in your workspace.`,
-            },
-            { status: 409 },
-          );
-        }
-      }
-    } catch (dupErr) {
-      console.warn("[POST /api/competitors] Duplicate check warning:", dupErr);
     }
 
     // Enforce tier and plan limits
@@ -203,6 +163,44 @@ export async function POST(request: Request) {
       frequencyCoerced = true;
     }
 
+    // Enroll into Shared Vault Pool (handles deduplication, inheritance, rate limiting)
+    let vaultResult;
+    try {
+      vaultResult = await enrollTrackedCompetitor({
+        domain: cleanDomain,
+        name: body.name.trim(),
+        industry: body.industry.trim(),
+        userId: session.user.id,
+        orgId,
+        userTier: tier.toLowerCase() === "pro" ? "pro" : "free",
+        requestedPageTypes: ["homepage"],
+        requestedFrequency: effectiveFrequency,
+        customName: body.name.trim(),
+      });
+    } catch (enrollErr: any) {
+      if (enrollErr?.code === "RATE_LIMIT_EXCEEDED" || enrollErr?.status === 429) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "RATE_LIMIT_EXCEEDED",
+            error: enrollErr.message,
+          },
+          { status: 429 },
+        );
+      }
+      if (enrollErr?.code === "DUPLICATE_COMPETITOR" || enrollErr?.status === 409) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "DUPLICATE_COMPETITOR",
+            error: enrollErr.message,
+          },
+          { status: 409 },
+        );
+      }
+      console.warn("[POST /api/competitors] Vault enrollment notice:", enrollErr);
+    }
+
     const competitor = await createCompetitor(
       {
         name: body.name.trim(),
@@ -215,59 +213,72 @@ export async function POST(request: Request) {
       orgId,
     );
 
-    // Step 1: Landing page screenshot — run synchronously so the screenshot URL
-    // is available immediately in the 201 response. Raced at 8s to avoid timeout.
-    const landingCrawlPromise = (async () => {
-      try {
-        const { runCompetitorCrawl } =
-          await import("@/lib/services/crawler/engine");
-        await runCompetitorCrawl({
-          competitorId: competitor.id,
-          competitorName: competitor.name,
-          domain: competitor.domain,
-          url: `https://${competitor.domain}`,
-          pageType: "homepage",
-          path: "/",
-        });
-      } catch (crawlErr) {
-        console.warn(
-          "[POST /api/competitors] Landing page baseline crawl notice:",
-          crawlErr,
-        );
-      }
-    })();
+    // If this is a newly seeded domain without existing snapshots, run baseline crawl
+    const hasInheritedSnapshot =
+      vaultResult && vaultResult.inheritedSnapshotsCount > 0;
 
-    // Race: wait up to 8s for the landing screenshot to complete, then return.
-    await Promise.race([
-      landingCrawlPromise,
-      new Promise((resolve) => setTimeout(resolve, 8000)),
-    ]);
+    if (!hasInheritedSnapshot) {
+      // Step 1: Landing page screenshot — run synchronously so the screenshot URL
+      // is available immediately in the 201 response. Raced at 8s to avoid timeout.
+      const landingCrawlPromise = (async () => {
+        try {
+          const { runCompetitorCrawl } =
+            await import("@/lib/services/crawler/engine");
+          await runCompetitorCrawl({
+            competitorId: competitor.id,
+            competitorName: competitor.name,
+            domain: competitor.domain,
+            url: `https://${competitor.domain}`,
+            pageType: "homepage",
+            path: "/",
+          });
+        } catch (crawlErr) {
+          console.warn(
+            "[POST /api/competitors] Landing page baseline crawl notice:",
+            crawlErr,
+          );
+        }
+      })();
 
-    // Step 2: Background discovery — robots.txt + sitemap.xml + route enumeration.
-    // This runs fully in the background; the 201 is already on its way.
-    const discoveryPromise = (async () => {
-      try {
-        const { triggerBackgroundDiscovery } =
-          await import("@/lib/services/crawler/engine");
-        await triggerBackgroundDiscovery(
-          competitor.id,
-          competitor.domain,
-          competitor.name,
-        );
-      } catch (discErr) {
-        console.warn(
-          "[POST /api/competitors] Background discovery notice:",
-          discErr,
-        );
-      }
-    })();
+      // Race: wait up to 8s for the landing screenshot to complete, then return.
+      await Promise.race([
+        landingCrawlPromise,
+        new Promise((resolve) => setTimeout(resolve, 8000)),
+      ]);
 
-    safeWaitUntil(discoveryPromise, `bg-discovery-${competitor.id}`, 60000);
+      // Step 2: Background discovery — robots.txt + sitemap.xml + route enumeration.
+      // This runs fully in the background; the 201 is already on its way.
+      const discoveryPromise = (async () => {
+        try {
+          const { triggerBackgroundDiscovery } =
+            await import("@/lib/services/crawler/engine");
+          await triggerBackgroundDiscovery(
+            competitor.id,
+            competitor.domain,
+            competitor.name,
+          );
+        } catch (discErr) {
+          console.warn(
+            "[POST /api/competitors] Background discovery notice:",
+            discErr,
+          );
+        }
+      })();
+
+      safeWaitUntil(discoveryPromise, `bg-discovery-${competitor.id}`, 60000);
+    }
 
     return NextResponse.json(
       {
         success: true,
         data: competitor,
+        vault: vaultResult
+          ? {
+              isNewDomain: vaultResult.isNewDomain,
+              inheritedSnapshotsCount: vaultResult.inheritedSnapshotsCount,
+              crawlStatus: vaultResult.vaultDomain.crawlStatus,
+            }
+          : undefined,
         ...(frequencyCoerced && {
           warning:
             "Hourly monitoring requires the Pro plan. Frequency was adjusted to daily.",
