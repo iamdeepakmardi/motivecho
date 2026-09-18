@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
+import "./globals.css";
+import { Toaster } from "sonner";
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-sans-family",
+  display: "swap",
+  weight: ["300", "400", "500", "600", "700", "800"],
+});
+
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono-family",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Motivecho — Autonomous Competitor Intelligence & Radar Vault",
+  description:
+    "Motivecho turns silent competitor website changes into decoded strategic motives, pricing intelligence, and sales counter-scripts.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"),
+  icons: {
+    icon: "/favicon.ico",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="en"
+      className={`${plusJakartaSans.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-screen bg-white text-neutral-900 antialiased selection:bg-neutral-900 selection:text-white">
+        {children}
+        <Toaster richColors position="top-right" />
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,33 @@
+name = "motivecho-crawler"
+main = "src/index.ts"
+compatibility_date = "2024-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+# Hourly scheduled crawl trigger
+[triggers]
+crons = ["0 * * * *"]
+
+# Cloudflare Browser Rendering Binding
+[browser]
+binding = "BROWSER"
+
+# Cloudflare Queues
+[[queues.producers]]
+queue = "crawl-jobs-queue"
+binding = "CRAWL_QUEUE"
+
+[[queues.consumers]]
+queue = "crawl-jobs-queue"
+max_batch_size = 1
+max_batch_timeout = 20
+max_retries = 3
+dead_letter_queue = "crawl-jobs-dlq"
+
+[vars]
+ENVIRONMENT = "production"
+API_BASE_URL = "https://motivecho.com"
+SUPABASE_STORAGE_BUCKET = "competitor-snapshots"

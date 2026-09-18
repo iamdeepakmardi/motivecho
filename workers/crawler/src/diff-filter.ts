@@ -1,0 +1,154 @@
+/**
+ * Noise-Suppression Diff Engine for Cloudflare Worker
+ * Ported directly from legacy/workers/crawler/src/index.ts (lines 343-450).
+ */
+
+export const HIGH_INTENT_RE =
+  /[\$€£₹]|\bpric(?:ing|e|es)\b|\bplan\b|\btier\b|\bmonth\b|\byear\b|\bannual\b|\bfree\b|\benterprise\b|\bpro\b|\bstarter\b/i;
+
+export const URL_OR_VERSION_RE =
+  /^(?:https?:\/\/\S+|v?\d+\.\d+[\d.]*|\d{10,})$/;
+
+export const COUNTER_RE =
+  /\b(\d[\d,\.]*[KMBkm]?)\s*(users?|teams?|companies|customers)/gi;
+
+export interface DiffResult {
+  hasMeaningfulChange: boolean;
+  addedLines: string[];
+  removedLines: string[];
+  jaccardSimilarity: number;
+  suppressionReason?: string;
+  isHighIntent: boolean;
+}
+
+export function extractCounters(text: string): number[] {
+  const nums: number[] = [];
+  const re = new RegExp(COUNTER_RE.source, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const raw = m[1]
+      .replace(/,/g, "")
+      .replace(/k$/i, "000")
+      .replace(/m$/i, "000000")
+      .replace(/b$/i, "000000000");
+    nums.push(Number(raw));
+  }
+  return nums;
+}
+
+export function computeFilteredDiff(
+  previousText: string | null | undefined,
+  currentText: string | null | undefined,
+): DiffResult {
+  const addedLines: string[] = [];
+  const removedLines: string[] = [];
+
+  if (!previousText || !currentText) {
+    return {
+      hasMeaningfulChange: true,
+      addedLines: currentText ? currentText.split("\n").slice(0, 50) : [],
+      removedLines: [],
+      jaccardSimilarity: 0,
+      isHighIntent: false,
+    };
+  }
+
+  const prevLines = previousText
+    .split("\n")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  const currLines = currentText
+    .split("\n")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+
+  const prevSet = new Set(prevLines);
+  const currSet = new Set(currLines);
+
+  for (const line of currLines) {
+    if (!prevSet.has(line) && line.length > 20) addedLines.push(line);
+  }
+  for (const line of prevLines) {
+    if (!currSet.has(line) && line.length > 20) removedLines.push(line);
+  }
+
+  // Jaccard token similarity — suppress negligible copy flux
+  const prevTokens = new Set(previousText.toLowerCase().split(/\s+/));
+  const currTokens = new Set(currentText.toLowerCase().split(/\s+/));
+  const intersection = [...prevTokens].filter((t) => currTokens.has(t)).length;
+  const union = new Set([...prevTokens, ...currTokens]).size;
+  const jaccardSimilarity = union > 0 ? intersection / union : 1;
+
+  const diffHasHighIntent =
+    addedLines.some((l) => HIGH_INTENT_RE.test(l)) ||
+    removedLines.some((l) => HIGH_INTENT_RE.test(l));
+
+  if (jaccardSimilarity >= 0.97 && !diffHasHighIntent) {
+    return {
+      hasMeaningfulChange: false,
+      addedLines,
+      removedLines,
+      jaccardSimilarity,
+      suppressionReason: `High Jaccard similarity (${(jaccardSimilarity * 100).toFixed(1)}%) with no pricing keywords changed`,
+      isHighIntent: false,
+    };
+  }
+
+  // Structural-only diff guard
+  const structuralOnlyDiff =
+    addedLines.length > 0 &&
+    removedLines.length > 0 &&
+    addedLines.every((l) => URL_OR_VERSION_RE.test(l.trim())) &&
+    removedLines.every((l) => URL_OR_VERSION_RE.test(l.trim()));
+
+  if (structuralOnlyDiff && !diffHasHighIntent) {
+    return {
+      hasMeaningfulChange: false,
+      addedLines,
+      removedLines,
+      jaccardSimilarity,
+      suppressionReason: "Structural-only diff (URLs/versions)",
+      isHighIntent: false,
+    };
+  }
+
+  // Counter-change guard (<20% delta)
+  const isCounterLine = (l: string) =>
+    /\b(\d[\d,\.]*[KMBkm]?)\s*(users?|teams?|companies|customers)/i.test(l);
+
+  const isOnlyCounterChange =
+    addedLines.length > 0 &&
+    removedLines.length > 0 &&
+    addedLines.every(isCounterLine) &&
+    removedLines.every(isCounterLine);
+
+  if (isOnlyCounterChange) {
+    const prevCounters = extractCounters(removedLines.join(" "));
+    const currCounters = extractCounters(addedLines.join(" "));
+    if (prevCounters.length === currCounters.length && prevCounters.length > 0) {
+      const allSmall = prevCounters.every(
+        (p, i) => Math.abs(currCounters[i] - p) / (p || 1) < 0.2,
+      );
+      if (allSmall) {
+        return {
+          hasMeaningfulChange: false,
+          addedLines,
+          removedLines,
+          jaccardSimilarity,
+          suppressionReason: "Counter-only change (<20% delta)",
+          isHighIntent: false,
+        };
+      }
+    }
+  }
+
+  const hasChange = addedLines.length > 0 || removedLines.length > 0;
+
+  return {
+    hasMeaningfulChange: hasChange,
+    addedLines,
+    removedLines,
+    jaccardSimilarity,
+    isHighIntent: diffHasHighIntent,
+  };
+}

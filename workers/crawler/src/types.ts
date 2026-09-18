@@ -1,0 +1,34 @@
+export interface Env {
+  BROWSER: any; // Cloudflare Browser Rendering binding
+  CRAWL_QUEUE?: Queue<CrawlJobMessage>;
+
+  // Environment variables
+  GEMINI_API_KEY?: string;
+  API_BASE_URL?: string; // e.g. "https://motivecho.com"
+  INTERNAL_API_SECRET?: string;
+  ENVIRONMENT?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  SUPABASE_STORAGE_BUCKET?: string;
+}
+
+export interface CrawlJobMessage {
+  jobId: string;
+  domainId: string;
+  canonicalDomain: string;
+  domainName: string;
+  pageId: string;
+  url: string;
+  pageType: "homepage" | "pricing" | "changelog" | "security" | "terms" | "sitemap" | "robots" | "custom";
+  previousHash?: string;
+  previousText?: string;
+}
+
+export interface CrawlResult {
+  rawHtml: string;
+  cleanText: string;
+  sha256Hash: string;
+  screenshotBuffer?: Uint8Array | ArrayBuffer;
+  httpStatus: number;
+  usedBrowser: boolean;
+}
