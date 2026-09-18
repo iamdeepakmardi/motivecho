@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
+import { ImageDiffSlider } from "@/components/dashboard/ImageDiffSlider";
 
 interface ChangeDetailProps {
   change: {
@@ -266,21 +267,12 @@ export function ChangeDetailClient({ change }: ChangeDetailProps) {
           </div>
         </div>
 
-        {/* Screenshot Evidence If Available */}
-        {change.currentSnapshot.screenshotUrl && (
-          <div className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs space-y-3 p-6">
-            <h3 className="font-display font-bold text-sm text-neutral-900">
-              Visual Screenshot Evidence
-            </h3>
-            <div className="rounded-xl border border-neutral-200 overflow-hidden max-h-[600px] overflow-y-auto">
-              <img
-                src={change.currentSnapshot.screenshotUrl}
-                alt="Captured webpage screenshot"
-                className="w-full object-top"
-              />
-            </div>
-          </div>
-        )}
+        {/* Visual Screenshot Evidence & Interactive Diff Slider */}
+        <ImageDiffSlider
+          beforeSnapshot={change.previousSnapshot}
+          afterSnapshot={change.currentSnapshot}
+          title={change.title}
+        />
       </main>
     </>
   );

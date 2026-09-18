@@ -10,16 +10,18 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { domain, pageTypes } = body;
+    const { domain, pageTypes, pages, sitemapUrl } = body;
 
     if (!domain) {
-      return NextResponse.json({ error: "Domain is required" }, { status: 400 });
+      return NextResponse.json({ error: "Domain or URL is required" }, { status: 400 });
     }
 
     const result = await enrollDomainForUser({
       userId: user.id,
       rawDomain: domain,
       pageTypes: Array.isArray(pageTypes) && pageTypes.length > 0 ? pageTypes : undefined,
+      pages: Array.isArray(pages) && pages.length > 0 ? pages : undefined,
+      sitemapUrl: typeof sitemapUrl === "string" ? sitemapUrl : undefined,
     });
 
     return NextResponse.json(result);

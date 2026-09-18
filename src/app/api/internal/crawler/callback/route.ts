@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     let resolvedPageId = pageId;
     if (!resolvedPageId) {
       const page = await prisma.page.findUnique({
-        where: { domainId_pageType: { domainId, pageType } },
+        where: { domainId_url: { domainId, url } },
       });
       if (page) resolvedPageId = page.id;
     }

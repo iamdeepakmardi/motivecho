@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { syncDomainSitemap } from "@/lib/services/sitemap";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +14,28 @@ export async function GET(request: Request) {
 
   try {
     const now = new Date();
+    const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-    // Query active pages where domain is not paused
+    // 1. Check for domains due for daily sitemap synchronization
+    const domainsDueForSitemap = await prisma.domain.findMany({
+      where: {
+        crawlStatus: { not: "paused" },
+        OR: [
+          { lastSitemapSyncAt: null },
+          { lastSitemapSyncAt: { lte: oneDayAgo } },
+        ],
+      },
+      select: { id: true },
+      take: 5,
+    });
+
+    for (const domain of domainsDueForSitemap) {
+      await syncDomainSitemap(domain.id).catch((err) =>
+        console.warn(`[Sitemap Sync Warning domain:${domain.id}]:`, err),
+      );
+    }
+
+    // 2. Query active pages where domain is not paused
     const pages = await prisma.page.findMany({
       where: {
         domain: {

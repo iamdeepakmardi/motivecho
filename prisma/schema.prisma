@@ -34,8 +34,10 @@ model Domain {
   faviconUrl      String?
   firstSeenAt     DateTime        @default(now())
   crawlStatus     String          @default("idle") // "idle" | "crawling" | "active" | "paused" | "failed"
-  lastCrawledAt   DateTime?
-  lastError       String?
+  lastCrawledAt       DateTime?
+  lastError           String?
+  sitemapUrl          String?
+  lastSitemapSyncAt   DateTime?
 
   pages           Page[]
   changes         Change[]
@@ -50,16 +52,17 @@ model Page {
   domainId        String
   domain          Domain       @relation(fields: [domainId], references: [id], onDelete: Cascade)
   url             String       // e.g. "https://stripe.com/pricing"
-  pageType        String       // "pricing" | "changelog" | "security" | "terms" | "homepage"
+  pageType        String       // "pricing" | "changelog" | "security" | "terms" | "homepage" | "features" | "custom"
   crawlFrequency  Int          @default(1440) // Minutes: 60 (hourly, pro) or 1440 (daily, free)
   lastCrawlStatus String       @default("idle")
   lastCrawledAt   DateTime?
   lastSha256      String?
+  isDiscovered    Boolean      @default(false)
 
   snapshots       Snapshot[]
   changes         Change[]
 
-  @@unique([domainId, pageType])
+  @@unique([domainId, url])
   @@index([domainId])
   @@index([crawlFrequency, lastCrawledAt])
 }

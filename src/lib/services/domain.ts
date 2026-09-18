@@ -1,10 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import { canonicalizeDomain, formatDomainName, getStandardPageUrl } from "@/lib/utils/canonicalize";
 
+export interface PageSelection {
+  url: string;
+  pageType: string;
+}
+
 export interface EnrollDomainParams {
   userId: string;
   rawDomain: string;
   pageTypes?: string[];
+  pages?: PageSelection[];
+  sitemapUrl?: string | null;
 }
 
 export interface EnrollResult {
@@ -22,12 +29,27 @@ export interface EnrollResult {
 export async function enrollDomainForUser({
   userId,
   rawDomain,
-  pageTypes = ["pricing", "changelog", "homepage"],
+  pageTypes,
+  pages,
+  sitemapUrl,
 }: EnrollDomainParams): Promise<EnrollResult> {
   const canonical = canonicalizeDomain(rawDomain);
   if (!canonical || !canonical.includes(".")) {
     throw new Error("Please enter a valid company domain name (e.g. stripe.com or notion.so)");
   }
+
+  // Normalize requested pages
+  const normalizedPages: PageSelection[] =
+    pages && pages.length > 0
+      ? pages
+      : (pageTypes && pageTypes.length > 0 ? pageTypes : ["pricing", "changelog", "homepage"]).map(
+          (type) => ({
+            url: getStandardPageUrl(canonical, type),
+            pageType: type,
+          }),
+        );
+
+  const finalPageTypes = Array.from(new Set(normalizedPages.map((p) => p.pageType)));
 
   // 1. Quota Enforcement: Check user plan limits
   const user = await prisma.user.findUnique({
@@ -67,7 +89,14 @@ export async function enrollDomainForUser({
   let isNewDomain = false;
 
   if (domain) {
-    // Domain already exists in Motivecho's global Radar Vault!
+    // Update sitemapUrl if provided and not yet stored
+    if (sitemapUrl && !domain.sitemapUrl) {
+      await prisma.domain.update({
+        where: { id: domain.id },
+        data: { sitemapUrl },
+      });
+    }
+
     // Attach user via TrackedDomain
     const existingTracking = await prisma.trackedDomain.findUnique({
       where: {
@@ -85,7 +114,7 @@ export async function enrollDomainForUser({
           where: { id: existingTracking.id },
           data: {
             removedAt: null,
-            trackedPageTypes: pageTypes,
+            trackedPageTypes: finalPageTypes,
           },
         });
       }
@@ -94,23 +123,23 @@ export async function enrollDomainForUser({
         data: {
           userId,
           domainId: domain.id,
-          trackedPageTypes: pageTypes,
+          trackedPageTypes: finalPageTypes,
         },
       });
     }
 
     // Check for existing pages with snapshot history (Vault backfill!)
-    const existingPageTypes = new Set(domain.pages.map((p) => p.pageType));
+    const existingUrls = new Set(domain.pages.map((p) => p.url));
     backfilledPagesCount = domain.pages.filter((p) => p.snapshots.length > 0).length;
 
     // Create any missing requested pages
-    for (const pageType of pageTypes) {
-      if (!existingPageTypes.has(pageType)) {
-        await prisma.page.create({
+    for (const pageItem of normalizedPages) {
+      if (!existingUrls.has(pageItem.url)) {
+        const createdPage = await prisma.page.create({
           data: {
             domainId: domain.id,
-            url: getStandardPageUrl(canonical, pageType),
-            pageType,
+            url: pageItem.url,
+            pageType: pageItem.pageType,
             crawlFrequency: user?.plan === "pro" ? 60 : 1440,
           },
         });
@@ -119,9 +148,9 @@ export async function enrollDomainForUser({
           domainId: domain.id,
           canonicalDomain: canonical,
           domainName,
-          pageId: "",
-          url: getStandardPageUrl(canonical, pageType),
-          pageType,
+          pageId: createdPage.id,
+          url: pageItem.url,
+          pageType: pageItem.pageType,
         }).catch((err) => console.warn("[Crawler Dispatch Warning]:", err));
       }
     }
@@ -132,17 +161,18 @@ export async function enrollDomainForUser({
       data: {
         canonicalDomain: canonical,
         name: domainName,
+        sitemapUrl: sitemapUrl || null,
         crawlStatus: "crawling",
         trackedBy: {
           create: {
             userId,
-            trackedPageTypes: pageTypes,
+            trackedPageTypes: finalPageTypes,
           },
         },
         pages: {
-          create: pageTypes.map((type) => ({
-            url: getStandardPageUrl(canonical, type),
-            pageType: type,
+          create: normalizedPages.map((item) => ({
+            url: item.url,
+            pageType: item.pageType,
             crawlFrequency: user?.plan === "pro" ? 60 : 1440,
           })),
         },

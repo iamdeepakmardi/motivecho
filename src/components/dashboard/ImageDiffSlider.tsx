@@ -1,0 +1,399 @@
+"use client";
+
+import { useState, useRef, useCallback, useEffect } from "react";
+import {
+  ChevronsLeftRight,
+  Columns,
+  Split,
+  Eye,
+  Maximize2,
+  Minimize2,
+  Clock,
+  Sparkles,
+} from "lucide-react";
+import { formatDate } from "@/lib/utils";
+
+interface SnapshotItem {
+  screenshotUrl: string | null;
+  createdAt: Date | string;
+}
+
+interface ImageDiffSliderProps {
+  beforeSnapshot?: SnapshotItem | null;
+  afterSnapshot: SnapshotItem;
+  title?: string;
+}
+
+export function ImageDiffSlider({
+  beforeSnapshot,
+  afterSnapshot,
+  title,
+}: ImageDiffSliderProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [sliderPos, setSliderPos] = useState<number>(50); // percentage 0-100
+  const [isDragging, setIsDragging] = useState(false);
+  const [viewMode, setViewMode] = useState<"slider" | "side-by-side" | "toggle">("slider");
+  const [activeToggle, setActiveToggle] = useState<"before" | "after">("after");
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const beforeUrl = beforeSnapshot?.screenshotUrl || undefined;
+  const afterUrl = afterSnapshot?.screenshotUrl || undefined;
+
+  // Handle pointer / drag calculation
+  const handleMove = useCallback((clientX: number) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const percentage = Math.max(0, Math.min(100, (x / rect.width) * 100));
+    setSliderPos(percentage);
+  }, []);
+
+  const handleMouseDown = () => setIsDragging(true);
+  const handleMouseUp = () => setIsDragging(false);
+
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isDragging) return;
+      handleMove(e.clientX);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!isDragging || !e.touches[0]) return;
+      handleMove(e.touches[0].clientX);
+    };
+
+    const onEnd = () => setIsDragging(false);
+
+    if (isDragging) {
+      window.addEventListener("mousemove", onMouseMove);
+      window.addEventListener("mouseup", onEnd);
+      window.addEventListener("touchmove", onTouchMove);
+      window.addEventListener("touchend", onEnd);
+    }
+
+    return () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onEnd);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onEnd);
+    };
+  }, [isDragging, handleMove]);
+
+  // Click directly on container to jump slider
+  const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    handleMove(e.clientX);
+  };
+
+  // Keyboard accessibility
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowLeft") {
+      setSliderPos((prev) => Math.max(0, prev - 5));
+    } else if (e.key === "ArrowRight") {
+      setSliderPos((prev) => Math.min(100, prev + 5));
+    }
+  };
+
+  // If no current screenshot exists at all
+  if (!afterUrl) {
+    return null;
+  }
+
+  // Single snapshot fallback (e.g. first baseline crawl)
+  if (!beforeUrl) {
+    return (
+      <div className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs space-y-3 p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-display font-bold text-sm text-neutral-900">
+              Visual Screenshot Evidence
+            </h3>
+            <p className="text-xs text-neutral-500">
+              Captured on {formatDate(new Date(afterSnapshot.createdAt))}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-neutral-100 text-neutral-700">
+            <Sparkles className="h-3 w-3 text-purple-600" />
+            Baseline Snapshot (Initial Crawl)
+          </span>
+        </div>
+
+        <div className="rounded-xl border border-neutral-200 overflow-hidden max-h-[600px] overflow-y-auto bg-neutral-50">
+          <img
+            src={afterUrl}
+            alt="Webpage Snapshot"
+            className="w-full h-auto object-top"
+          />
+        </div>
+        <p className="text-[11px] text-neutral-400 italic text-center">
+          Interactive Before/After visual comparison slider unlocks when the next change is detected.
+        </p>
+      </div>
+    );
+  }
+
+  const containerContent = (
+    <div
+      className={`rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs space-y-4 p-6 transition-all ${
+        isFullscreen
+          ? "fixed inset-0 z-50 rounded-none border-none p-6 bg-neutral-900/95 overflow-y-auto flex flex-col justify-between"
+          : ""
+      }`}
+    >
+      {/* Header & Controls Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-100 pb-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h3
+              className={`font-display font-bold text-sm ${
+                isFullscreen ? "text-white" : "text-neutral-900"
+              }`}
+            >
+              Visual Diff Evidence & Slider
+            </h3>
+            <span className="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full uppercase tracking-wider">
+              Before vs After
+            </span>
+          </div>
+          <p
+            className={`text-xs ${
+              isFullscreen ? "text-neutral-400" : "text-neutral-500"
+            }`}
+          >
+            Drag the handle or toggle views to spot layout, copy, and pricing updates.
+          </p>
+        </div>
+
+        {/* View mode buttons */}
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center p-0.5 rounded-lg bg-neutral-100 border border-neutral-200 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode("slider")}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium transition-all ${
+                viewMode === "slider"
+                  ? "bg-white text-neutral-900 shadow-xs"
+                  : "text-neutral-600 hover:text-neutral-900"
+              }`}
+            >
+              <Split className="h-3.5 w-3.5" />
+              <span>Slider</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("side-by-side")}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium transition-all ${
+                viewMode === "side-by-side"
+                  ? "bg-white text-neutral-900 shadow-xs"
+                  : "text-neutral-600 hover:text-neutral-900"
+              }`}
+            >
+              <Columns className="h-3.5 w-3.5" />
+              <span>Side by Side</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("toggle")}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium transition-all ${
+                viewMode === "toggle"
+                  ? "bg-white text-neutral-900 shadow-xs"
+                  : "text-neutral-600 hover:text-neutral-900"
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Flip Toggle</span>
+            </button>
+          </div>
+
+          {/* Fullscreen toggle button */}
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(!isFullscreen)}
+            className={`p-1.5 rounded-lg border transition-colors ${
+              isFullscreen
+                ? "bg-neutral-800 border-neutral-700 text-white hover:bg-neutral-700"
+                : "bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+            }`}
+            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen View"}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" />
+            ) : (
+              <Maximize2 className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* 1. SLIDER MODE */}
+      {viewMode === "slider" && (
+        <div className="space-y-2">
+          {/* Quick jump presets */}
+          <div className="flex items-center justify-between text-[11px] text-neutral-400 font-mono">
+            <span>Drag slider or click percentage presets:</span>
+            <div className="flex items-center gap-1">
+              {[25, 50, 75].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setSliderPos(preset)}
+                  className={`px-2 py-0.5 rounded border transition-colors ${
+                    sliderPos === preset
+                      ? "bg-neutral-900 text-white border-neutral-900"
+                      : "bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50"
+                  }`}
+                >
+                  {preset}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            ref={containerRef}
+            onClick={handleContainerClick}
+            onKeyDown={handleKeyDown}
+            tabIndex={0}
+            className="relative select-none overflow-hidden rounded-xl border border-neutral-200 bg-neutral-950 cursor-ew-resize max-h-[640px] overflow-y-auto group focus:outline-none focus:ring-2 focus:ring-neutral-400"
+          >
+            {/* Bottom Layer: BEFORE Image */}
+            <img
+              src={beforeUrl}
+              alt="Before change snapshot"
+              className="w-full h-auto block select-none pointer-events-none"
+            />
+
+            {/* Top Layer: AFTER Image with Clip-Path */}
+            <div
+              className="absolute inset-0 w-full h-full pointer-events-none select-none overflow-hidden"
+              style={{
+                clipPath: `polygon(${sliderPos}% 0, 100% 0, 100% 100%, ${sliderPos}% 100%)`,
+              }}
+            >
+              <img
+                src={afterUrl}
+                alt="After change snapshot"
+                className="w-full h-auto block select-none pointer-events-none"
+              />
+            </div>
+
+            {/* Draggable Divider Line */}
+            <div
+              className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_10px_rgba(0,0,0,0.5)] z-20 pointer-events-none"
+              style={{ left: `${sliderPos}%` }}
+            >
+              {/* Circular Handle */}
+              <div
+                onMouseDown={handleMouseDown}
+                onTouchStart={handleMouseDown}
+                className="pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-lg border border-neutral-200 cursor-grab active:cursor-grabbing hover:scale-110 transition-transform text-neutral-800"
+              >
+                <ChevronsLeftRight className="h-4 w-4" />
+              </div>
+            </div>
+
+            {/* Floating Date Badges */}
+            <div className="absolute bottom-3 left-3 z-10 pointer-events-none">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/75 backdrop-blur-xs text-white text-[10px] font-mono font-semibold">
+                <Clock className="h-3 w-3 text-red-400" />
+                BEFORE: {formatDate(new Date(beforeSnapshot!.createdAt))}
+              </span>
+            </div>
+            <div className="absolute bottom-3 right-3 z-10 pointer-events-none">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/75 backdrop-blur-xs text-white text-[10px] font-mono font-semibold">
+                <Clock className="h-3 w-3 text-emerald-400" />
+                AFTER: {formatDate(new Date(afterSnapshot.createdAt))}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. SIDE-BY-SIDE MODE */}
+      {viewMode === "side-by-side" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-neutral-600">
+              <span className="text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded text-[11px]">
+                BEFORE
+              </span>
+              <span className="text-[11px] font-mono text-neutral-400">
+                {formatDate(new Date(beforeSnapshot!.createdAt))}
+              </span>
+            </div>
+            <div className="rounded-xl border border-neutral-200 overflow-hidden max-h-[550px] overflow-y-auto bg-neutral-50">
+              <img
+                src={beforeUrl}
+                alt="Before snapshot"
+                className="w-full h-auto object-top"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-neutral-600">
+              <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded text-[11px]">
+                AFTER (Current)
+              </span>
+              <span className="text-[11px] font-mono text-neutral-400">
+                {formatDate(new Date(afterSnapshot.createdAt))}
+              </span>
+            </div>
+            <div className="rounded-xl border border-neutral-200 overflow-hidden max-h-[550px] overflow-y-auto bg-neutral-50">
+              <img
+                src={afterUrl}
+                alt="After snapshot"
+                className="w-full h-auto object-top"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. FLIP TOGGLE MODE */}
+      {viewMode === "toggle" && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveToggle("before")}
+              className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                activeToggle === "before"
+                  ? "bg-red-600 text-white shadow-xs"
+                  : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+              }`}
+            >
+              Show Before Snapshot ({formatDate(new Date(beforeSnapshot!.createdAt))})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveToggle("after")}
+              className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                activeToggle === "after"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+              }`}
+            >
+              Show After Snapshot ({formatDate(new Date(afterSnapshot.createdAt))})
+            </button>
+          </div>
+
+          <div
+            onClick={() => setActiveToggle(activeToggle === "before" ? "after" : "before")}
+            className="rounded-xl border border-neutral-200 overflow-hidden max-h-[600px] overflow-y-auto bg-neutral-900 cursor-pointer relative group"
+          >
+            <img
+              src={activeToggle === "before" ? beforeUrl : afterUrl}
+              alt="Snapshot toggle"
+              className="w-full h-auto object-top"
+            />
+            <div className="absolute top-3 right-3 bg-black/75 backdrop-blur-xs text-white text-[11px] px-3 py-1 rounded-md font-mono">
+              Viewing: {activeToggle.toUpperCase()} (Click anywhere to flip)
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return containerContent;
+}
