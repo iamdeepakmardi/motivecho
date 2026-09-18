@@ -10,7 +10,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { domain, pageTypes, pages, sitemapUrl } = body;
+    const { domain, pageTypes, pages, selectedPages, allDiscoveredPages, sitemapUrl } = body;
 
     if (!domain) {
       return NextResponse.json({ error: "Domain or URL is required" }, { status: 400 });
@@ -21,6 +21,8 @@ export async function POST(request: Request) {
       rawDomain: domain,
       pageTypes: Array.isArray(pageTypes) && pageTypes.length > 0 ? pageTypes : undefined,
       pages: Array.isArray(pages) && pages.length > 0 ? pages : undefined,
+      selectedPages: Array.isArray(selectedPages) && selectedPages.length > 0 ? selectedPages : undefined,
+      allDiscoveredPages: Array.isArray(allDiscoveredPages) && allDiscoveredPages.length > 0 ? allDiscoveredPages : undefined,
       sitemapUrl: typeof sitemapUrl === "string" ? sitemapUrl : undefined,
     });
 

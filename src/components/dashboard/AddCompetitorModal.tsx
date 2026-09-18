@@ -195,11 +195,18 @@ export function AddCompetitorModal({
           pageType: p.pageType,
         }));
 
+      const allDiscoveredList = discoveryData.pages.map((p) => ({
+        url: p.url,
+        pageType: p.pageType,
+      }));
+
       const res = await fetch("/api/domains/add", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           domain: discoveryData.canonicalDomain,
+          selectedPages: selectedPagesList,
+          allDiscoveredPages: allDiscoveredList,
           pages: selectedPagesList,
           sitemapUrl: discoveryData.sitemapUrl,
         }),

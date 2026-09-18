@@ -11,6 +11,8 @@ export interface EnrollDomainParams {
   rawDomain: string;
   pageTypes?: string[];
   pages?: PageSelection[];
+  selectedPages?: PageSelection[];
+  allDiscoveredPages?: PageSelection[];
   sitemapUrl?: string | null;
 }
 
@@ -31,6 +33,8 @@ export async function enrollDomainForUser({
   rawDomain,
   pageTypes,
   pages,
+  selectedPages,
+  allDiscoveredPages,
   sitemapUrl,
 }: EnrollDomainParams): Promise<EnrollResult> {
   const canonical = canonicalizeDomain(rawDomain);
@@ -38,20 +42,39 @@ export async function enrollDomainForUser({
     throw new Error("Please enter a valid company domain name (e.g. stripe.com or notion.so)");
   }
 
-  // Normalize requested pages
-  const normalizedPages: PageSelection[] =
-    pages && pages.length > 0
-      ? pages
-      : (pageTypes && pageTypes.length > 0 ? pageTypes : ["pricing", "changelog", "homepage"]).map(
-          (type) => ({
-            url: getStandardPageUrl(canonical, type),
-            pageType: type,
-          }),
-        );
+  // 1. Determine user's active monitoring pages vs. full Vault sitemap catalog
+  const userActivePages: PageSelection[] =
+    selectedPages && selectedPages.length > 0
+      ? selectedPages
+      : pages && pages.length > 0
+        ? pages
+        : (pageTypes && pageTypes.length > 0 ? pageTypes : ["pricing", "changelog", "homepage"]).map(
+            (type) => ({
+              url: getStandardPageUrl(canonical, type),
+              pageType: type,
+            }),
+          );
 
-  const finalPageTypes = Array.from(new Set(normalizedPages.map((p) => p.pageType)));
+  // Combine user selections with all discovered sitemap pages into full Vault catalog
+  const catalogMap = new Map<string, PageSelection>();
 
-  // 1. Quota Enforcement: Check user plan limits
+  // Add all discovered sitemap pages first (Radar Vault complete directory)
+  if (allDiscoveredPages && allDiscoveredPages.length > 0) {
+    for (const p of allDiscoveredPages) {
+      catalogMap.set(p.url, p);
+    }
+  }
+
+  // Add/override with user active selections
+  for (const p of userActivePages) {
+    catalogMap.set(p.url, p);
+  }
+
+  const fullVaultPages = Array.from(catalogMap.values());
+  const activeUrlsSet = new Set(userActivePages.map((p) => p.url));
+  const userActivePageTypes = Array.from(new Set(userActivePages.map((p) => p.pageType)));
+
+  // 2. Quota Enforcement: Check user plan limits
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { plan: true },
@@ -70,7 +93,7 @@ export async function enrollDomainForUser({
 
   const domainName = formatDomainName(canonical);
 
-  // 2. Lookup existing Domain (Single source of truth)
+  // 3. Lookup existing Domain in Vault (Single source of truth)
   let domain = await prisma.domain.findUnique({
     where: { canonicalDomain: canonical },
     include: {
@@ -97,7 +120,7 @@ export async function enrollDomainForUser({
       });
     }
 
-    // Attach user via TrackedDomain
+    // Attach user via TrackedDomain with their specific page focus
     const existingTracking = await prisma.trackedDomain.findUnique({
       where: {
         userId_domainId: {
@@ -114,7 +137,7 @@ export async function enrollDomainForUser({
           where: { id: existingTracking.id },
           data: {
             removedAt: null,
-            trackedPageTypes: finalPageTypes,
+            trackedPageTypes: userActivePageTypes,
           },
         });
       }
@@ -123,39 +146,46 @@ export async function enrollDomainForUser({
         data: {
           userId,
           domainId: domain.id,
-          trackedPageTypes: finalPageTypes,
+          trackedPageTypes: userActivePageTypes,
         },
       });
     }
 
     // Check for existing pages with snapshot history (Vault backfill!)
     const existingUrls = new Set(domain.pages.map((p) => p.url));
-    backfilledPagesCount = domain.pages.filter((p) => p.snapshots.length > 0).length;
+    backfilledPagesCount = domain.pages.filter(
+      (p) => activeUrlsSet.has(p.url) && p.snapshots.length > 0,
+    ).length;
 
-    // Create any missing requested pages
-    for (const pageItem of normalizedPages) {
+    // Create all missing catalog pages in the Vault
+    for (const pageItem of fullVaultPages) {
       if (!existingUrls.has(pageItem.url)) {
+        const isActive = activeUrlsSet.has(pageItem.url);
         const createdPage = await prisma.page.create({
           data: {
             domainId: domain.id,
             url: pageItem.url,
             pageType: pageItem.pageType,
-            crawlFrequency: user?.plan === "pro" ? 60 : 1440,
+            crawlFrequency: isActive && user?.plan === "pro" ? 60 : 1440,
+            isDiscovered: !isActive,
           },
         });
-        // Dispatch targeted crawl to Cloudflare Worker
-        await triggerWorkerCrawl({
-          domainId: domain.id,
-          canonicalDomain: canonical,
-          domainName,
-          pageId: createdPage.id,
-          url: pageItem.url,
-          pageType: pageItem.pageType,
-        }).catch((err) => console.warn("[Crawler Dispatch Warning]:", err));
+
+        // Immediately crawl user active pages
+        if (isActive) {
+          await triggerWorkerCrawl({
+            domainId: domain.id,
+            canonicalDomain: canonical,
+            domainName,
+            pageId: createdPage.id,
+            url: pageItem.url,
+            pageType: pageItem.pageType,
+          }).catch((err) => console.warn("[Crawler Dispatch Warning]:", err));
+        }
       }
     }
   } else {
-    // Brand new domain: create Domain and initialize pages
+    // Brand new domain: create Domain and initialize full Vault sitemap directory
     isNewDomain = true;
     domain = await prisma.domain.create({
       data: {
@@ -166,15 +196,19 @@ export async function enrollDomainForUser({
         trackedBy: {
           create: {
             userId,
-            trackedPageTypes: finalPageTypes,
+            trackedPageTypes: userActivePageTypes,
           },
         },
         pages: {
-          create: normalizedPages.map((item) => ({
-            url: item.url,
-            pageType: item.pageType,
-            crawlFrequency: user?.plan === "pro" ? 60 : 1440,
-          })),
+          create: fullVaultPages.map((item) => {
+            const isActive = activeUrlsSet.has(item.url);
+            return {
+              url: item.url,
+              pageType: item.pageType,
+              crawlFrequency: isActive && user?.plan === "pro" ? 60 : 1440,
+              isDiscovered: !isActive,
+            };
+          }),
         },
       },
       include: {
@@ -186,16 +220,18 @@ export async function enrollDomainForUser({
       },
     });
 
-    // Trigger crawl for all newly created pages
+    // Immediately trigger initial crawl for the user's active pages
     for (const page of domain.pages) {
-      await triggerWorkerCrawl({
-        domainId: domain.id,
-        canonicalDomain: canonical,
-        domainName,
-        pageId: page.id,
-        url: page.url,
-        pageType: page.pageType,
-      }).catch((err) => console.warn("[Crawler Dispatch Warning]:", err));
+      if (activeUrlsSet.has(page.url)) {
+        await triggerWorkerCrawl({
+          domainId: domain.id,
+          canonicalDomain: canonical,
+          domainName,
+          pageId: page.id,
+          url: page.url,
+          pageType: page.pageType,
+        }).catch((err) => console.warn("[Crawler Dispatch Warning]:", err));
+      }
     }
   }
 
