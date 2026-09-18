@@ -266,13 +266,13 @@ export async function runCompetitorCrawl(
     targetUrl.startsWith("http") ? targetUrl : `https://${targetUrl}`,
   );
   const path = params.path || parsedUrl.pathname || "/";
-  const pageType =
-    params.pageType || inferPageType(path) || "homepage";
+  const pageType = params.pageType || inferPageType(path) || "homepage";
   const cleanPathSlug =
     path === "/" || !path || path.trim() === ""
       ? "root"
       : path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
-  const pageId = params.pageId || `page-${params.competitorId}-${cleanPathSlug}`;
+  const pageId =
+    params.pageId || `page-${params.competitorId}-${cleanPathSlug}`;
 
   // Ensure competitor and competitorPage records exist in DB before snapshot/crawl_run insertion
   if (db) {
@@ -345,9 +345,23 @@ export async function runCompetitorCrawl(
     process.env.CRAWLER_USER_AGENT ||
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-  const fetchUrl = process.env.CRAWLER_PROXY_URL
+  let fetchUrl = process.env.CRAWLER_PROXY_URL
     ? `${process.env.CRAWLER_PROXY_URL}${encodeURIComponent(targetUrl)}`
     : targetUrl;
+
+  // In development: if target domain is a local ngrok/tunnel, fetch HTML from local upstream (port 4444)
+  // to avoid institutional network / Fortinet DNS blocks on localhost, while Cloudflare Worker captures screenshot via public tunnel!
+  if (
+    process.env.NODE_ENV !== "production" &&
+    (cleanDomain.includes("ngrok-free.app") ||
+      cleanDomain.includes("ngrok.io") ||
+      cleanDomain.includes("trycloudflare.com"))
+  ) {
+    try {
+      const parsedTarget = new URL(targetUrl);
+      fetchUrl = `http://127.0.0.1:4444${parsedTarget.pathname}${parsedTarget.search}`;
+    } catch {}
+  }
 
   try {
     const response = await fetch(fetchUrl, {
@@ -358,6 +372,7 @@ export async function runCompetitorCrawl(
         "Accept-Language": "en-US,en;q=0.9",
         "Cache-Control": "no-cache, no-store, must-revalidate",
         Pragma: "no-cache",
+        "ngrok-skip-browser-warning": "true",
       },
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
@@ -541,7 +556,10 @@ export async function runCompetitorCrawl(
         textSnippet: normalized.cleanText,
       });
     } catch (gSnapErr) {
-      console.warn("[Crawl Engine] Global baseline snapshot sync notice:", gSnapErr);
+      console.warn(
+        "[Crawl Engine] Global baseline snapshot sync notice:",
+        gSnapErr,
+      );
     }
 
     // Sync to Shared Vault Architecture (vault_domains, vault_pages, vault_snapshots)
@@ -642,7 +660,10 @@ export async function runCompetitorCrawl(
       });
       memoryVaultSnapshots.set(vPageId, pageSnaps);
     } catch (vSyncErr) {
-      console.warn("[Crawl Engine] Shared Vault baseline sync notice:", vSyncErr);
+      console.warn(
+        "[Crawl Engine] Shared Vault baseline sync notice:",
+        vSyncErr,
+      );
     }
 
     if (db) {
@@ -903,7 +924,8 @@ export async function runCompetitorCrawl(
 
   // Sync to Shared Vault Architecture (vault_pages, vault_snapshots)
   try {
-    const { memoryVaultPages, memoryVaultSnapshots } = await import("../vault-domain");
+    const { memoryVaultPages, memoryVaultSnapshots } =
+      await import("../vault-domain");
     const vPageId = `vpage_${cleanDomain.replace(/[^a-zA-Z0-9]/g, "_")}_${pageType}`;
 
     if (db?.insert) {
@@ -948,7 +970,10 @@ export async function runCompetitorCrawl(
     });
     memoryVaultSnapshots.set(vPageId, pageSnaps);
   } catch (vSyncErr) {
-    console.warn("[Crawl Engine] Shared Vault recurring sync notice:", vSyncErr);
+    console.warn(
+      "[Crawl Engine] Shared Vault recurring sync notice:",
+      vSyncErr,
+    );
   }
 
   if (db) {
@@ -1231,7 +1256,10 @@ export async function triggerBackgroundDiscovery(
             },
           });
       } catch (err) {
-        logger.warn(`[Discovery] ensureInfraPage notice (${pageType}):`, err as any);
+        logger.warn(
+          `[Discovery] ensureInfraPage notice (${pageType}):`,
+          err as any,
+        );
       }
     }
 
@@ -1252,7 +1280,10 @@ export async function triggerBackgroundDiscovery(
           { onConflict: "id" },
         );
       } catch (sbErr) {
-        logger.warn(`[Discovery] Supabase ensureInfraPage notice:`, sbErr as any);
+        logger.warn(
+          `[Discovery] Supabase ensureInfraPage notice:`,
+          sbErr as any,
+        );
       }
     }
 
@@ -1269,7 +1300,11 @@ export async function triggerBackgroundDiscovery(
     if (robotsRes.ok) {
       const robotsText = await robotsRes.text();
       const robotsHash = await sha256Text(robotsText);
-      const robotsPageId = await ensureInfraPage("robots", robotsUrl, robotsHash);
+      const robotsPageId = await ensureInfraPage(
+        "robots",
+        robotsUrl,
+        robotsHash,
+      );
       result.robotsPageId = robotsPageId;
     }
   } catch (err) {
@@ -1289,7 +1324,11 @@ export async function triggerBackgroundDiscovery(
     if (sitemapRes.ok) {
       const sitemapText = await sitemapRes.text();
       const sitemapHash = await sha256Text(sitemapText);
-      const sitemapPageId = await ensureInfraPage("sitemap", sitemapUrl, sitemapHash);
+      const sitemapPageId = await ensureInfraPage(
+        "sitemap",
+        sitemapUrl,
+        sitemapHash,
+      );
       result.sitemapPageId = sitemapPageId;
     }
   } catch (err) {
@@ -1297,7 +1336,12 @@ export async function triggerBackgroundDiscovery(
   }
 
   // 3. Full route discovery — discover & register high-value pages from sitemap
-  const discoveredRoutesToCrawl: Array<{ url: string; path: string; pageType: any; pageId: string }> = [];
+  const discoveredRoutesToCrawl: Array<{
+    url: string;
+    path: string;
+    pageType: any;
+    pageId: string;
+  }> = [];
   try {
     const { discoverCompetitorRoutes } = await import("./sitemap");
     const routes = await discoverCompetitorRoutes(cleanDomain, 15);
@@ -1325,7 +1369,10 @@ export async function triggerBackgroundDiscovery(
             })
             .onConflictDoNothing();
         } catch (pageErr) {
-          logger.warn("[Discovery] Drizzle route upsert notice:", pageErr as any);
+          logger.warn(
+            "[Discovery] Drizzle route upsert notice:",
+            pageErr as any,
+          );
         }
       }
 
@@ -1345,7 +1392,10 @@ export async function triggerBackgroundDiscovery(
             { onConflict: "id" },
           );
         } catch (sbErr) {
-          logger.warn("[Discovery] Supabase route upsert notice:", sbErr as any);
+          logger.warn(
+            "[Discovery] Supabase route upsert notice:",
+            sbErr as any,
+          );
         }
       }
 
@@ -1377,7 +1427,10 @@ export async function triggerBackgroundDiscovery(
         forceScreenshot: true,
       });
     } catch (routeCrawlErr) {
-      logger.warn(`[Discovery] Baseline crawl for ${item.url} notice:`, routeCrawlErr as any);
+      logger.warn(
+        `[Discovery] Baseline crawl for ${item.url} notice:`,
+        routeCrawlErr as any,
+      );
     }
   }
 
@@ -1398,7 +1451,8 @@ async function sha256Text(text: string): Promise<string> {
     // Edge fallback using Web Crypto
     const buf = new TextEncoder().encode(text);
     const hash = await crypto.subtle.digest("SHA-256", buf);
-    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,"0")).join("");
+    return Array.from(new Uint8Array(hash))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
   }
 }
-

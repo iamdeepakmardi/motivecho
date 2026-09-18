@@ -12,4 +12,5 @@ coverage/
 .env.sentry-build-plugin
 
 # Temporary reference repos
+mock-competitor
 .references/

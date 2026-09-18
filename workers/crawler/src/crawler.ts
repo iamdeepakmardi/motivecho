@@ -23,6 +23,9 @@ export async function captureScreenshot(
   let page;
   try {
     page = await browser.newPage();
+    await page.setExtraHTTPHeaders({
+      "ngrok-skip-browser-warning": "true",
+    });
     await injectStealthScripts(page);
     await page.setViewport({ width: 1440, height: 900 });
     await page.setUserAgent(
@@ -130,6 +133,7 @@ export async function executeCrawl(
         Accept:
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9", // 2C: suppress geo-personalised content
+        "ngrok-skip-browser-warning": "true",
       },
       signal: AbortSignal.timeout(10000),
     });

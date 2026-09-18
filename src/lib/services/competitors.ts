@@ -36,7 +36,8 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
           domain: r.domain,
           logoUrl: r.logo_url || undefined,
           industry: r.industry,
-          domainType: (r.domain_type || "competitor") as Competitor["domainType"],
+          domainType: (r.domain_type ||
+            "competitor") as Competitor["domainType"],
           monitoringFrequency:
             (r.monitoring_frequency as "hourly" | "daily" | "weekly") ||
             "daily",
@@ -72,7 +73,8 @@ export async function getCompetitors(orgId?: string): Promise<Competitor[]> {
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
-          domainType: (r.domainType || "competitor") as Competitor["domainType"],
+          domainType: (r.domainType ||
+            "competitor") as Competitor["domainType"],
           monitoringFrequency:
             (r.monitoringFrequency as "hourly" | "daily" | "weekly") || "daily",
           status: (r.status as "active" | "paused" | "error") || "active",
@@ -115,7 +117,8 @@ export async function getCompetitorById(
           domain: data.domain,
           logoUrl: data.logo_url || undefined,
           industry: data.industry,
-          domainType: (data.domain_type || "competitor") as Competitor["domainType"],
+          domainType: (data.domain_type ||
+            "competitor") as Competitor["domainType"],
           monitoringFrequency:
             (data.monitoring_frequency as "hourly" | "daily" | "weekly") ||
             "daily",
@@ -157,7 +160,8 @@ export async function getCompetitorById(
           domain: r.domain,
           logoUrl: r.logoUrl || undefined,
           industry: r.industry,
-          domainType: (r.domainType || "competitor") as Competitor["domainType"],
+          domainType: (r.domainType ||
+            "competitor") as Competitor["domainType"],
           monitoringFrequency:
             (r.monitoringFrequency as "hourly" | "daily" | "weekly") || "daily",
           status: (r.status as "active" | "paused" | "error") || "active",
@@ -473,41 +477,51 @@ export async function deleteCompetitor(
 
       // Also reconcile Shared Vault crawl frequency and freeze if 0 trackers
       try {
-        const { reconcileDomainCrawlFrequency, memoryVaultDomains, memoryUserTrackers } =
-          await import("./vault-domain");
+        const {
+          reconcileDomainCrawlFrequency,
+          memoryVaultDomains,
+          memoryUserTrackers,
+        } = await import("./vault-domain");
 
-        if (db?.query?.vaultDomains) {
-          const vDom = await db.query.vaultDomains.findFirst({
-            where: eq(schema.vaultDomains.canonicalDomain, cleanDomain),
-          });
-          if (vDom) {
-            // Soft-untrack in userTrackedCompetitors
-            if (orgId) {
-              await db
-                .update(schema.userTrackedCompetitors)
-                .set({ removedAt: new Date() })
-                .where(
-                  and(
-                    eq(schema.userTrackedCompetitors.vaultDomainId, vDom.id),
-                    eq(schema.userTrackedCompetitors.orgId, orgId),
-                  ),
-                );
-            }
-            await reconcileDomainCrawlFrequency(vDom.id);
-          }
-        } else {
-          const memDom = memoryVaultDomains.get(cleanDomain);
-          if (memDom) {
-            for (const t of memoryUserTrackers.values()) {
-              if (t.vaultDomainId === memDom.id && (!orgId || t.orgId === orgId)) {
-                t.removedAt = new Date().toISOString();
+        try {
+          if (db?.query?.vaultDomains) {
+            const vDom = await db.query.vaultDomains.findFirst({
+              where: eq(schema.vaultDomains.canonicalDomain, cleanDomain),
+            });
+            if (vDom) {
+              if (orgId) {
+                await db
+                  .update(schema.userTrackedCompetitors)
+                  .set({ removedAt: new Date() })
+                  .where(
+                    and(
+                      eq(schema.userTrackedCompetitors.vaultDomainId, vDom.id),
+                      eq(schema.userTrackedCompetitors.orgId, orgId),
+                    ),
+                  );
               }
+              await reconcileDomainCrawlFrequency(vDom.id);
             }
-            await reconcileDomainCrawlFrequency(memDom.id);
           }
+        } catch {}
+
+        const memDom = memoryVaultDomains.get(cleanDomain);
+        if (memDom) {
+          for (const t of memoryUserTrackers.values()) {
+            if (
+              t.vaultDomainId === memDom.id &&
+              (!orgId || t.orgId === orgId)
+            ) {
+              t.removedAt = new Date().toISOString();
+            }
+          }
+          await reconcileDomainCrawlFrequency(memDom.id);
         }
       } catch (vaultReconcileErr) {
-        console.warn("[Competitor Delete] Vault reconciliation notice:", vaultReconcileErr);
+        console.warn(
+          "[Competitor Delete] Vault reconciliation notice:",
+          vaultReconcileErr,
+        );
       }
     } catch (moatErr) {
       console.warn("[Competitor Delete] Moat preservation notice:", moatErr);

@@ -45,20 +45,40 @@ export async function captureAndStoreScreenshot(
   }
 
   const sessionStart = Date.now();
-  const response = await fetch(`${internalWorkerUrl}/api/screenshot`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${internalApiSecret || ""}`,
-    },
-    body: JSON.stringify({ url: freshTargetUrl, width, fullPage }),
-    signal: AbortSignal.timeout(35000),
-  });
+  let response: Response | null = null;
+  let errorText = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      response = await fetch(`${internalWorkerUrl}/api/screenshot`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${internalApiSecret || ""}`,
+        },
+        body: JSON.stringify({ url: freshTargetUrl, width, fullPage }),
+        signal: AbortSignal.timeout(35000),
+      });
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => "");
+      if (response.ok) break;
+
+      errorText = await response.text().catch(() => "");
+      if (errorText.includes("429") || errorText.includes("Rate limit")) {
+        console.warn(
+          `[Screenshot] Cloudflare Browser concurrent limit reached, retrying (attempt ${attempt}/3)...`,
+        );
+        await new Promise((r) => setTimeout(r, 2500 * attempt));
+        continue;
+      }
+      break;
+    } catch (fetchErr: any) {
+      errorText = fetchErr.message;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+
+  if (!response || !response.ok) {
     throw new Error(
-      `Cloudflare Worker screenshot error (${response.status}): ${errorText || response.statusText}`,
+      `Cloudflare Worker screenshot error (${response?.status || 500}): ${errorText || response?.statusText || "Failed"}`,
     );
   }
 
@@ -74,9 +94,5 @@ export async function captureAndStoreScreenshot(
   BrowserBudgetManager.recordUsage((Date.now() - sessionStart) / 1000);
 
   // Store in Supabase Storage
-  return await storageService.uploadScreenshot(
-    competitorId,
-    pageId,
-    buffer,
-  );
+  return await storageService.uploadScreenshot(competitorId, pageId, buffer);
 }

@@ -1294,6 +1294,9 @@ const crawlerWorker = {
       try {
         browser = await puppeteer.launch(env.BROWSER);
         page = await browser.newPage();
+        await page.setExtraHTTPHeaders({
+          "ngrok-skip-browser-warning": "true",
+        });
         await page.setViewport({ width: Number(width) || 1440, height: 900 });
         await page.setUserAgent(
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
