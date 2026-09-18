@@ -3,7 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Radar, Sparkles, ShieldCheck, Zap, Globe, Search, BellRing } from "lucide-react";
+import {
+  ArrowRight,
+  Radar,
+  Sparkles,
+  ShieldCheck,
+  Zap,
+  Globe,
+  Search,
+  BellRing,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThinkingOrb } from "@/components/marketing/ThinkingOrb";
 
@@ -68,25 +77,53 @@ export function HeroRadarSection() {
   const [simulationResult, setSimulationResult] = useState<string | null>(null);
   const reduceMotion = useReducedMotion();
 
-  const handleSimulate = (e: React.FormEvent) => {
+  const handleSimulate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!testDomain.trim()) return;
+    const clean = testDomain
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "");
+    if (!clean) return;
     setIsSimulating(true);
     setSimulationResult(null);
 
-    setTimeout(() => {
-      setIsSimulating(false);
+    try {
+      const res = await fetch("/api/vault/prewarm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain: clean }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        if (json.cached) {
+          setSimulationResult(
+            `Live Radar Vault: ${clean} is actively indexed. Historical diffs and visual archives ready.`,
+          );
+        } else {
+          setSimulationResult(
+            `Autonomous Dispatch: Enqueued ${clean} for headless screenshot capture and structural diff parsing.`,
+          );
+        }
+      } else {
+        setSimulationResult(
+          `Demo Simulation: Identified pricing table, changelog, and API routes on ${clean}. 2 monitoring jobs queued.`,
+        );
+      }
+    } catch {
       setSimulationResult(
-        `Discovered 14 target URLs for ${testDomain} (Pricing table, changelog, API reference). 2 structural diffs queued.`
+        `Demo Simulation: Target domain ${clean} verified. Enqueued for automated crawler discovery.`,
       );
-    }, 1200);
+    } finally {
+      setIsSimulating(false);
+    }
   };
 
   return (
     <section className="relative w-full pt-16 md:pt-24 pb-16 px-4 overflow-hidden">
       {/* Aceternity-style Spotlight & Grid Beams */}
       <div className="absolute inset-0 bg-grid-white opacity-40 pointer-events-none" />
-      
+
       {/* Radial Gradient Ambient Spotlight */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-gradient-to-b from-cyan-500/15 via-emerald-500/5 to-transparent rounded-full blur-3xl pointer-events-none" />
 
@@ -102,11 +139,17 @@ export function HeroRadarSection() {
         {/* Hero Headline & Subtext */}
         <div className="text-center max-w-4xl mx-auto space-y-4">
           <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight text-balance leading-tight text-white">
-            Never be blindsided by a <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent">competitor move</span> again.
+            Never be blindsided by a{" "}
+            <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent">
+              competitor move
+            </span>{" "}
+            again.
           </h1>
 
           <p className="text-base sm:text-lg md:text-xl text-zinc-400 max-w-2xl mx-auto text-balance leading-relaxed">
-            Motivecho continuously scans competitor pricing, positioning shifts, and secret feature rollouts — vectorizing motives into tactical sales battlecards.
+            Motivecho continuously scans competitor pricing, positioning shifts,
+            and secret feature rollouts — vectorizing motives into tactical
+            sales battlecards.
           </p>
 
           {/* Primary Action Row */}
@@ -141,7 +184,10 @@ export function HeroRadarSection() {
 
           {/* Instant Quick Domain Simulation Bar */}
           <div className="pt-6 max-w-lg mx-auto">
-            <form onSubmit={handleSimulate} className="relative flex items-center">
+            <form
+              onSubmit={handleSimulate}
+              className="relative flex items-center"
+            >
               <div className="relative w-full">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
                 <input
@@ -182,11 +228,13 @@ export function HeroRadarSection() {
             <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4 text-xs font-mono">
               <div className="flex items-center gap-2 text-zinc-300">
                 <span className="flex h-2 w-2 rounded-full bg-cyan-400 animate-ping" />
-                <span className="font-semibold uppercase tracking-wider">LIVE RADAR FREQUENCY HUD</span>
+                <span className="font-semibold uppercase tracking-wider">
+                  LIVE RADAR FREQUENCY HUD
+                </span>
               </div>
               <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
                 <Globe className="h-3.5 w-3.5 text-emerald-400" />
-                <span>NODES: 2,419 ACTIVE</span>
+                <span>GLOBAL RADAR MESH: ACTIVE</span>
               </div>
             </div>
 
@@ -196,14 +244,16 @@ export function HeroRadarSection() {
               <div className="absolute w-[80%] h-[80%] rounded-full border border-emerald-500/15" />
               <div className="absolute w-[55%] h-[55%] rounded-full border border-emerald-500/20" />
               <div className="absolute w-[30%] h-[30%] rounded-full border border-emerald-500/25" />
-              
+
               {/* Crosshairs */}
               <div className="absolute w-full h-[1px] bg-emerald-500/15" />
               <div className="absolute h-full w-[1px] bg-emerald-500/15" />
 
               {/* Rotating Radar Sweep Cone */}
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className={`w-full h-full rounded-full ${reduceMotion ? "" : "animate-radar-sweep"}`}>
+                <div
+                  className={`w-full h-full rounded-full ${reduceMotion ? "" : "animate-radar-sweep"}`}
+                >
                   <div className="w-1/2 h-1/2 origin-bottom-right bg-gradient-to-br from-emerald-500/30 via-emerald-500/5 to-transparent clip-path-radar" />
                 </div>
               </div>
@@ -235,7 +285,9 @@ export function HeroRadarSection() {
                     >
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          ping.severity === "high" ? "bg-red-400 animate-pulse" : "bg-cyan-400"
+                          ping.severity === "high"
+                            ? "bg-red-400 animate-pulse"
+                            : "bg-cyan-400"
                         }`}
                       />
                       <span>{ping.name}</span>
@@ -249,13 +301,19 @@ export function HeroRadarSection() {
             <div className="mt-3 p-3 rounded-xl bg-zinc-900/90 border border-white/10 flex items-center justify-between gap-3 text-xs">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-white">{selectedPing.name}</span>
+                  <span className="font-bold text-white">
+                    {selectedPing.name}
+                  </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
                     {selectedPing.category}
                   </span>
-                  <span className="text-[10px] text-zinc-500">{selectedPing.timeAgo}</span>
+                  <span className="text-[10px] text-zinc-500">
+                    {selectedPing.timeAgo}
+                  </span>
                 </div>
-                <p className="text-zinc-300 font-mono text-[11px]">{selectedPing.change}</p>
+                <p className="text-zinc-300 font-mono text-[11px]">
+                  {selectedPing.change}
+                </p>
               </div>
 
               <Button

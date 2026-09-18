@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { useAppStore } from "@/lib/mock-data/store";
+import { Change } from "@/lib/mock-data/types";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -28,7 +29,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export default function ChangesList() {
-  const { changes, competitors, markChangeReviewed } = useAppStore();
+  const {
+    changes: storeChanges,
+    competitors,
+    markChangeReviewed,
+  } = useAppStore();
+  const [serverChanges, setServerChanges] = useState<Change[] | null>(null);
+  const [serverTotal, setServerTotal] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+
   const [search, setSearch] = useState("");
   const [impactFilter, setImpactFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -37,26 +46,75 @@ export default function ChangesList() {
   const [pageSize, setPageSize] = useState(10);
   const [showFilters, setShowFilters] = useState(false);
 
-  const unreviewedCount = changes.filter((c) => !c.reviewed).length;
+  // Fetch paginated changes from server API
+  useEffect(() => {
+    let active = true;
+    const fetchPaginated = async () => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({
+          page: String(currentPage),
+          pageSize: String(pageSize),
+        });
+        if (impactFilter !== "all") params.set("impact", impactFilter);
+        if (typeFilter !== "all") params.set("type", typeFilter);
 
-  const filtered = changes
+        const res = await fetch(`/api/changes?${params.toString()}`);
+        const json = await res.json();
+        if (active && json.success && Array.isArray(json.data)) {
+          setServerChanges(json.data);
+          if (json.pagination?.total !== undefined) {
+            setServerTotal(json.pagination.total);
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to fetch server paginated changes:", err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchPaginated();
+    return () => {
+      active = false;
+    };
+  }, [currentPage, pageSize, impactFilter, typeFilter]);
+
+  // Use server paginated slice if available, otherwise fallback to store
+  const activeChanges = serverChanges || storeChanges;
+  const unreviewedCount = (serverChanges || storeChanges).filter(
+    (c) => !c.reviewed,
+  ).length;
+
+  const filtered = activeChanges
     .filter(
       (c) =>
         c.title.toLowerCase().includes(search.toLowerCase()) ||
         c.aiExplanation.toLowerCase().includes(search.toLowerCase()),
     )
-    .filter((c) => impactFilter === "all" || c.impact === impactFilter)
-    .filter((c) => typeFilter === "all" || c.type === typeFilter)
+    .filter((c) =>
+      serverChanges
+        ? true
+        : impactFilter === "all" || c.impact === impactFilter,
+    )
+    .filter((c) =>
+      serverChanges ? true : typeFilter === "all" || c.type === typeFilter,
+    )
     .sort(
       (a, b) =>
         new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime(),
     );
 
-  const totalItems = filtered.length;
+  const totalItems = serverTotal !== null ? serverTotal : filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const effectivePage = Math.min(currentPage, totalPages);
+  const paginatedChanges = serverChanges
+    ? filtered
+    : filtered.slice(
+        (effectivePage - 1) * pageSize,
+        (effectivePage - 1) * pageSize + pageSize,
+      );
   const startIndex = (effectivePage - 1) * pageSize;
-  const paginatedChanges = filtered.slice(startIndex, startIndex + pageSize);
 
   const handleMarkReviewed = async (changeId: string) => {
     setReviewingId(changeId);
@@ -67,6 +125,11 @@ export default function ChangesList() {
         body: JSON.stringify({ reviewed: true }),
       });
       markChangeReviewed(changeId);
+      setServerChanges((prev) =>
+        prev
+          ? prev.map((c) => (c.id === changeId ? { ...c, reviewed: true } : c))
+          : prev,
+      );
       toast.success("Marked as reviewed");
     } catch {
       markChangeReviewed(changeId);
@@ -77,7 +140,7 @@ export default function ChangesList() {
   };
 
   const handleMarkAllReviewed = async () => {
-    const unreviewed = changes.filter((c) => !c.reviewed);
+    const unreviewed = activeChanges.filter((c) => !c.reviewed);
     for (const c of unreviewed) {
       markChangeReviewed(c.id);
       fetch(`/api/changes/${c.id}`, {
@@ -86,6 +149,9 @@ export default function ChangesList() {
         body: JSON.stringify({ reviewed: true }),
       }).catch(() => {});
     }
+    setServerChanges((prev) =>
+      prev ? prev.map((c) => ({ ...c, reviewed: true })) : prev,
+    );
     toast.success("All changes marked as reviewed");
   };
 
@@ -139,7 +205,9 @@ export default function ChangesList() {
         {showFilters && (
           <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-xl border border-neutral-200/80 bg-white shadow-xs dark:bg-neutral-900/50 dark:border-neutral-800 text-xs">
             <div className="flex items-center gap-2">
-              <span className="text-neutral-600 dark:text-neutral-400 font-medium">Impact:</span>
+              <span className="text-neutral-600 dark:text-neutral-400 font-medium">
+                Impact:
+              </span>
               <Select
                 value={impactFilter}
                 onValueChange={(v) => setImpactFilter(v || "all")}
@@ -157,7 +225,9 @@ export default function ChangesList() {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-neutral-600 dark:text-neutral-400 font-medium">Type:</span>
+              <span className="text-neutral-600 dark:text-neutral-400 font-medium">
+                Type:
+              </span>
               <Select
                 value={typeFilter}
                 onValueChange={(v) => setTypeFilter(v || "all")}
@@ -213,12 +283,17 @@ export default function ChangesList() {
                 <div className="flex-1 space-y-1.5 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap text-xs">
                     {!change.reviewed && (
-                      <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" title="Unread update" />
+                      <span
+                        className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
+                        title="Unread update"
+                      />
                     )}
                     <span className="font-medium text-neutral-900 dark:text-neutral-100">
                       {comp?.name || "Competitor"}
                     </span>
-                    <span className="text-neutral-300 dark:text-neutral-700">•</span>
+                    <span className="text-neutral-300 dark:text-neutral-700">
+                      •
+                    </span>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold border capitalize ${
                         change.impact === "high"
@@ -262,7 +337,12 @@ export default function ChangesList() {
                     </Button>
                   )}
 
-                  <Button asChild size="sm" variant="outline" className="h-8 text-xs gap-1 font-medium">
+                  <Button
+                    asChild
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs gap-1 font-medium"
+                  >
                     <Link href={`/app/changes/${change.id}`}>
                       Inspect Diff
                       <ArrowRight className="h-3 w-3" />
@@ -279,10 +359,12 @@ export default function ChangesList() {
       {totalItems > pageSize && (
         <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
           <span>
-            Showing <strong className="text-foreground">{startIndex + 1}</strong>–
+            Showing{" "}
+            <strong className="text-foreground">{startIndex + 1}</strong>–
             <strong className="text-foreground">
               {Math.min(startIndex + pageSize, totalItems)}
-            </strong> of <strong className="text-foreground">{totalItems}</strong>
+            </strong>{" "}
+            of <strong className="text-foreground">{totalItems}</strong>
           </span>
 
           <div className="flex items-center gap-1.5">

@@ -3,12 +3,21 @@ export interface CompetitorPage {
   competitorId: string;
   url: string;
   path: string;
-  pageType: "homepage" | "pricing" | "features" | "changelog" | "docs" | "landing-page" | "other";
+  pageType:
+    | "homepage"
+    | "pricing"
+    | "features"
+    | "changelog"
+    | "docs"
+    | "landing-page"
+    | "other";
   status: "active" | "paused" | "error";
   lastHash?: string;
   lastScreenshotUrl?: string;
   lastCrawledAt?: string;
   discoveredVia: "sitemap" | "navigation" | "manual";
+  lastCrawlStatus?: "completed" | "no_change" | "failed" | "pending";
+  lastCrawlError?: string;
 }
 
 export interface Competitor {
@@ -38,7 +47,13 @@ export interface Change {
   competitorId: string;
   competitorPageId?: string;
   pagePath?: string;
-  type: "pricing" | "product" | "messaging" | "content" | "homepage" | "landing-page";
+  type:
+    | "pricing"
+    | "product"
+    | "messaging"
+    | "content"
+    | "homepage"
+    | "landing-page";
   title: string;
   before: string;
   after: string;
@@ -60,7 +75,13 @@ export interface Change {
 
 export interface Insight {
   id: string;
-  category: "pricing" | "product" | "positioning" | "market" | "opportunity" | "threat";
+  category:
+    | "pricing"
+    | "product"
+    | "positioning"
+    | "market"
+    | "opportunity"
+    | "threat";
   title: string;
   summary: string;
   whatThisMeans: string;

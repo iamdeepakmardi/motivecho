@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getChanges } from "@/lib/services/changes";
+import { getChanges, getChangesCount } from "@/lib/services/changes";
 import { getServerSession } from "@/lib/auth/server";
 import { internalErrorResponse } from "@/lib/api/error";
 import { subDays } from "date-fns";
@@ -29,8 +29,19 @@ export async function GET(request: Request) {
       searchParams.get("reviewed") !== null
         ? searchParams.get("reviewed") === "true"
         : undefined;
-    const limit = parseInt(searchParams.get("limit") || "100", 10);
-    const offset = parseInt(searchParams.get("offset") || "0", 10);
+
+    const pageParam = searchParams.get("page");
+    const pageSizeParam = searchParams.get("pageSize");
+    const pageSize = pageSizeParam
+      ? Math.max(1, Math.min(100, parseInt(pageSizeParam, 10)))
+      : undefined;
+    const page = pageParam ? Math.max(1, parseInt(pageParam, 10)) : undefined;
+
+    const limit = pageSize ?? parseInt(searchParams.get("limit") || "100", 10);
+    const offset =
+      page && pageSize
+        ? (page - 1) * pageSize
+        : parseInt(searchParams.get("offset") || "0", 10);
 
     // Resolve workspace tier to enforce history limits (Scout/Free: 30-day window, Pro: unlimited)
     let tier = "free";
@@ -61,19 +72,34 @@ export async function GET(request: Request) {
     const isFree = tier.toLowerCase() !== "pro";
     const sinceDate = isFree ? subDays(new Date(), 30) : undefined;
 
-    const changes = await getChanges(
-      {
-        competitorId,
-        impact,
-        type,
-        reviewed,
-        limit,
-        offset,
-        sinceDate,
+    const filterParams = {
+      competitorId,
+      impact,
+      type,
+      reviewed,
+      limit,
+      offset,
+      sinceDate,
+    };
+
+    const [changes, total] = await Promise.all([
+      getChanges(filterParams, orgId),
+      getChangesCount(filterParams, orgId),
+    ]);
+
+    const activePage = page ?? Math.floor(offset / limit) + 1;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    return NextResponse.json({
+      success: true,
+      data: changes,
+      pagination: {
+        total,
+        page: activePage,
+        pageSize: limit,
+        totalPages,
       },
-      orgId,
-    );
-    return NextResponse.json({ success: true, data: changes });
+    });
   } catch (error) {
     return internalErrorResponse(error, "Failed to fetch changes");
   }

@@ -463,6 +463,10 @@ export async function executeDiffJob(
     title: string;
     type: string;
     impact: "low" | "medium" | "high";
+    threatScore?: number;
+    motiveDecoded?: string;
+    salesCounterScript?: string;
+    counterMove?: string;
     aiExplanation: string;
     whyItMatters: string;
     competitiveImplication: string;
@@ -499,7 +503,7 @@ IMPORTANT NOISE FILTER: If the only changes are any of the following ephemeral /
 - Newly injected third-party chat or helpdesk widget markup (Intercom, Zendesk, Tidio, etc.)
 
 Return JSON only (no markdown):
-{"isMeaningfulChange":true,"title":"Short headline","type":"pricing|product|messaging|content","impact":"low|medium|high","aiExplanation":"Clear explanation","whyItMatters":"Strategic importance","competitiveImplication":"Impact on competition","recommendedAction":"Suggested counter-action","riskScoreDelta":5}`;
+{"isMeaningfulChange":true,"title":"Short headline","type":"pricing|product|messaging|content","impact":"low|medium|high","threatScore":85,"motiveDecoded":"Unfiltered strategic analysis of WHY the competitor made this move","salesCounterScript":"When prospect mentions this change, respond: \\"...specific talking points exposing competitor weaknesses or hidden trade-offs...\\"","counterMove":"Actionable counter-move for product & marketing leadership","aiExplanation":"Clear explanation","whyItMatters":"Strategic importance","competitiveImplication":"Impact on competition","recommendedAction":"Suggested counter-action","riskScoreDelta":5}`;
 
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`,
@@ -558,11 +562,16 @@ Return JSON only (no markdown):
       return;
     }
 
+    const defaultThreat = isPricing ? 85 : 55;
     aiOutput = {
       isMeaningfulChange: true,
       title: `${job.competitorName} updated ${job.pageType} content`,
       type: isPricing ? "pricing" : "messaging",
       impact: isPricing ? "high" : "medium",
+      threatScore: defaultThreat,
+      motiveDecoded: `${job.competitorName} adjusted their ${job.pageType} structure, signaling potential testing or repositioning in this market segment.`,
+      salesCounterScript: `When prospect mentions this change: "They're currently recalibrating their offering—our platform gives you guaranteed capability and transparent pricing without surprise restructuring."`,
+      counterMove: `Review competitive positioning against ${job.competitorName} ${job.pageType} updates and emphasize our differentiated stability.`,
       aiExplanation: `${job.competitorName} made changes to their ${job.pageType} page on ${job.domain}.`,
       whyItMatters: "Competitor updated key customer-facing content.",
       competitiveImplication: "Monitor for positioning or pricing shifts.",
@@ -610,6 +619,15 @@ Return JSON only (no markdown):
               whyItMatters: aiOutput.whyItMatters,
               competitiveImplication: aiOutput.competitiveImplication,
               recommendedAction: aiOutput.recommendedAction,
+              motiveDecoded: aiOutput.motiveDecoded || null,
+              threatScore:
+                typeof aiOutput.threatScore === "number"
+                  ? Math.round(Math.max(0, Math.min(100, aiOutput.threatScore)))
+                  : aiOutput.impact === "high"
+                    ? 85
+                    : 55,
+              salesCounterScript: aiOutput.salesCounterScript || null,
+              counterMove: aiOutput.counterMove || null,
               impact: aiOutput.impact,
               sourceUrl: job.url,
               reviewed: false,

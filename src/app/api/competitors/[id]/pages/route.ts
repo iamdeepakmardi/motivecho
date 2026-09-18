@@ -77,19 +77,51 @@ export async function GET(
           .eq("competitor_id", competitorId);
 
         if (!error && records && records.length > 0) {
-          const pages: CompetitorPage[] = records.map((r: any) => ({
-            id: r.id,
-            competitorId: r.competitor_id,
-            url: r.url,
-            path: r.path,
-            pageType: (r.page_type || "homepage") as CompetitorPage["pageType"],
-            status: (r.status || "active") as CompetitorPage["status"],
-            lastHash: r.last_snapshot_hash || undefined,
-            lastScreenshotUrl: r.last_screenshot_url || undefined,
-            lastCrawledAt: safeIsoStringOrNull(r.last_crawled_at) || undefined,
-            discoveredVia: (r.discovered_via ||
-              "manual") as CompetitorPage["discoveredVia"],
-          }));
+          const pageIds = records.map((r: any) => r.id);
+          const latestRunByPage = new Map<
+            string,
+            { status: string; error?: string }
+          >();
+
+          try {
+            const { data: runs } = await supabase
+              .from("crawl_runs")
+              .select("competitor_page_id, status, error_message, started_at")
+              .in("competitor_page_id", pageIds)
+              .order("started_at", { ascending: false });
+
+            if (runs) {
+              for (const run of runs) {
+                if (!latestRunByPage.has(run.competitor_page_id)) {
+                  latestRunByPage.set(run.competitor_page_id, {
+                    status: run.status,
+                    error: run.error_message || undefined,
+                  });
+                }
+              }
+            }
+          } catch {}
+
+          const pages: CompetitorPage[] = records.map((r: any) => {
+            const run = latestRunByPage.get(r.id);
+            return {
+              id: r.id,
+              competitorId: r.competitor_id,
+              url: r.url,
+              path: r.path,
+              pageType: (r.page_type ||
+                "homepage") as CompetitorPage["pageType"],
+              status: (r.status || "active") as CompetitorPage["status"],
+              lastHash: r.last_snapshot_hash || undefined,
+              lastScreenshotUrl: r.last_screenshot_url || undefined,
+              lastCrawledAt:
+                safeIsoStringOrNull(r.last_crawled_at) || undefined,
+              discoveredVia: (r.discovered_via ||
+                "manual") as CompetitorPage["discoveredVia"],
+              lastCrawlStatus: (run?.status as any) || undefined,
+              lastCrawlError: run?.error || undefined,
+            };
+          });
           return NextResponse.json({ success: true, data: pages });
         }
       } catch (sbErr) {
@@ -104,18 +136,46 @@ export async function GET(
           where: eq(schema.competitorPages.competitorId, competitorId),
         });
         if (records && records.length > 0) {
-          const pages: CompetitorPage[] = records.map((r) => ({
-            id: r.id,
-            competitorId: r.competitorId,
-            url: r.url,
-            path: r.path,
-            pageType: r.pageType as CompetitorPage["pageType"],
-            status: r.status as CompetitorPage["status"],
-            lastHash: r.lastSnapshotHash || undefined,
-            lastScreenshotUrl: r.lastScreenshotUrl || undefined,
-            lastCrawledAt: safeIsoStringOrNull(r.lastCrawledAt) || undefined,
-            discoveredVia: r.discoveredVia as CompetitorPage["discoveredVia"],
-          }));
+          const pageIds = records.map((r) => r.id);
+          const latestRunByPage = new Map<
+            string,
+            { status: string; error?: string }
+          >();
+
+          try {
+            const { inArray, desc } = await import("drizzle-orm");
+            const runs = await db.query.crawlRuns.findMany({
+              where: inArray(schema.crawlRuns.competitorPageId, pageIds),
+              orderBy: [desc(schema.crawlRuns.startedAt)],
+              limit: 100,
+            });
+            for (const run of runs) {
+              if (!latestRunByPage.has(run.competitorPageId)) {
+                latestRunByPage.set(run.competitorPageId, {
+                  status: run.status,
+                  error: run.errorMessage || undefined,
+                });
+              }
+            }
+          } catch {}
+
+          const pages: CompetitorPage[] = records.map((r) => {
+            const run = latestRunByPage.get(r.id);
+            return {
+              id: r.id,
+              competitorId: r.competitorId,
+              url: r.url,
+              path: r.path,
+              pageType: r.pageType as CompetitorPage["pageType"],
+              status: r.status as CompetitorPage["status"],
+              lastHash: r.lastSnapshotHash || undefined,
+              lastScreenshotUrl: r.lastScreenshotUrl || undefined,
+              lastCrawledAt: safeIsoStringOrNull(r.lastCrawledAt) || undefined,
+              discoveredVia: r.discoveredVia as CompetitorPage["discoveredVia"],
+              lastCrawlStatus: (run?.status as any) || undefined,
+              lastCrawlError: run?.error || undefined,
+            };
+          });
           return NextResponse.json({ success: true, data: pages });
         }
       } catch (err) {
@@ -212,9 +272,11 @@ export async function POST(
           competitorId,
           url: validation.normalizedUrl,
           path: validation.normalizedPath,
-          pageType: (route.pageType || validation.pageType) as CompetitorPage["pageType"],
+          pageType: (route.pageType ||
+            validation.pageType) as CompetitorPage["pageType"],
           status: "active",
-          discoveredVia: (route.discoveredVia || "sitemap") as CompetitorPage["discoveredVia"],
+          discoveredVia: (route.discoveredVia ||
+            "sitemap") as CompetitorPage["discoveredVia"],
           lastCrawledAt: new Date().toISOString(),
         };
         addedPages.push(pageItem);
@@ -363,7 +425,8 @@ export async function POST(
       lastHash: crawlResult.sha256Hash,
       lastScreenshotUrl: crawlResult.screenshotUrl,
       lastCrawledAt: new Date().toISOString(),
-      discoveredVia: (body.discoveredVia || "manual") as CompetitorPage["discoveredVia"],
+      discoveredVia: (body.discoveredVia ||
+        "manual") as CompetitorPage["discoveredVia"],
     };
 
     // 4. Save to Database if active

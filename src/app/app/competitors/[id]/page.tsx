@@ -32,7 +32,13 @@ import { useAppStore } from "@/lib/mock-data/store";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DropdownMenu,
@@ -83,7 +89,9 @@ export default function CompetitorDetail({
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [inputUrl, setInputUrl] = useState("");
   const [isDiscovering, setIsDiscovering] = useState(false);
-  const [discoveredRoutes, setDiscoveredRoutes] = useState<DiscoveredRoute[]>([]);
+  const [discoveredRoutes, setDiscoveredRoutes] = useState<DiscoveredRoute[]>(
+    [],
+  );
   const [selectedRoutes, setSelectedRoutes] = useState<Set<string>>(new Set());
   const [isAddingBatch, setIsAddingBatch] = useState(false);
 
@@ -133,7 +141,11 @@ export default function CompetitorDetail({
       fetch(`/api/competitors/${id}/pages`)
         .then((r) => r.json())
         .then((data) => {
-          if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+          if (
+            data.success &&
+            Array.isArray(data.data) &&
+            data.data.length > 0
+          ) {
             setCompetitorPages(id, data.data);
           }
         })
@@ -371,7 +383,11 @@ export default function CompetitorDetail({
         .then((r) => r.json())
         .then((data) => {
           if (data.success && data.data?.page?.lastScreenshotUrl) {
-            updatePageScreenshot(comp.id, pageId, data.data.page.lastScreenshotUrl);
+            updatePageScreenshot(
+              comp.id,
+              pageId,
+              data.data.page.lastScreenshotUrl,
+            );
           }
         });
     } catch {}
@@ -415,7 +431,9 @@ export default function CompetitorDetail({
   const handleAddDiscoveredBatch = async () => {
     if (!comp) return;
     setIsAddingBatch(true);
-    const routesToAdd = discoveredRoutes.filter((r) => selectedRoutes.has(r.path));
+    const routesToAdd = discoveredRoutes.filter((r) =>
+      selectedRoutes.has(r.path),
+    );
 
     if (routesToAdd.length === 0) {
       setIsAddingBatch(false);
@@ -435,7 +453,8 @@ export default function CompetitorDetail({
           const cleanPathSlug =
             r.path === "/" || !r.path
               ? "root"
-              : r.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") || "root";
+              : r.path.replace(/^\//, "").replace(/[^a-zA-Z0-9]/g, "_") ||
+                "root";
           const pageId = `page-${comp.id}-${cleanPathSlug}`;
           addCompetitorPage(comp.id, {
             id: pageId,
@@ -465,7 +484,9 @@ export default function CompetitorDetail({
     return (
       <div className="flex flex-col items-center justify-center py-28 space-y-4">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <p className="text-xs text-muted-foreground">Loading competitor profile...</p>
+        <p className="text-xs text-muted-foreground">
+          Loading competitor profile...
+        </p>
       </div>
     );
   }
@@ -474,7 +495,11 @@ export default function CompetitorDetail({
     return (
       <div className="text-center py-24 space-y-3">
         <h2 className="text-xl font-semibold">Competitor not found</h2>
-        <Button variant="outline" size="sm" onClick={() => router.push("/app/competitors")}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => router.push("/app/competitors")}
+        >
           Back to list
         </Button>
       </div>
@@ -530,7 +555,9 @@ export default function CompetitorDetail({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
                   <DropdownMenuItem
-                    onClick={() => window.open(`https://${comp.domain}`, "_blank")}
+                    onClick={() =>
+                      window.open(`https://${comp.domain}`, "_blank")
+                    }
                     className="cursor-pointer"
                   >
                     <ExternalLink className="mr-2 h-4 w-4" />
@@ -573,23 +600,31 @@ export default function CompetitorDetail({
         <div className="flex items-center gap-1.5 font-medium text-neutral-900 dark:text-neutral-100">
           <span
             className={`h-2 w-2 rounded-full ${
-              comp.status === "active" ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+              comp.status === "active"
+                ? "bg-emerald-500 animate-pulse"
+                : "bg-amber-500"
             }`}
           />
           <span className="capitalize">{comp.status}</span>
         </div>
         <span>•</span>
         <span>
-          <strong className="text-neutral-900 dark:text-neutral-100">{currentPages.length}</strong> monitored{" "}
-          {currentPages.length === 1 ? "route" : "routes"}
+          <strong className="text-neutral-900 dark:text-neutral-100">
+            {currentPages.length}
+          </strong>{" "}
+          monitored {currentPages.length === 1 ? "route" : "routes"}
         </span>
         <span>•</span>
         <span>
-          <strong className="text-neutral-900 dark:text-neutral-100">{comp.changesCount}</strong> detected{" "}
-          {comp.changesCount === 1 ? "shift" : "shifts"}
+          <strong className="text-neutral-900 dark:text-neutral-100">
+            {comp.changesCount}
+          </strong>{" "}
+          detected {comp.changesCount === 1 ? "shift" : "shifts"}
         </span>
         <span>•</span>
-        <span className="text-neutral-400 dark:text-neutral-500 font-mono">Hourly automated scans</span>
+        <span className="text-neutral-400 dark:text-neutral-500 font-mono">
+          Hourly automated scans
+        </span>
 
         {/* Compact Pro Vault Indicator */}
         {!isVaultUnlocked && vaultLockedCount > 0 ? (
@@ -619,13 +654,22 @@ export default function CompetitorDetail({
       {/* Main Tabbed Interface */}
       <Tabs defaultValue="changes" className="space-y-4">
         <TabsList className="bg-neutral-100 dark:bg-neutral-800/80 p-1 rounded-lg h-9 w-fit">
-          <TabsTrigger value="changes" className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium">
+          <TabsTrigger
+            value="changes"
+            className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium"
+          >
             Changes ({compChanges.length})
           </TabsTrigger>
-          <TabsTrigger value="pages" className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium">
+          <TabsTrigger
+            value="pages"
+            className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium"
+          >
             Tracked Pages ({currentPages.length})
           </TabsTrigger>
-          <TabsTrigger value="intelligence" className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium">
+          <TabsTrigger
+            value="intelligence"
+            className="text-xs px-3 rounded-md data-[state=active]:bg-white data-[state=active]:text-neutral-900 data-[state=active]:shadow-xs dark:data-[state=active]:bg-neutral-900 dark:data-[state=active]:text-white font-medium"
+          >
             Intelligence Dossier
           </TabsTrigger>
         </TabsList>
@@ -635,9 +679,12 @@ export default function CompetitorDetail({
           {compChanges.length === 0 ? (
             <div className="rounded-2xl border border-neutral-200/80 dark:border-neutral-800 p-8 text-center bg-white dark:bg-neutral-900/50 space-y-2 shadow-xs">
               <Clock className="h-8 w-8 text-neutral-400 dark:text-neutral-500 mx-auto" />
-              <h4 className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">No changes detected yet</h4>
+              <h4 className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">
+                No changes detected yet
+              </h4>
               <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto">
-                Continuous crawlers will flag any visual, text, or pricing adjustments here as soon as they happen.
+                Continuous crawlers will flag any visual, text, or pricing
+                adjustments here as soon as they happen.
               </p>
               <Button
                 variant="outline"
@@ -670,7 +717,10 @@ export default function CompetitorDetail({
                         {change.type} • {change.impact}
                       </span>
                       <span className="text-neutral-400 dark:text-neutral-500 text-[11px] font-mono">
-                        {format(new Date(change.detectedAt), "MMM d, yyyy 'at' h:mm a")}
+                        {format(
+                          new Date(change.detectedAt),
+                          "MMM d, yyyy 'at' h:mm a",
+                        )}
                       </span>
                     </div>
 
@@ -693,7 +743,12 @@ export default function CompetitorDetail({
                   </div>
 
                   <div className="shrink-0">
-                    <Button asChild size="sm" variant="outline" className="h-8 text-xs gap-1">
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs gap-1"
+                    >
                       <Link
                         href={
                           change.isLocked
@@ -716,7 +771,9 @@ export default function CompetitorDetail({
         <TabsContent value="pages" className="space-y-4 outline-none">
           <div className="flex items-center justify-between">
             <p className="text-xs text-muted-foreground">
-              Configure which paths on <span className="font-mono text-foreground">{comp.domain}</span> are monitored.
+              Configure which paths on{" "}
+              <span className="font-mono text-foreground">{comp.domain}</span>{" "}
+              are monitored.
             </p>
             <div className="flex items-center gap-2">
               <Button
@@ -730,7 +787,9 @@ export default function CompetitorDetail({
               </Button>
 
               <Dialog open={addPageOpen} onOpenChange={setAddPageOpen}>
-                <DialogTrigger render={<Button size="sm" className="h-8 text-xs gap-1" />}>
+                <DialogTrigger
+                  render={<Button size="sm" className="h-8 text-xs gap-1" />}
+                >
                   <Plus className="h-3.5 w-3.5" />
                   Add Route
                 </DialogTrigger>
@@ -738,7 +797,9 @@ export default function CompetitorDetail({
                   <DialogHeader>
                     <DialogTitle>Add Route to Monitor</DialogTitle>
                     <DialogDescription>
-                      Enter a path (e.g. <code className="text-primary">/pricing</code>) on {comp.domain}.
+                      Enter a path (e.g.{" "}
+                      <code className="text-primary">/pricing</code>) on{" "}
+                      {comp.domain}.
                     </DialogDescription>
                   </DialogHeader>
                   <form onSubmit={handleAddPage} className="space-y-4">
@@ -763,7 +824,8 @@ export default function CompetitorDetail({
                         >
                           {validation.isValid
                             ? `Valid route: ${validation.normalizedPath} (${validation.pageType})`
-                            : validation.errorMessage || `Domain must match ${comp.domain}`}
+                            : validation.errorMessage ||
+                              `Domain must match ${comp.domain}`}
                         </div>
                       )}
                     </div>
@@ -793,15 +855,34 @@ export default function CompetitorDetail({
                 className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3.5 gap-3 hover:bg-muted/30 transition-colors"
               >
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono text-sm font-semibold text-foreground">
                       {page.path}
                     </span>
                     <Badge variant="outline" className="text-[10px] capitalize">
                       {page.pageType}
                     </Badge>
+                    {page.lastCrawlStatus === "failed" ||
+                    page.status === "error" ? (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                      >
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>
+                          {page.lastCrawlError
+                            ?.toLowerCase()
+                            .includes("challenge") ||
+                          page.lastCrawlError
+                            ?.toLowerCase()
+                            .includes("cloudflare")
+                            ? "Bot Protection Detected — Stealth Crawler Queued"
+                            : "Crawl Blocked — Retrying"}
+                        </span>
+                      </Badge>
+                    ) : null}
                   </div>
-                  <div className="text-xs text-muted-foreground flex items-center gap-2">
+                  <div className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
                     <span className="truncate max-w-xs">{page.url}</span>
                     <span>•</span>
                     <span>
@@ -809,6 +890,14 @@ export default function CompetitorDetail({
                         ? `Last crawled ${format(new Date(page.lastCrawledAt), "MMM d, h:mm a")}`
                         : "Pending crawl"}
                     </span>
+                    {page.lastCrawlError && (
+                      <>
+                        <span>•</span>
+                        <span className="text-[11px] text-amber-600 dark:text-amber-400 font-mono">
+                          {page.lastCrawlError}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -820,7 +909,9 @@ export default function CompetitorDetail({
                     onClick={() => togglePageMonitoring(comp.id, page.id)}
                   >
                     {page.status === "active" ? (
-                      <span className="text-emerald-500 font-medium">Active</span>
+                      <span className="text-emerald-500 font-medium">
+                        Active
+                      </span>
                     ) : (
                       <span>Paused</span>
                     )}
@@ -848,7 +939,9 @@ export default function CompetitorDetail({
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Strategic Profile</CardTitle>
-              <CardDescription>Synthesized market positioning and messaging</CardDescription>
+              <CardDescription>
+                Synthesized market positioning and messaging
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
               <div className="space-y-1">
@@ -856,7 +949,9 @@ export default function CompetitorDetail({
                   Live Hero Headline
                 </span>
                 <p className="font-medium text-foreground text-sm">
-                  {comp.currentHeadline ? `"${comp.currentHeadline}"` : "No headline extracted yet."}
+                  {comp.currentHeadline
+                    ? `"${comp.currentHeadline}"`
+                    : "No headline extracted yet."}
                 </p>
               </div>
 
@@ -865,7 +960,8 @@ export default function CompetitorDetail({
                   Positioning Angle
                 </span>
                 <p className="text-muted-foreground text-sm leading-relaxed">
-                  {comp.currentPositioning || "Awaiting AI positioning synthesis."}
+                  {comp.currentPositioning ||
+                    "Awaiting AI positioning synthesis."}
                 </p>
               </div>
 
@@ -874,7 +970,8 @@ export default function CompetitorDetail({
                   Pricing Summary
                 </span>
                 <p className="text-muted-foreground text-sm leading-relaxed">
-                  {comp.currentPricingSummary || "Pricing model being analyzed by crawler."}
+                  {comp.currentPricingSummary ||
+                    "Pricing model being analyzed by crawler."}
                 </p>
               </div>
 
@@ -902,17 +999,22 @@ export default function CompetitorDetail({
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Compass className="h-5 w-5 text-primary" /> Discovered Routes via Sitemap
+              <Compass className="h-5 w-5 text-primary" /> Discovered Routes via
+              Sitemap
             </DialogTitle>
             <DialogDescription>
-              We parsed <code className="text-primary">{comp.domain}/sitemap.xml</code>. Pick routes to track.
+              We parsed{" "}
+              <code className="text-primary">{comp.domain}/sitemap.xml</code>.
+              Pick routes to track.
             </DialogDescription>
           </DialogHeader>
 
           {isDiscovering ? (
             <div className="py-12 flex flex-col items-center justify-center space-y-3">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <p className="text-xs text-muted-foreground">Parsing sitemap tree...</p>
+              <p className="text-xs text-muted-foreground">
+                Parsing sitemap tree...
+              </p>
             </div>
           ) : (
             <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
@@ -923,7 +1025,9 @@ export default function CompetitorDetail({
               ) : (
                 discoveredRoutes.map((route) => {
                   const isSelected = selectedRoutes.has(route.path);
-                  const isAlreadyTracked = currentPages.some((p) => p.path === route.path);
+                  const isAlreadyTracked = currentPages.some(
+                    (p) => p.path === route.path,
+                  );
 
                   return (
                     <div
@@ -953,9 +1057,14 @@ export default function CompetitorDetail({
                         >
                           {isSelected && <Check className="h-3 w-3" />}
                         </div>
-                        <span className="font-mono font-medium truncate">{route.path}</span>
+                        <span className="font-mono font-medium truncate">
+                          {route.path}
+                        </span>
                       </div>
-                      <Badge variant="outline" className="text-[10px] capitalize shrink-0 ml-2">
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] capitalize shrink-0 ml-2"
+                      >
                         {route.pageType}
                       </Badge>
                     </div>
@@ -966,7 +1075,9 @@ export default function CompetitorDetail({
           )}
 
           <DialogFooter className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">{selectedRoutes.size} selected</span>
+            <span className="text-xs text-muted-foreground">
+              {selectedRoutes.size} selected
+            </span>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setDiscoverOpen(false)}>
                 Cancel
@@ -991,7 +1102,9 @@ export default function CompetitorDetail({
             </div>
             <DialogTitle>Delete {comp?.name}?</DialogTitle>
             <DialogDescription>
-              Are you sure you want to permanently delete <strong>{comp?.name}</strong> ({comp?.domain})? All tracked routes and history will be removed.
+              Are you sure you want to permanently delete{" "}
+              <strong>{comp?.name}</strong> ({comp?.domain})? All tracked routes
+              and history will be removed.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2 pt-4">

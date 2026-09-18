@@ -21,12 +21,10 @@ import {
   Crown,
   Loader2,
   HelpCircle,
-  ArrowRight,
   Building2,
-  Send,
 } from "lucide-react";
 import { toast } from "sonner";
-import { PRO_PLAN_CONFIG } from "@/lib/payments/dodo";
+import { PRO_PLAN_CONFIG, PRICING_TIERS } from "@/lib/payments/dodo";
 
 export function PricingTable() {
   const router = useRouter();
@@ -43,7 +41,7 @@ export function PricingTable() {
 
       const json = await res.json();
       if (res.status === 401) {
-        router.push("/signup?plan=growth");
+        router.push("/signup?plan=pro");
         return;
       }
 
@@ -61,23 +59,26 @@ export function PricingTable() {
 
   return (
     <div className="space-y-16">
-      {/* 4-Tier Strategic Architecture */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch max-w-7xl mx-auto">
-        {/* 1. STARTER TIER */}
+      {/* 3-Tier Architecture aligned with Dodo Payments backend */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch max-w-6xl mx-auto">
+        {/* 1. SCOUT (FREE) TIER */}
         <Card className="flex flex-col border-border shadow-sm hover:border-border/80 transition-all">
           <CardHeader className="pb-4">
             <div className="flex items-center justify-between mb-1">
-              <CardTitle className="text-lg font-bold">Starter</CardTitle>
+              <CardTitle className="text-lg font-bold">Scout</CardTitle>
               <Badge variant="outline" className="text-xs">
-                Indie & Solo
+                Indie &amp; Solo
               </Badge>
             </div>
             <div className="flex items-baseline gap-1 mt-2">
-              <span className="text-3xl font-extrabold tracking-tight">$49</span>
-              <span className="text-xs text-muted-foreground font-medium">/mo</span>
+              <span className="text-3xl font-extrabold tracking-tight">$0</span>
+              <span className="text-xs text-muted-foreground font-medium">
+                /mo
+              </span>
             </div>
             <CardDescription className="text-xs mt-2 leading-relaxed">
-              Essential competitor tracking for indie founders and solopreneurs.
+              Essential competitor tracking for indie founders and solo
+              operators.
             </CardDescription>
           </CardHeader>
 
@@ -87,14 +88,18 @@ export function PricingTable() {
             </div>
             <div className="space-y-2">
               {[
-                "Up to 5 Competitor Domains",
-                "Daily Automated Crawls",
-                "Text & Headline Diff Tracking",
-                "Email Change Alerts",
+                `Up to ${PRICING_TIERS.free.maxDomains} Monitored Competitors`,
+                "Daily Automated Crawls (24h)",
+                "Visual & Text Diff Tracking",
+                "Email Change Notifications",
                 "Core Battlecard Generator",
+                "30-Day Change History",
                 "Export Battlecards to Clipboard",
               ].map((feat, i) => (
-                <div key={i} className="flex items-start gap-2 text-muted-foreground">
+                <div
+                  key={i}
+                  className="flex items-start gap-2 text-muted-foreground"
+                >
                   <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0 mt-0.5" />
                   <span>{feat}</span>
                 </div>
@@ -103,13 +108,17 @@ export function PricingTable() {
           </CardContent>
 
           <CardFooter className="pt-4 border-t">
-            <Button asChild className="w-full text-xs font-medium" variant="outline">
-              <Link href="/signup?plan=starter">Get Started</Link>
+            <Button
+              asChild
+              className="w-full text-xs font-medium"
+              variant="outline"
+            >
+              <Link href="/signup?plan=free">Get Started Free</Link>
             </Button>
           </CardFooter>
         </Card>
 
-        {/* 2. GROWTH TIER (MOST POPULAR) */}
+        {/* 2. RADAR PRO (MOST POPULAR) */}
         <Card className="flex flex-col relative border-primary shadow-xl shadow-primary/10 ring-2 ring-primary bg-gradient-to-b from-card to-primary/[0.02] transition-all">
           <div className="absolute -top-3 left-1/2 -translate-x-1/2 flex gap-1">
             <Badge className="bg-primary text-primary-foreground font-semibold text-[11px] px-3 py-0.5 shadow-sm gap-1">
@@ -121,38 +130,48 @@ export function PricingTable() {
             <div className="flex items-center justify-between mb-1">
               <CardTitle className="text-lg font-bold flex items-center gap-1.5">
                 <Crown className="h-4 w-4 text-amber-500 fill-amber-500/20" />
-                Growth
+                Radar Pro
               </CardTitle>
               <Badge variant="secondary" className="text-xs">
-                Series A & B
+                Series A &amp; SaaS
               </Badge>
             </div>
-            <div className="flex items-baseline gap-1 mt-2">
+            <div className="flex items-baseline gap-2 mt-2">
               <span className="text-3xl font-extrabold tracking-tight text-foreground">
-                $199
+                ${PRO_PLAN_CONFIG.discountedPriceUsd}
               </span>
-              <span className="text-xs text-muted-foreground font-medium">/mo</span>
+              <span className="text-sm text-muted-foreground line-through">
+                ${PRO_PLAN_CONFIG.basePriceUsd}
+              </span>
+              <span className="text-xs text-muted-foreground font-medium">
+                /mo
+              </span>
             </div>
             <CardDescription className="text-xs mt-2 leading-relaxed">
-              For scaling B2B teams needing high-frequency radar and direct Slack battlecards.
+              For scaling B2B teams needing high-frequency radar, AI motive
+              decoders, and Slack alerts.
             </CardDescription>
           </CardHeader>
 
           <CardContent className="flex-1 space-y-3 pt-2 text-xs">
             <div className="font-semibold text-foreground uppercase tracking-wider text-[11px]">
-              Everything in Starter, plus:
+              Everything in Scout, plus:
             </div>
             <div className="space-y-2">
               {[
-                "Up to 25 Monitored Domains",
-                "Hourly Crawl Frequencies",
-                "Slack #sales-intel Integration",
-                "Turnkey AE Objection Scripts",
+                `Up to ${PRO_PLAN_CONFIG.maxCompetitors} Monitored Competitors`,
+                "Hourly Crawl Frequencies (60m)",
+                "Slack #sales-intel Block Kit Alerts",
                 "AI Motive Intelligence Decoders",
+                "Turnkey AE Sales Objection Scripts",
                 "Full-Page Visual Diff Screenshots",
                 "1-Year Retroactive Radar Vault",
+                "Instant Webhook & Dispatch API",
               ].map((feat, i) => (
-                <div key={i} className="flex items-start gap-2 text-foreground font-medium">
+                <div
+                  key={i}
+                  className="flex items-start gap-2 text-foreground font-medium"
+                >
                   <Check className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
                   <span>{feat}</span>
                 </div>
@@ -174,7 +193,7 @@ export function PricingTable() {
               ) : (
                 <>
                   <Zap className="h-3.5 w-3.5 fill-current" />
-                  Upgrade to Growth
+                  Upgrade to Pro
                 </>
               )}
             </Button>
@@ -185,67 +204,26 @@ export function PricingTable() {
           </CardFooter>
         </Card>
 
-        {/* 3. SCALE TIER */}
+        {/* 3. ENTERPRISE TIER */}
         <Card className="flex flex-col border-border shadow-sm hover:border-border/80 transition-all">
           <CardHeader className="pb-4">
             <div className="flex items-center justify-between mb-1">
-              <CardTitle className="text-lg font-bold">Scale</CardTitle>
+              <CardTitle className="text-lg font-bold flex items-center gap-1.5">
+                <Building2 className="h-4 w-4 text-neutral-400" />
+                Enterprise
+              </CardTitle>
               <Badge variant="outline" className="text-xs">
-                Scale-ups
+                Scale &amp; Security
               </Badge>
             </div>
             <div className="flex items-baseline gap-1 mt-2">
-              <span className="text-3xl font-extrabold tracking-tight">$799</span>
-              <span className="text-xs text-muted-foreground font-medium">/mo</span>
-            </div>
-            <CardDescription className="text-xs mt-2 leading-relaxed">
-              For high-velocity revenue teams requiring CRM sync, real-time crawls & full API.
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent className="flex-1 space-y-3 pt-2 text-xs">
-            <div className="font-semibold text-foreground uppercase tracking-wider text-[11px]">
-              Everything in Growth, plus:
-            </div>
-            <div className="space-y-2">
-              {[
-                "Unlimited Monitored Domains",
-                "Real-Time Crawl Engine",
-                "HubSpot & Salesforce Deal Sync",
-                "Full REST & Webhook APIs",
-                "Multi-Tenant Workspaces",
-                "Competitive Threat Radar Index",
-                "Custom Counter-Move Playbooks",
-              ].map((feat, i) => (
-                <div key={i} className="flex items-start gap-2 text-muted-foreground">
-                  <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>{feat}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-
-          <CardFooter className="pt-4 border-t">
-            <Button asChild className="w-full text-xs font-medium" variant="outline">
-              <Link href="/signup?plan=scale">Start Scale Trial</Link>
-            </Button>
-          </CardFooter>
-        </Card>
-
-        {/* 4. ENTERPRISE TIER */}
-        <Card className="flex flex-col border-border shadow-sm hover:border-border/80 transition-all">
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between mb-1">
-              <CardTitle className="text-lg font-bold">Enterprise</CardTitle>
-              <Badge variant="outline" className="text-xs">
+              <span className="text-3xl font-extrabold tracking-tight">
                 Custom
-              </Badge>
-            </div>
-            <div className="flex items-baseline gap-1 mt-2">
-              <span className="text-3xl font-extrabold tracking-tight">Custom</span>
+              </span>
             </div>
             <CardDescription className="text-xs mt-2 leading-relaxed">
-              Custom crawl SLAs, SSO/SAML, audit logs, and dedicated strategy enablement.
+              Custom crawl SLAs, SSO/SAML, audit logs, and dedicated strategy
+              enablement.
             </CardDescription>
           </CardHeader>
 
@@ -255,14 +233,19 @@ export function PricingTable() {
             </div>
             <div className="space-y-2">
               {[
+                "Unlimited Monitored Competitors",
+                "Sub-Minute Priority Crawl SLA",
+                "Multi-Tenant Workspaces & RBAC Roles",
+                "Full REST API & Custom Webhooks",
                 "SAML / Okta Single Sign-On",
                 "SOC-2 Type II Audit Logs",
-                "Custom Crawl Rates & Dedicated IPs",
                 "Dedicated Intelligence Strategist",
-                "Quarterly Threat Briefing Calls",
-                "Guaranteed 99.9% Platform SLA",
+                "Custom Counter-Move Playbooks",
               ].map((feat, i) => (
-                <div key={i} className="flex items-start gap-2 text-muted-foreground">
+                <div
+                  key={i}
+                  className="flex items-start gap-2 text-muted-foreground"
+                >
                   <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0 mt-0.5" />
                   <span>{feat}</span>
                 </div>
@@ -271,7 +254,11 @@ export function PricingTable() {
           </CardContent>
 
           <CardFooter className="pt-4 border-t">
-            <Button asChild className="w-full text-xs font-medium" variant="outline">
+            <Button
+              asChild
+              className="w-full text-xs font-medium"
+              variant="outline"
+            >
               <a href="mailto:contact@pruninglabs.com">Talk to Sales</a>
             </Button>
           </CardFooter>
@@ -279,72 +266,97 @@ export function PricingTable() {
       </div>
 
       {/* Feature Comparison Matrix */}
-      <div className="max-w-5xl mx-auto rounded-2xl border bg-card p-6 md:p-8 space-y-6">
+      <div className="max-w-4xl mx-auto rounded-2xl border bg-card p-6 md:p-8 space-y-6">
         <div className="text-center space-y-1">
           <h2 className="text-xl font-bold tracking-tight">
             Compare Tier Capabilities
           </h2>
           <p className="text-xs text-muted-foreground">
-            Pick the right tier for your sales velocity and intelligence requirements.
+            Pick the right tier for your sales velocity and intelligence
+            requirements.
           </p>
         </div>
 
         <div className="overflow-x-auto">
-          <div className="divide-y text-xs min-w-[600px]">
-            <div className="grid grid-cols-5 py-3 font-semibold text-foreground">
+          <div className="divide-y text-xs min-w-[500px]">
+            <div className="grid grid-cols-4 py-3 font-semibold text-foreground">
               <div>Capability</div>
-              <div className="text-center">Starter ($49)</div>
-              <div className="text-center text-primary font-bold">Growth ($199)</div>
-              <div className="text-center">Scale ($799)</div>
+              <div className="text-center">Scout ($0)</div>
+              <div className="text-center text-primary font-bold">
+                Radar Pro ($39/mo)
+              </div>
               <div className="text-center">Enterprise</div>
             </div>
 
-            <div className="grid grid-cols-5 py-3 items-center">
-              <div className="text-muted-foreground">Monitored Domains</div>
-              <div className="text-center font-mono">5</div>
-              <div className="text-center font-mono font-bold text-primary">25</div>
-              <div className="text-center font-mono font-bold">Unlimited</div>
+            <div className="grid grid-cols-4 py-3 items-center">
+              <div className="text-muted-foreground">Monitored Competitors</div>
+              <div className="text-center font-mono">2</div>
+              <div className="text-center font-mono font-bold text-primary">
+                25
+              </div>
               <div className="text-center font-mono font-bold">Unlimited</div>
             </div>
 
-            <div className="grid grid-cols-5 py-3 items-center">
+            <div className="grid grid-cols-4 py-3 items-center">
               <div className="text-muted-foreground">Crawl Frequency</div>
               <div className="text-center">Daily (24h)</div>
-              <div className="text-center font-bold text-primary">Hourly (60m)</div>
-              <div className="text-center font-bold">Real-Time</div>
+              <div className="text-center font-bold text-primary">
+                Hourly (60m)
+              </div>
               <div className="text-center font-bold">Custom SLA</div>
             </div>
 
-            <div className="grid grid-cols-5 py-3 items-center">
-              <div className="text-muted-foreground">Slack #sales-intel Alert</div>
-              <div className="text-center text-muted-foreground">—</div>
-              <div className="text-center font-bold text-primary">Included</div>
-              <div className="text-center font-bold">Included</div>
-              <div className="text-center font-bold">Custom Bots</div>
+            <div className="grid grid-cols-4 py-3 items-center">
+              <div className="text-muted-foreground">Alert Dispatches</div>
+              <div className="text-center text-muted-foreground">
+                Email Only
+              </div>
+              <div className="text-center font-bold text-primary">
+                Slack Block Kit + Email
+              </div>
+              <div className="text-center font-bold">
+                Custom Webhooks &amp; Bots
+              </div>
             </div>
 
-            <div className="grid grid-cols-5 py-3 items-center">
-              <div className="text-muted-foreground">CRM Deal Integration</div>
-              <div className="text-center text-muted-foreground">—</div>
-              <div className="text-center text-muted-foreground">Export Only</div>
-              <div className="text-center font-bold text-primary">HubSpot & SFDC</div>
-              <div className="text-center font-bold">Full 2-Way Sync</div>
-            </div>
-
-            <div className="grid grid-cols-5 py-3 items-center">
-              <div className="text-muted-foreground">Motive Intelligence Decoders</div>
+            <div className="grid grid-cols-4 py-3 items-center">
+              <div className="text-muted-foreground">AI Motive Decoders</div>
               <div className="text-center text-muted-foreground">Basic</div>
-              <div className="text-center font-bold text-primary">Full Decoders</div>
-              <div className="text-center font-bold text-primary">Full Decoders</div>
-              <div className="text-center font-bold text-primary">Custom AI Prompts</div>
+              <div className="text-center font-bold text-primary">
+                Gemini Motive Reasoning
+              </div>
+              <div className="text-center font-bold">Custom LLM Prompts</div>
             </div>
 
-            <div className="grid grid-cols-5 py-3 items-center">
-              <div className="text-muted-foreground">Security & Compliance</div>
+            <div className="grid grid-cols-4 py-3 items-center">
+              <div className="text-muted-foreground">AE Objection Scripts</div>
+              <div className="text-center text-muted-foreground">—</div>
+              <div className="text-center font-bold text-primary">
+                Turnkey Battlecards
+              </div>
+              <div className="text-center font-bold">
+                Custom Sales Playbooks
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 py-3 items-center">
+              <div className="text-muted-foreground">History Retention</div>
+              <div className="text-center">30 Days</div>
+              <div className="text-center font-bold text-primary">
+                1-Year Radar Vault
+              </div>
+              <div className="text-center font-bold">Unlimited Ledger</div>
+            </div>
+
+            <div className="grid grid-cols-4 py-3 items-center">
+              <div className="text-muted-foreground">
+                Security &amp; Compliance
+              </div>
               <div className="text-center">Standard</div>
-              <div className="text-center">Standard</div>
-              <div className="text-center">API Keys & RBAC</div>
-              <div className="text-center font-bold text-primary">SAML / SSO & SOC-2</div>
+              <div className="text-center">RBAC &amp; API Keys</div>
+              <div className="text-center font-bold text-primary">
+                SAML / SSO &amp; SOC-2
+              </div>
             </div>
           </div>
         </div>
@@ -363,7 +375,10 @@ export function PricingTable() {
               Can I monitor my own domain and technology partners?
             </h4>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Yes! Motivecho supports four domain types: Direct Competitors, Own Domains (monitored for copy drift, regressions, and SEO traps), Tech Partners (monitored for API and pricing shifts), and Market Signals (emerging VC-backed entrants).
+              Yes! Motivecho supports four domain types: Direct Competitors, Own
+              Domains (monitored for copy drift, regressions, and SEO traps),
+              Tech Partners (monitored for API and pricing shifts), and Market
+              Signals (emerging entrants).
             </p>
           </div>
 
@@ -373,7 +388,10 @@ export function PricingTable() {
               How do Sales Battlecards work with Slack?
             </h4>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              When an important competitor change is detected, Motivecho automatically vectorizes the difference into an AE objection script and dispatches a formatted card into your team&apos;s Slack channel with a 1-click shareable public link.
+              When an important competitor change is detected, Motivecho
+              automatically decodes the competitive motive, formulates an AE
+              objection script, and dispatches a formatted Block Kit card to
+              your team&apos;s Slack channel.
             </p>
           </div>
 
@@ -383,7 +401,9 @@ export function PricingTable() {
               What payment methods does Dodo Payments accept?
             </h4>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Dodo Payments serves as our global Merchant of Record, accepting Visa, Mastercard, American Express, Apple Pay, Google Pay, and localized bank transfers across 150+ countries.
+              Dodo Payments serves as our global Merchant of Record, accepting
+              Visa, Mastercard, American Express, Apple Pay, Google Pay, and
+              localized bank transfers across 150+ countries.
             </p>
           </div>
         </div>

@@ -81,16 +81,22 @@ const HIGH_VALUE_PATTERNS = [
   /compare/i,
   /versus/i,
   /docs/i,
+  /terms/i,
+  /privacy/i,
+  /security/i,
+  /subprocessors/i,
+  /compliance/i,
+  /dpa/i,
 ];
 
 /**
- * Filter out low-value URLs (e.g. paginated blog posts, tags, author archives, legal)
+ * Filter out low-value URLs (e.g. paginated blog posts, tags, author archives, auth endpoints)
  */
 function isUsefulRoute(pathname: string): boolean {
   const p = pathname.toLowerCase();
   if (p === "/" || p === "") return true;
 
-  // Exclude file assets, feeds, auth pages, or spammy tags
+  // Exclude file assets, feeds, or spammy tags
   if (/\.(png|jpg|jpeg|svg|gif|webp|pdf|zip|xml|json|txt|css|js)$/i.test(p))
     return false;
   if (
@@ -105,8 +111,9 @@ function isUsefulRoute(pathname: string): boolean {
     p.includes("/login") ||
     p.includes("/signup") ||
     p.includes("/register") ||
-    p.includes("/terms") ||
-    p.includes("/privacy")
+    p.includes("/auth/") ||
+    p.includes("/reset-password") ||
+    p.includes("/forgot-password")
   )
     return false;
   if (p.includes("/blog/page/") || p.includes("/news/page/")) return false;

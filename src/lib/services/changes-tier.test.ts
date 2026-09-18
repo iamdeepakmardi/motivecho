@@ -80,5 +80,12 @@ describe("Plan Alignment & Tier Enforcement", () => {
       expect(kept.map((c) => c.id)).toEqual(["comp-1", "comp-2"]);
       expect(paused.map((c) => c.id)).toEqual(["comp-3", "comp-4"]);
     });
+
+    it("verifies getChangesCount returns a valid number", async () => {
+      const { getChangesCount } = await import("./changes");
+      const count = await getChangesCount({}, "org-test");
+      expect(typeof count).toBe("number");
+      expect(count).toBeGreaterThanOrEqual(0);
+    });
   });
 });

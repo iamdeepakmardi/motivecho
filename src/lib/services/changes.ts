@@ -220,6 +220,120 @@ export async function getChanges(
     .slice(offset, offset + limit);
 }
 
+export async function getChangesCount(
+  filters?: ChangeFilterParams,
+  orgId?: string,
+): Promise<number> {
+  // 1. Supabase PostgREST
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let allowedCompetitorIds: string[] | null = null;
+      if (orgId) {
+        const { data: orgComps } = await supabase
+          .from("competitors")
+          .select("id")
+          .eq("org_id", orgId);
+        allowedCompetitorIds = (orgComps || []).map((c: any) => c.id);
+        if (allowedCompetitorIds.length === 0) return 0;
+      }
+
+      let query = supabase
+        .from("changes")
+        .select("id", { count: "exact", head: true });
+
+      if (filters?.competitorId) {
+        if (
+          allowedCompetitorIds &&
+          !allowedCompetitorIds.includes(filters.competitorId)
+        ) {
+          return 0;
+        }
+        query = query.eq("competitor_id", filters.competitorId);
+      } else if (allowedCompetitorIds) {
+        query = query.in("competitor_id", allowedCompetitorIds);
+      }
+
+      if (filters?.impact) query = query.eq("impact", filters.impact);
+      if (filters?.type) query = query.eq("type", filters.type);
+      if (filters?.reviewed !== undefined)
+        query = query.eq("reviewed", filters.reviewed);
+      if (filters?.sinceDate)
+        query = query.gte("detected_at", filters.sinceDate.toISOString());
+
+      const { count, error } = await query;
+      if (!error && typeof count === "number") {
+        return count;
+      }
+    } catch (sbErr) {
+      console.warn("[Changes] count Supabase notice:", sbErr);
+    }
+  }
+
+  // 2. Direct PostgreSQL via Drizzle
+  if (db) {
+    try {
+      const { count: countFn } = await import("drizzle-orm");
+      const conditions: SQL[] = [];
+      if (orgId && !filters?.competitorId) {
+        const orgCompetitors = await db.query.competitors.findMany({
+          where: eq(schema.competitors.orgId, orgId),
+          columns: { id: true },
+        });
+        const compIds = orgCompetitors.map((c) => c.id);
+        if (compIds.length === 0) return 0;
+        conditions.push(inArray(schema.changes.competitorId, compIds));
+      }
+
+      if (filters?.competitorId) {
+        conditions.push(eq(schema.changes.competitorId, filters.competitorId));
+      }
+      if (filters?.impact) {
+        conditions.push(eq(schema.changes.impact, filters.impact));
+      }
+      if (filters?.type) {
+        conditions.push(eq(schema.changes.type, filters.type));
+      }
+      if (filters?.reviewed !== undefined) {
+        conditions.push(eq(schema.changes.reviewed, filters.reviewed));
+      }
+      if (filters?.sinceDate) {
+        conditions.push(gte(schema.changes.detectedAt, filters.sinceDate));
+      }
+
+      const [res] = await db
+        .select({ count: countFn() })
+        .from(schema.changes)
+        .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+      return Number(res?.count || 0);
+    } catch (dbErr) {
+      console.warn("[Changes] count DB notice:", dbErr);
+    }
+  }
+
+  // 3. In-memory fallback
+  let results = [...memoryChanges];
+  if (filters?.competitorId) {
+    results = results.filter((c) => c.competitorId === filters.competitorId);
+  }
+  if (filters?.impact) {
+    results = results.filter((c) => c.impact === filters.impact);
+  }
+  if (filters?.type) {
+    results = results.filter((c) => c.type === filters.type);
+  }
+  if (filters?.reviewed !== undefined) {
+    results = results.filter((c) => c.reviewed === filters.reviewed);
+  }
+  if (filters?.sinceDate) {
+    results = results.filter(
+      (c) => new Date(c.detectedAt) >= filters.sinceDate!,
+    );
+  }
+  return results.length;
+}
+
 export async function getChangeById(
   id: string,
   orgId?: string,

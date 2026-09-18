@@ -19,7 +19,7 @@ export function DubFeatureShowcase() {
       badgeColor: "bg-emerald-500",
       preview: {
         header: "CRAWLER RUNNER: ACTIVE",
-        status: "2,419 nodes synchronized",
+        status: "Global radar nodes synchronized",
         items: [
           "Headless Chromium with stealth viewport rendering",
           "Automated detection of shadow DOM & pricing tables",
@@ -55,7 +55,7 @@ export function DubFeatureShowcase() {
       badgeColor: "bg-amber-500",
       preview: {
         header: "SALES DISPATCH: SLACK & EMAIL",
-        status: "Battlecard synced to 18 reps",
+        status: "Instant battlecard dispatch ready",
         items: [
           "Instant Slack alert to #competitive-intel with diff summary",
           "1-click copy counter-script for discovery and negotiation calls",
