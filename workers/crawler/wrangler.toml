@@ -3,6 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2024-09-01"
 compatibility_flags = ["nodejs_compat"]
 
+account_id = "a761be538ad1325232cc80f510a8e984"
+
 [observability]
 enabled = true
 head_sampling_rate = 1
@@ -26,8 +28,6 @@ max_batch_size = 1
 max_batch_timeout = 20
 max_retries = 3
 dead_letter_queue = "crawl-jobs-dlq"
-
-account_id = "a761be538ad1325232cc80f510a8e984"
 
 [vars]
 ENVIRONMENT = "production"
