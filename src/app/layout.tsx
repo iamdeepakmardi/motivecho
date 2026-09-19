@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
+import { PostHogProvider } from "@/components/providers/posthog-provider";
+import PostHogPageView from "@/components/providers/posthog-pageview";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -38,8 +40,11 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-white text-neutral-900 antialiased selection:bg-neutral-900 selection:text-white">
-        {children}
-        <Toaster richColors position="top-right" />
+        <PostHogProvider>
+          <PostHogPageView />
+          {children}
+          <Toaster richColors position="top-right" />
+        </PostHogProvider>
       </body>
     </html>
   );
