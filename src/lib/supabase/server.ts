@@ -53,20 +53,65 @@ export const getAuthenticatedUser = cache(async () => {
  * Cached helper to get or initialize the user's Prisma profile.
  * Deduplicated per-request across AppLayout and individual pages.
  */
-export const getUserProfile = cache(async (userId: string) => {
-  let user = await prisma.user.findUnique({
-    where: { id: userId },
-  });
+export const getUserProfile = cache(
+  async (userId: string, email?: string, name?: string) => {
+    try {
+      let user = await prisma.user.findUnique({
+        where: { id: userId },
+      });
 
-  if (!user) {
-    user = await prisma.user.create({
-      data: {
+      if (!user && email) {
+        // Check if user already exists with this email under a different id
+        const existingByEmail = await prisma.user.findUnique({
+          where: { email },
+        });
+        if (existingByEmail) {
+          try {
+            user = await prisma.user.update({
+              where: { email },
+              data: { id: userId, ...(name ? { name } : {}) },
+            });
+          } catch {
+            user = existingByEmail;
+          }
+        }
+      }
+
+      if (!user) {
+        const userEmail = email || `${userId}@user.motivecho.internal`;
+        user = await prisma.user.upsert({
+          where: { id: userId },
+          update: {
+            email: userEmail,
+            ...(name ? { name } : {}),
+          },
+          create: {
+            id: userId,
+            email: userEmail,
+            name: name || null,
+            plan: "free",
+          },
+        });
+      }
+
+      return user;
+    } catch (err) {
+      console.error("[getUserProfile] Error fetching/creating user profile:", err);
+      return {
         id: userId,
-        email: "",
+        email: email || `${userId}@user.motivecho.internal`,
+        name: name || null,
         plan: "free",
-      },
-    });
+        subscriptionStatus: "none",
+        dodoCustomerId: null,
+        dodoSubscriptionId: null,
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        webhookUrl: null,
+        emailAlertsEnabled: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    }
   }
-
-  return user;
-});
+);

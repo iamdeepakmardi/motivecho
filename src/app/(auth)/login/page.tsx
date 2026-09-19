@@ -22,10 +22,21 @@ function LoginForm() {
     setGoogleLoading(true);
     try {
       const supabase = createClient();
+      const redirectToParam = searchParams.get("redirectTo");
+      const callbackUrl = new URL(`${window.location.origin}/auth/callback`);
+      if (
+        redirectToParam &&
+        redirectToParam.startsWith("/") &&
+        !redirectToParam.startsWith("/login") &&
+        !redirectToParam.startsWith("/signup")
+      ) {
+        callbackUrl.searchParams.set("next", redirectToParam);
+      }
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: callbackUrl.toString(),
           queryParams: {
             access_type: "offline",
             prompt: "consent",
@@ -65,8 +76,32 @@ function LoginForm() {
 
       if (data.user) {
         toast.success("Welcome back to Motivecho");
-        router.push("/app/overview");
-        router.refresh();
+        const redirectToParam = searchParams.get("redirectTo");
+        if (
+          redirectToParam &&
+          redirectToParam.startsWith("/") &&
+          !redirectToParam.startsWith("/login") &&
+          !redirectToParam.startsWith("/signup")
+        ) {
+          window.location.href = redirectToParam;
+          return;
+        }
+
+        // Check if first-time login (show onboarding) or returning user (show dashboard)
+        try {
+          const res = await fetch("/api/auth/destination");
+          if (res.ok) {
+            const result = await res.json();
+            if (result.destination) {
+              window.location.href = result.destination;
+              return;
+            }
+          }
+        } catch {
+          // Fallback to dashboard on error
+        }
+
+        window.location.href = "/app/overview";
       }
     } catch (err: any) {
       toast.error(err.message || "Login failed");

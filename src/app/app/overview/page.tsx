@@ -8,8 +8,16 @@ export default async function OverviewPage() {
   const authUser = await getAuthenticatedUser();
   if (!authUser) return null;
 
-  // Uses React.cache deduplication (shared with AppLayout)
-  const user = await getUserProfile(authUser.id);
+  const fullName =
+    authUser.user_metadata?.full_name ||
+    authUser.user_metadata?.name ||
+    undefined;
+
+  const user = await getUserProfile(
+    authUser.id,
+    authUser.email || undefined,
+    fullName
+  );
   const userPlan = user?.plan || "free";
   const maxAllowed = userPlan === "pro" ? 25 : 2;
 

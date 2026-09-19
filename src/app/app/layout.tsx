@@ -12,11 +12,23 @@ export default async function AppLayout({
     redirect("/login");
   }
 
-  const user = await getUserProfile(authUser.id);
+  const fullName =
+    authUser.user_metadata?.full_name ||
+    authUser.user_metadata?.name ||
+    undefined;
+
+  const user = await getUserProfile(
+    authUser.id,
+    authUser.email || undefined,
+    fullName
+  );
 
   return (
     <div className="flex min-h-screen bg-neutral-50/50">
-      <AppSidebar userEmail={user.email} plan={user.plan} />
+      <AppSidebar
+        userEmail={user?.email || authUser.email || ""}
+        plan={user?.plan || "free"}
+      />
       <div className="flex-1 flex flex-col min-w-0">{children}</div>
     </div>
   );

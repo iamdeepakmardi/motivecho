@@ -46,29 +46,7 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  const hasAuthCookie = request.cookies
-    .getAll()
-    .some((c) => c.name.includes("-auth-token"));
-
-  if (!hasAuthCookie && isAppRoute) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/login";
-    redirectUrl.searchParams.set("redirectTo", request.nextUrl.pathname);
-    return NextResponse.redirect(redirectUrl);
-  }
-
-  // If this is a client-side RSC navigation inside /app and the user already has
-  // auth cookies, pass through to avoid an extra 300ms network round-trip.
-  // AppLayout and server components strictly verify the session on the server.
-  const isRscNavigation =
-    request.nextUrl.searchParams.has("_rsc") ||
-    request.headers.get("rsc") === "1";
-
-  if (isAppRoute && isRscNavigation && hasAuthCookie) {
-    return supabaseResponse;
-  }
-
-  // Refresh session and verify user for full document requests and auth routes
+  // Retrieve user session from Supabase
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -77,13 +55,33 @@ export async function updateSession(request: NextRequest) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.searchParams.set("redirectTo", request.nextUrl.pathname);
-    return NextResponse.redirect(redirectUrl);
+    const redirectResponse = NextResponse.redirect(redirectUrl);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie.name, cookie.value, cookie);
+    });
+    return redirectResponse;
   }
 
   if (user && isAuthRoute) {
     const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/app/overview";
-    return NextResponse.redirect(redirectUrl);
+    const redirectTo = request.nextUrl.searchParams.get("redirectTo");
+    const isSafeRedirect =
+      redirectTo &&
+      redirectTo.startsWith("/") &&
+      !redirectTo.startsWith("/login") &&
+      !redirectTo.startsWith("/signup") &&
+      !redirectTo.startsWith("/forgot-password") &&
+      !redirectTo.startsWith("/reset-password");
+
+    redirectUrl.pathname = isSafeRedirect ? redirectTo : "/app/overview";
+    redirectUrl.searchParams.delete("redirectTo");
+    redirectUrl.searchParams.delete("error");
+    redirectUrl.searchParams.delete("error_description");
+    const redirectResponse = NextResponse.redirect(redirectUrl);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie.name, cookie.value, cookie);
+    });
+    return redirectResponse;
   }
 
   return supabaseResponse;

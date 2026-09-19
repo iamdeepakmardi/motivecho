@@ -11,7 +11,16 @@ export default async function OnboardingPage() {
     redirect("/login?redirectTo=/onboarding");
   }
 
-  const user = await getUserProfile(authUser.id);
+  const fullName =
+    authUser.user_metadata?.full_name ||
+    authUser.user_metadata?.name ||
+    undefined;
+
+  const user = await getUserProfile(
+    authUser.id,
+    authUser.email || undefined,
+    fullName
+  );
   const plan = user?.plan || "free";
   const maxAllowed = plan === "pro" ? 25 : 2;
 
@@ -37,8 +46,8 @@ export default async function OnboardingPage() {
 
   return (
     <OnboardingWizard
-      userEmail={user.email}
-      userName={user.name}
+      userEmail={user?.email || authUser.email || ""}
+      userName={user?.name || fullName || null}
       plan={plan}
       activeCount={activeCount}
       maxAllowed={maxAllowed}

@@ -24,7 +24,7 @@ export default function SignupPage() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
           queryParams: {
             access_type: "offline",
             prompt: "consent",
@@ -64,7 +64,7 @@ export default function SignupPage() {
           data: {
             full_name: name,
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
         },
       });
 
@@ -76,8 +76,7 @@ export default function SignupPage() {
       if (data.session) {
         // Direct session established (email confirmation disabled in dev/config)
         toast.success("Account created successfully!");
-        router.push("/onboarding");
-        router.refresh();
+        window.location.href = "/onboarding";
       } else {
         // Confirmation email sent
         setSubmitted(true);
