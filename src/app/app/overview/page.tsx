@@ -1,4 +1,4 @@
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { OverviewClient } from "./OverviewClient";
 
@@ -8,75 +8,78 @@ export default async function OverviewPage() {
   const authUser = await getAuthenticatedUser();
   if (!authUser) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: authUser.id },
-    select: { plan: true },
-  });
-
+  // Uses React.cache deduplication (shared with AppLayout)
+  const user = await getUserProfile(authUser.id);
   const userPlan = user?.plan || "free";
   const maxAllowed = userPlan === "pro" ? 25 : 2;
 
-  // Active tracked domains
-  const trackedRecords = await prisma.trackedDomain.findMany({
-    where: {
-      userId: authUser.id,
-      removedAt: null,
-    },
-    include: {
-      domain: {
-        include: {
-          pages: {
-            select: { pageType: true },
+  // Run initial independent queries concurrently
+  const [trackedRecords, highThreatCount] = await Promise.all([
+    prisma.trackedDomain.findMany({
+      where: {
+        userId: authUser.id,
+        removedAt: null,
+      },
+      include: {
+        domain: {
+          include: {
+            pages: {
+              select: { pageType: true },
+            },
           },
         },
       },
-    },
-    orderBy: { addedAt: "desc" },
-  });
+      orderBy: { addedAt: "desc" },
+    }),
+    prisma.userAnalysis.count({
+      where: {
+        userId: authUser.id,
+        threatScore: { gte: 75 },
+      },
+    }),
+  ]);
 
   const domainIds = trackedRecords.map((t) => t.domainId);
 
-  // Recent changes across tracked domains
-  const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
-  const recentChanges = await prisma.change.findMany({
-    where: {
-      domainId: { in: domainIds },
-    },
-    include: {
-      domain: {
-        select: {
-          id: true,
-          name: true,
-          canonicalDomain: true,
-        },
-      },
-      userAnalyses: {
-        where: { userId: authUser.id },
-        select: {
-          threatScore: true,
-          motiveDecoded: true,
-          salesCounterScript: true,
-        },
-      },
-    },
-    orderBy: { detectedAt: "desc" },
-    take: 10,
-  });
+  // If no domains tracked, short-circuit change queries
+  let recentChanges: any[] = [];
+  let recentChangesCount = 0;
 
-  // Metric counts
-  const recentChangesCount = await prisma.change.count({
-    where: {
-      domainId: { in: domainIds },
-      detectedAt: { gte: sevenDaysAgo },
-    },
-  });
-
-  const highThreatCount = await prisma.userAnalysis.count({
-    where: {
-      userId: authUser.id,
-      threatScore: { gte: 75 },
-    },
-  });
+  if (domainIds.length > 0) {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
+    [recentChanges, recentChangesCount] = await Promise.all([
+      prisma.change.findMany({
+        where: {
+          domainId: { in: domainIds },
+        },
+        include: {
+          domain: {
+            select: {
+              id: true,
+              name: true,
+              canonicalDomain: true,
+            },
+          },
+          userAnalyses: {
+            where: { userId: authUser.id },
+            select: {
+              threatScore: true,
+              motiveDecoded: true,
+              salesCounterScript: true,
+            },
+          },
+        },
+        orderBy: { detectedAt: "desc" },
+        take: 10,
+      }),
+      prisma.change.count({
+        where: {
+          domainId: { in: domainIds },
+          detectedAt: { gte: sevenDaysAgo },
+        },
+      }),
+    ]);
+  }
 
   return (
     <OverviewClient

@@ -8,20 +8,17 @@ export default async function ChangesPage() {
   const authUser = await getAuthenticatedUser();
   if (!authUser) return null;
 
-  // Query tracked domains for this user
-  const trackedRecords = await prisma.trackedDomain.findMany({
-    where: {
-      userId: authUser.id,
-      removedAt: null,
-    },
-    select: { domainId: true },
-  });
-
-  const domainIds = trackedRecords.map((t) => t.domainId);
-
+  // Single relational query eliminating sequential round-trips
   const changes = await prisma.change.findMany({
     where: {
-      domainId: { in: domainIds },
+      domain: {
+        trackedBy: {
+          some: {
+            userId: authUser.id,
+            removedAt: null,
+          },
+        },
+      },
     },
     include: {
       domain: {

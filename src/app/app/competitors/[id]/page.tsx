@@ -28,45 +28,46 @@ export default async function CompetitorDetailPage({
 
   const { id: domainId } = await params;
 
-  const domain = await prisma.domain.findUnique({
-    where: { id: domainId },
-    include: {
-      pages: {
-        include: {
-          snapshots: {
-            take: 5,
-            orderBy: { createdAt: "desc" },
+  const [domain, tracking] = await Promise.all([
+    prisma.domain.findUnique({
+      where: { id: domainId },
+      include: {
+        pages: {
+          include: {
+            snapshots: {
+              take: 5,
+              orderBy: { createdAt: "desc" },
+            },
+          },
+        },
+        changes: {
+          orderBy: { detectedAt: "desc" },
+          take: 20,
+          include: {
+            userAnalyses: {
+              where: { userId: authUser.id },
+            },
           },
         },
       },
-      changes: {
-        orderBy: { detectedAt: "desc" },
-        take: 20,
-        include: {
-          userAnalyses: {
-            where: { userId: authUser.id },
-          },
+    }),
+    prisma.trackedDomain.findUnique({
+      where: {
+        userId_domainId: {
+          userId: authUser.id,
+          domainId,
         },
       },
-    },
-  });
+      select: {
+        relevancePrompt: true,
+        relevanceThreshold: true,
+      },
+    }),
+  ]);
 
   if (!domain) {
     notFound();
   }
-
-  const tracking = await prisma.trackedDomain.findUnique({
-    where: {
-      userId_domainId: {
-        userId: authUser.id,
-        domainId,
-      },
-    },
-    select: {
-      relevancePrompt: true,
-      relevanceThreshold: true,
-    },
-  });
 
   return (
     <>

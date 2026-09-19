@@ -32,13 +32,6 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // IMPORTANT: Avoid writing any logic between createServerClient and
-  // supabase.auth.getUser(). A simple mistake could make it very hard to debug
-  // issues with users being randomly logged out.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
   const isAuthRoute =
     request.nextUrl.pathname.startsWith("/login") ||
     request.nextUrl.pathname.startsWith("/signup") ||
@@ -47,8 +40,38 @@ export async function updateSession(request: NextRequest) {
 
   const isAppRoute = request.nextUrl.pathname.startsWith("/app");
 
+  if (!isAuthRoute && !isAppRoute) {
+    return supabaseResponse;
+  }
+
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.includes("-auth-token"));
+
+  if (!hasAuthCookie && isAppRoute) {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/login";
+    redirectUrl.searchParams.set("redirectTo", request.nextUrl.pathname);
+    return NextResponse.redirect(redirectUrl);
+  }
+
+  // If this is a client-side RSC navigation inside /app and the user already has
+  // auth cookies, pass through to avoid an extra 300ms network round-trip.
+  // AppLayout and server components strictly verify the session on the server.
+  const isRscNavigation =
+    request.nextUrl.searchParams.has("_rsc") ||
+    request.headers.get("rsc") === "1";
+
+  if (isAppRoute && isRscNavigation && hasAuthCookie) {
+    return supabaseResponse;
+  }
+
+  // Refresh session and verify user for full document requests and auth routes
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   if (!user && isAppRoute) {
-    // Redirect unauthenticated users attempting to access /app to /login
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.searchParams.set("redirectTo", request.nextUrl.pathname);
@@ -56,7 +79,6 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && isAuthRoute) {
-    // Redirect authenticated users from auth pages to /app/overview
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/app/overview";
     return NextResponse.redirect(redirectUrl);
