@@ -45,6 +45,15 @@ export async function POST(
     const added = (change.addedLines as string[]) || [];
     const removed = (change.removedLines as string[]) || [];
 
+    const tracker = await prisma.trackedDomain.findUnique({
+      where: {
+        userId_domainId: {
+          userId: user.id,
+          domainId: change.domainId,
+        },
+      },
+    });
+
     // 3. Run Gemini motive decoding
     const aiResult = await analyzeChangeMotive({
       competitorName: change.domain.name,
@@ -53,7 +62,18 @@ export async function POST(
       pageType: change.page.pageType,
       addedLines: added,
       removedLines: removed,
+      relevancePrompt: tracker?.relevancePrompt || undefined,
     });
+
+    if (aiResult.relevanceScore !== undefined && change.relevanceScore === null) {
+      await prisma.change.update({
+        where: { id: change.id },
+        data: {
+          relevanceScore: aiResult.relevanceScore,
+          relevanceReason: aiResult.relevanceReason || null,
+        },
+      });
+    }
 
     // 4. Save to UserAnalysis (user-scoped)
     const analysis = await prisma.userAnalysis.create({

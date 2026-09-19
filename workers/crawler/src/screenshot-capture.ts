@@ -5,6 +5,7 @@ export interface CaptureOptions {
   height?: number;
   fullPage?: boolean;
   previousScreenshotUrl?: string | null;
+  targetSelector?: string;
 }
 
 export interface CaptureResult {
@@ -59,6 +60,13 @@ export async function prepareAndCaptureScreenshot(
   try {
     await page.addStyleTag({
       content: `
+        /* Text rendering and anti-flicker stability */
+        html {
+          -webkit-font-smoothing: antialiased !important;
+          -moz-osx-font-smoothing: grayscale !important;
+          text-rendering: optimizeLegibility !important;
+        }
+
         /* Force instant, non-animated scrolling & zero transitions */
         html, body, * {
           scroll-behavior: auto !important;
@@ -66,6 +74,28 @@ export async function prepareAndCaptureScreenshot(
           transition-duration: 0.001s !important;
           animation-delay: 0s !important;
           transition-delay: 0s !important;
+          animation-play-state: paused !important;
+        }
+
+        /* Prevent SVG animation shifts */
+        svg, svg * {
+          animation: none !important;
+        }
+
+        /* Ensure elements starting at opacity:0 for fade-in animations are fully visible */
+        [class*="fade" i],
+        [class*="animate" i],
+        [style*="transition" i],
+        [style*="animation" i] {
+          opacity: 1 !important;
+        }
+
+        /* Stabilize live countdown timers to tabular figures */
+        [data-timer],
+        .countdown,
+        [class*="countdown" i],
+        time[datetime] {
+          font-variant-numeric: tabular-nums !important;
         }
 
         /* Force off-screen content to remain rendered so fullPage screenshot never drops footers */
@@ -200,6 +230,32 @@ export async function prepareAndCaptureScreenshot(
           new Promise((r) => setTimeout(r, 1800)),
         ]);
 
+        // Pause all video and audio elements to avoid dynamic frame changes
+        if (doc) {
+          const media = doc.querySelectorAll("video, audio");
+          media.forEach((m: any) => {
+            try {
+              m.pause();
+              m.currentTime = 0;
+            } catch {}
+          });
+
+          // Pause carousel/slider autoplay tickers
+          const swipers = doc.querySelectorAll(".swiper, .swiper-container");
+          swipers.forEach((s: any) => {
+            if (s.swiper?.autoplay?.stop) {
+              try {
+                s.swiper.autoplay.stop();
+              } catch {}
+            }
+          });
+          if (win.$?.fn?.slick) {
+            try {
+              win.$(".slick-slider").slick("slickPause");
+            } catch {}
+          }
+        }
+
         // Explicitly ensure scroll position is reset to top
         if (typeof win.scrollTo === "function") {
           win.scrollTo(0, 0);
@@ -244,12 +300,40 @@ export async function prepareAndCaptureScreenshot(
     console.warn("[Crawler] Notice extracting visible text from browser:", err);
   }
 
-  // 6. Capture screenshot in JPEG format
-  const screenshot = await page.screenshot({
-    fullPage,
-    type: "jpeg",
-    quality: 80,
-  });
+  let screenshot: Uint8Array | ArrayBuffer = new Uint8Array();
+  let selectorCaptured = false;
+  if (options?.targetSelector) {
+    try {
+      const el = await page.$(options.targetSelector);
+      if (el) {
+        await page.evaluate((sel) => {
+          const target = (globalThis as any).document?.querySelector(sel);
+          if (target && typeof target.scrollIntoView === "function") {
+            target.scrollIntoView({ block: "center", inline: "nearest" });
+          }
+        }, options.targetSelector);
+        await new Promise((r) => setTimeout(r, 200));
+        screenshot = (await el.screenshot({
+          type: "jpeg",
+          quality: 80,
+        })) as unknown as Uint8Array;
+        selectorCaptured = true;
+      }
+    } catch (selErr) {
+      console.warn(
+        `[Crawler] Selector screenshot failed for "${options.targetSelector}", falling back to fullPage:`,
+        selErr,
+      );
+    }
+  }
+
+  if (!selectorCaptured) {
+    screenshot = (await page.screenshot({
+      fullPage,
+      type: "jpeg",
+      quality: 80,
+    })) as unknown as Uint8Array;
+  }
 
   // Part 1.3: Visual confirmation gate via browser-rendered offscreen canvas diff
   let visualDiff: { visualDiffPercentage: number; isVisuallyChanged: boolean } | undefined = undefined;

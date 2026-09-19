@@ -13,6 +13,8 @@ interface ChangesProps {
     category: string;
     impact: string;
     diffSummary: string | null;
+    isSilent?: boolean;
+    relevanceScore?: number | null;
     detectedAt: Date;
     domain: {
       id: string;
@@ -121,22 +123,30 @@ export function ChangesClient({ changes }: ChangesProps) {
                       </span>
                     </div>
 
-                    {threatScore ? (
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                          isHigh
-                            ? "bg-red-50 text-red-700 border border-red-200"
-                            : "bg-blue-50 text-blue-700 border border-blue-200"
-                        }`}
-                      >
-                        <ShieldAlert className="h-3 w-3" />
-                        Threat: {threatScore}/100
-                      </span>
-                    ) : (
-                      <span className="text-xs font-semibold text-neutral-500 capitalize">
-                        {change.impact} Impact
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {change.isSilent ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                          Vault Only
+                        </span>
+                      ) : null}
+
+                      {threatScore ? (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            isHigh
+                              ? "bg-red-50 text-red-700 border border-red-200"
+                              : "bg-blue-50 text-blue-700 border border-blue-200"
+                          }`}
+                        >
+                          <ShieldAlert className="h-3 w-3" />
+                          Threat: {threatScore}/100
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-neutral-500 capitalize">
+                          {change.impact} Impact
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div>

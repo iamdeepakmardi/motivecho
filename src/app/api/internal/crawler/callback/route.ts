@@ -122,6 +122,18 @@ export async function POST(request: Request) {
       });
     }
 
+    // AI noise filter gate: If Gemini evaluated the change and deemed it ephemeral/noise, suppress change
+    if (aiOutput && aiOutput.isMeaningfulChange === false) {
+      console.log(
+        `[Crawler Callback] Change rejected as noise by AI filter for ${url}. Snapshot preserved in Vault.`,
+      );
+      return NextResponse.json({
+        success: true,
+        isSuppressedAiNoise: true,
+        snapshotId: currentSnapshot.id,
+      });
+    }
+
     // 3. Record Change if meaningful diff detected
     if (hasMeaningfulChange) {
       const changeTitle =
@@ -129,6 +141,10 @@ export async function POST(request: Request) {
         `${canonicalDomain} updated ${pageType} section`;
       const changeCategory = aiOutput?.type || (pageType === "pricing" ? "pricing" : "product");
       const changeImpact = aiOutput?.impact || (diff?.isHighIntent ? "high" : "medium");
+
+      const relevanceScore = aiOutput?.relevanceScore ?? (diff?.isHighIntent ? 85 : 60);
+      const relevanceReason = aiOutput?.relevanceReason || null;
+      const isSilent = relevanceScore < 70;
 
       const createdChange = await prisma.change.create({
         data: {
@@ -142,6 +158,9 @@ export async function POST(request: Request) {
           diffSummary: aiOutput?.aiExplanation || `Detected content modifications on ${pageType}.`,
           addedLines: diff?.addedLines || [],
           removedLines: diff?.removedLines || [],
+          isSilent,
+          relevanceScore,
+          relevanceReason,
         },
       });
 
@@ -180,6 +199,18 @@ export async function POST(request: Request) {
               recommendedAction: aiOutput.recommendedAction || null,
             },
           });
+        }
+
+        // Dual-Path Alert Gating:
+        // Non-matching or low-relevance changes stay silent in Vault (no email/Slack blast)
+        const trackerThreshold = tracker.relevanceThreshold ?? 70;
+        const qualifiesForAlert = !isSilent && relevanceScore >= trackerThreshold;
+
+        if (!qualifiesForAlert) {
+          console.log(
+            `[Crawler Callback] Change quietly stored in Vault for user ${tracker.userId} (score: ${relevanceScore}, threshold: ${trackerThreshold}, isSilent: ${isSilent}). Notifications suppressed.`,
+          );
+          continue;
         }
 
         // Email Alert dispatch

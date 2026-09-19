@@ -23,6 +23,8 @@ export interface CrawlJobMessage {
   previousHash?: string;
   previousText?: string;
   previousScreenshotUrl?: string | null;
+  targetSelector?: string;
+  relevancePrompt?: string;
 }
 
 export interface CrawlResult {

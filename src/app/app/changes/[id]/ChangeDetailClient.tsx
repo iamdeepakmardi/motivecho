@@ -25,6 +25,9 @@ interface ChangeDetailProps {
     diffSummary: string | null;
     addedLines: any;
     removedLines: any;
+    isSilent?: boolean;
+    relevanceScore?: number | null;
+    relevanceReason?: string | null;
     detectedAt: Date;
     domain: {
       id: string;
@@ -145,6 +148,30 @@ export function ChangeDetailClient({ change }: ChangeDetailProps) {
                 <ExternalLink className="h-3 w-3 text-neutral-400" />
               </a>
             </div>
+
+            {change.isSilent ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                  Quiet Vault Capture
+                </span>
+                <span className="text-neutral-500">
+                  Logged in historical Vault without firing notification alerts
+                  {change.relevanceScore !== undefined && change.relevanceScore !== null
+                    ? ` (Relevance: ${change.relevanceScore}/100)`
+                    : ""}
+                  {change.relevanceReason ? ` — ${change.relevanceReason}` : "."}
+                </span>
+              </div>
+            ) : change.relevanceScore !== undefined && change.relevanceScore !== null ? (
+              <div className="mt-3 flex items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  High Relevance ({change.relevanceScore}/100)
+                </span>
+                {change.relevanceReason && (
+                  <span className="text-neutral-500">{change.relevanceReason}</span>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
 

@@ -48,6 +48,11 @@ export async function GET(request: Request) {
             id: true,
             canonicalDomain: true,
             name: true,
+            trackedBy: {
+              where: { removedAt: null, relevancePrompt: { not: null } },
+              select: { relevancePrompt: true },
+              take: 1,
+            },
           },
         },
         snapshots: {
@@ -82,6 +87,7 @@ export async function GET(request: Request) {
       previousHash: page.snapshots[0]?.sha256Hash,
       previousText: page.snapshots[0]?.extractedText,
       previousScreenshotUrl: page.snapshots[0]?.screenshotUrl,
+      relevancePrompt: page.domain.trackedBy[0]?.relevancePrompt || undefined,
     }));
 
     return NextResponse.json({ jobs, count: jobs.length });

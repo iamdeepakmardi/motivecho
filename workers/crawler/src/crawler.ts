@@ -21,7 +21,7 @@ export interface CrawlResult {
 export async function captureScreenshot(
   url: string,
   env: Env,
-  options?: { previousScreenshotUrl?: string | null },
+  options?: { previousScreenshotUrl?: string | null; targetSelector?: string },
 ): Promise<{
   screenshotBuffer: Uint8Array | ArrayBuffer;
   rawHtml?: string;
@@ -68,6 +68,7 @@ export async function captureScreenshot(
     const captureResult = await prepareAndCaptureScreenshot(page, {
       fullPage: true,
       previousScreenshotUrl: options?.previousScreenshotUrl,
+      targetSelector: options?.targetSelector,
     });
 
     return {
@@ -213,6 +214,7 @@ export async function executeCrawl(
       usedBrowser = true;
       const capture = await captureScreenshot(job.url, env, {
         previousScreenshotUrl: job.previousScreenshotUrl,
+        targetSelector: job.targetSelector,
       });
       screenshotBuffer = capture.screenshotBuffer;
       visualDiff = capture.visualDiff;

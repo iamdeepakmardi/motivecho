@@ -100,22 +100,28 @@ model Change {
   diffSummary         String?
   addedLines          Json?        // string[]
   removedLines        Json?        // string[]
+  isSilent            Boolean      @default(false) // Stored silently in Vault if below relevance threshold
+  relevanceScore      Int?         // 0 - 100 evaluated by AI
+  relevanceReason     String?      @db.Text // AI justification of relevance assessment
 
   userAnalyses        UserAnalysis[]
 
   @@index([domainId, detectedAt])
   @@index([pageId])
+  @@index([isSilent])
 }
 
 model TrackedDomain {
-  id                String       @id @default(cuid())
-  userId            String
-  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  domainId          String
-  domain            Domain       @relation(fields: [domainId], references: [id], onDelete: Cascade)
-  trackedPageTypes  Json         // string[] e.g. ["pricing", "changelog"]
-  addedAt           DateTime     @default(now())
-  removedAt         DateTime?    // Soft untrack
+  id                  String       @id @default(cuid())
+  userId              String
+  user                User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domainId            String
+  domain              Domain       @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  trackedPageTypes    Json         // string[] e.g. ["pricing", "changelog"]
+  relevancePrompt     String?      @db.Text // Custom user criteria: e.g. "Alert on pricing tiers or SOC2"
+  relevanceThreshold  Int          @default(70) // Minimum score (0-100) to trigger active notifications
+  addedAt             DateTime     @default(now())
+  removedAt           DateTime?    // Soft untrack
 
   @@unique([userId, domainId])
   @@index([userId, removedAt])

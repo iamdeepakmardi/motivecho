@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { formatDate, formatRelativeTime } from "@/lib/utils";
 import { CompetitorSurfacesView } from "@/components/dashboard/CompetitorSurfacesView";
+import { CompetitorAlertRulesCard } from "@/components/dashboard/CompetitorAlertRulesCard";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,19 @@ export default async function CompetitorDetailPage({
   if (!domain) {
     notFound();
   }
+
+  const tracking = await prisma.trackedDomain.findUnique({
+    where: {
+      userId_domainId: {
+        userId: authUser.id,
+        domainId,
+      },
+    },
+    select: {
+      relevancePrompt: true,
+      relevanceThreshold: true,
+    },
+  });
 
   return (
     <>
@@ -111,6 +125,14 @@ export default async function CompetitorDetailPage({
             </div>
           </div>
         </div>
+
+        {/* Feature Radar & AI Alert Rules */}
+        <CompetitorAlertRulesCard
+          domainId={domain.id}
+          domainName={domain.name}
+          initialPrompt={tracking?.relevancePrompt}
+          initialThreshold={tracking?.relevanceThreshold ?? 70}
+        />
 
         {/* Monitored Pages & Snapshots */}
         <CompetitorSurfacesView pages={domain.pages} domainName={domain.name} />

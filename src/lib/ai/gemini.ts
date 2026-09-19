@@ -13,10 +13,13 @@ export interface AnalyzeDiffParams {
   pageType: string;
   addedLines: string[];
   removedLines: string[];
+  relevancePrompt?: string;
 }
 
 export interface MotiveAnalysisResult {
   isMeaningfulChange: boolean;
+  relevanceScore?: number;
+  relevanceReason?: string;
   title: string;
   type: "pricing" | "product" | "messaging" | "content";
   impact: "low" | "medium" | "high";
@@ -70,8 +73,16 @@ IMPORTANT NOISE FILTER: If the only changes are any of the following ephemeral /
 - Social proof badge text changes (G2, Capterra star ratings, review counts)
 - Newly injected third-party chat or helpdesk widget markup (Intercom, Zendesk, Tidio, etc.)
 
+USER RELEVANCE INTENT:
+${params.relevancePrompt ? `The user has specified these exact monitoring instructions:\n"${params.relevancePrompt}"` : "Default: Focus on changes impacting pricing tiers, plan limits, core product features, strategic positioning, or enterprise compliance."}
+
+Evaluate:
+1. "isMeaningfulChange": boolean (false if ephemeral UI noise or negligible phrasing)
+2. "relevanceScore": integer 0-100 indicating how strongly this change matches the user relevance intent (pricing/tier changes=85-95, new features/capabilities=75-90, positioning/messaging=65-80, minor phrasing or low-relevance changes=10-40)
+3. "relevanceReason": concise explanation of why this change scored this relevance
+
 Return JSON only (no markdown):
-{"isMeaningfulChange":true,"title":"Short headline","type":"pricing|product|messaging|content","impact":"low|medium|high","threatScore":85,"motiveDecoded":"Unfiltered strategic analysis of WHY the competitor made this move","salesCounterScript":"When prospect mentions this change, respond: \\"...specific talking points exposing competitor weaknesses or hidden trade-offs...\\"","counterMove":"Actionable counter-move for product & marketing leadership","aiExplanation":"Clear explanation","whyItMatters":"Strategic importance","competitiveImplication":"Impact on competition","recommendedAction":"Suggested counter-action","riskScoreDelta":5}`;
+{"isMeaningfulChange":true,"relevanceScore":85,"relevanceReason":"...","title":"Short headline","type":"pricing|product|messaging|content","impact":"low|medium|high","threatScore":85,"motiveDecoded":"Unfiltered strategic analysis of WHY the competitor made this move","salesCounterScript":"When prospect mentions this change, respond: \\"...specific talking points exposing competitor weaknesses or hidden trade-offs...\\"","counterMove":"Actionable counter-move for product & marketing leadership","aiExplanation":"Clear explanation","whyItMatters":"Strategic importance","competitiveImplication":"Impact on competition","recommendedAction":"Suggested counter-action","riskScoreDelta":5}`;
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,

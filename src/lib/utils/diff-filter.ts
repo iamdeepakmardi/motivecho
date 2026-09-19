@@ -10,7 +10,7 @@
  */
 
 export const HIGH_INTENT_RE =
-  /[\$€£₹]|\bpric(?:ing|e|es)\b|\bplan\b|\btier\b|\bmonth\b|\byear\b|\bannual\b|\bfree\b|\benterprise\b|\bpro\b|\bstarter\b/i;
+  /[\$€£₹]|\b(?:pric(?:ing|e|es)?|plans?|tiers?|months?|years?|annual|free|enterprise|pro|starter)\b|\b(?:feat(?:ure|ures)?|launch(?:ed|es|ing)?|announc(?:ed|ing|ement)?|introduc(?:ed|ing)?|integrat(?:ion|ions|ed|es)?|changelog|capabilities|capability|api|sdk|webhooks?|sso|scim|compliance|soc\s*2|hipaa|deprecat(?:ed|ing|ion)?|preview|rollout|(?:public|closed|in)[- ]beta)\b/i;
 
 export const URL_OR_VERSION_RE =
   /^(?:https?:\/\/\S+|v?\d+\.\d+[\d.]*|\d{10,})$/;
@@ -45,9 +45,28 @@ export function extractCounters(text: string): number[] {
 export const VOLATILE_LINE_RE =
   /^(?:(?:https?:\/\/\S+)|(?:v?\d+\.\d+[\d.]*|\d{10,})|(?:\d{4}[-/]\d{2}[-/]\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?)|(?:(?:css|sc|jsx|style)[-_][a-zA-Z0-9_-]+)|(?:[a-f0-9]{24,64})|(?:\w+__\w{5,}))$/i;
 
+export const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const RELATIVE_TIME_RE =
+  /^(?:(?:posted|updated|published|edited|active|seen|last seen|joined)\s+)?\d+\s+(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\s+ago$/i;
+
+export const RELATIVE_TIME_SHORT_RE =
+  /^(?:just now|a moment ago|yesterday|today|right now)$/i;
+
+export const COPYRIGHT_RE =
+  /^(?:©|&copy;|\(c\)|copyright)\s*(?:\d{4}\s*[-–—]\s*)?\d{4}\b.*$/i;
+
+export const COOKIE_DISCLAIMER_RE =
+  /\b(?:we use cookies|cookie policy|manage cookies|accept (?:all )?cookies|essential cookies|strictly necessary cookies|by continuing to browse|consent to our use of cookies)\b/i;
+
 export function isVolatileLine(line: string): boolean {
   const trimmed = line.trim();
   if (VOLATILE_LINE_RE.test(trimmed)) return true;
+  if (UUID_RE.test(trimmed)) return true;
+  if (RELATIVE_TIME_RE.test(trimmed) || RELATIVE_TIME_SHORT_RE.test(trimmed)) return true;
+  if (COPYRIGHT_RE.test(trimmed)) return true;
+  if (COOKIE_DISCLAIMER_RE.test(trimmed)) return true;
   if (
     /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\s*(?:[ap]m)?(?:\s+[a-z]{2,4})?)?$/i.test(
       trimmed,
