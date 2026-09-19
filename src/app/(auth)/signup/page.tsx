@@ -49,7 +49,7 @@ export default function SignupPage() {
       if (data.session) {
         // Direct session established (email confirmation disabled in dev/config)
         toast.success("Account created successfully!");
-        router.push("/app/overview");
+        router.push("/onboarding");
         router.refresh();
       } else {
         // Confirmation email sent

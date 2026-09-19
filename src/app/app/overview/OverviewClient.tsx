@@ -11,6 +11,7 @@ import {
   ArrowRight,
   ExternalLink,
   Plus,
+  Sparkles,
 } from "lucide-react";
 import { formatDate, formatRelativeTime } from "@/lib/utils";
 
@@ -165,13 +166,22 @@ export function OverviewClient({
             <p className="mt-2 text-xs sm:text-sm text-neutral-600 max-w-sm mx-auto">
               Add your first competitor domain. We&apos;ll automatically crawl their pricing, changelogs, and key surfaces.
             </p>
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="mt-6 inline-flex items-center gap-1.5 rounded-lg border border-black bg-black px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-neutral-800 transition-all cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add First Competitor</span>
-            </button>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/onboarding"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-black bg-black px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-neutral-800 transition-all cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-purple-400" />
+                <span>Launch Onboarding Wizard</span>
+              </Link>
+              <button
+                onClick={() => setIsAddModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-all cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Quick Add</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs">

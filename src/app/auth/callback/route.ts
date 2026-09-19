@@ -30,7 +30,15 @@ export async function GET(request: Request) {
         },
       });
 
-      return NextResponse.redirect(`${origin}${next}`);
+      // If user has 0 tracked domains and no specific next destination was requested, guide them to onboarding
+      const trackedCount = await prisma.trackedDomain.count({
+        where: { userId: user.id, removedAt: null },
+      });
+
+      const destination =
+        next === "/app/overview" && trackedCount === 0 ? "/onboarding" : next;
+
+      return NextResponse.redirect(`${origin}${destination}`);
     }
   }
 

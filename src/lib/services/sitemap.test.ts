@@ -3,6 +3,7 @@ import {
   extractUrlsFromXml,
   isUsefulRoute,
   inferPageCategory,
+  discoverSitemapAndPages,
 } from "./sitemap";
 
 describe("extractUrlsFromXml", () => {
@@ -125,5 +126,22 @@ describe("inferPageCategory", () => {
     expect(res.pageType).toBe("security");
 
     expect(inferPageCategory("/trust").pageType).toBe("security");
+  });
+});
+
+describe("discoverSitemapAndPages", () => {
+  it("throws error for invalid domain inputs", async () => {
+    await expect(discoverSitemapAndPages("")).rejects.toThrow("Please enter a valid website URL");
+    await expect(discoverSitemapAndPages("nodotdomain")).rejects.toThrow("Please enter a valid website URL");
+  });
+
+  it("handles discovery and attaches canonical domain and default pages", async () => {
+    const res = await discoverSitemapAndPages("https://example.com");
+    expect(res.canonicalDomain).toBe("example.com");
+    expect(res.domainName).toBe("Example");
+    expect(res.pages.length).toBeGreaterThanOrEqual(1);
+    expect(res.pages.some((p) => p.path === "/")).toBe(true);
+    expect(res.pages.some((p) => p.path === "/pricing")).toBe(true);
+    expect(Array.isArray(res.allDiscoveredPages)).toBe(true);
   });
 });

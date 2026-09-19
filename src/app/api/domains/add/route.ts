@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { enrollDomainForUser } from "@/lib/services/domain";
+import { enrollDomainForUser, enrollMultipleDomainsForUser } from "@/lib/services/domain";
 
 export async function POST(request: Request) {
   const user = await getAuthenticatedUser();
@@ -10,7 +10,26 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { domain, pageTypes, pages, selectedPages, allDiscoveredPages, sitemapUrl } = body;
+    const { domain, domains, pageTypes, pages, selectedPages, allDiscoveredPages, sitemapUrl } = body;
+
+    // Handle batch enrollment (e.g. from onboarding wizard)
+    if (Array.isArray(domains) && domains.length > 0) {
+      const items = domains.map((d: any) => ({
+        rawDomain: d.domain || d.rawDomain,
+        pageTypes: Array.isArray(d.pageTypes) && d.pageTypes.length > 0 ? d.pageTypes : undefined,
+        pages: Array.isArray(d.pages) && d.pages.length > 0 ? d.pages : undefined,
+        selectedPages: Array.isArray(d.selectedPages) && d.selectedPages.length > 0 ? d.selectedPages : undefined,
+        allDiscoveredPages: Array.isArray(d.allDiscoveredPages) && d.allDiscoveredPages.length > 0 ? d.allDiscoveredPages : undefined,
+        sitemapUrl: typeof d.sitemapUrl === "string" ? d.sitemapUrl : undefined,
+      }));
+
+      const batchResult = await enrollMultipleDomainsForUser({
+        userId: user.id,
+        items,
+      });
+
+      return NextResponse.json(batchResult);
+    }
 
     if (!domain) {
       return NextResponse.json({ error: "Domain or URL is required" }, { status: 400 });

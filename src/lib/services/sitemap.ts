@@ -10,13 +10,18 @@ export interface DiscoveredPage {
   label: string;
   priority: number;
   isRecommended: boolean;
+  latestScreenshotUrl?: string | null;
+  lastCrawledAt?: Date | string | null;
 }
 
 export interface DiscoveryResult {
   canonicalDomain: string;
   domainName: string;
   sitemapUrl: string | null;
+  isInDb: boolean;
+  hasScreenshots: boolean;
   pages: DiscoveredPage[];
+  allDiscoveredPages?: DiscoveredPage[];
 }
 
 /**
@@ -247,7 +252,7 @@ function extractLinksFromHtml(html: string, cleanDomain: string): string[] {
  */
 export async function discoverSitemapAndPages(
   rawInput: string,
-  maxPages: number = 20,
+  maxPages: number = 50,
 ): Promise<DiscoveryResult> {
   const canonicalDomain = canonicalizeDomain(rawInput);
   if (!canonicalDomain || !canonicalDomain.includes(".")) {
@@ -257,18 +262,73 @@ export async function discoverSitemapAndPages(
   const domainName = formatDomainName(canonicalDomain);
   const discoveredMap = new Map<string, DiscoveredPage>();
 
-  // Always include homepage
-  discoveredMap.set("/", {
-    url: `https://${canonicalDomain}`,
-    path: "/",
-    pageType: "homepage",
-    label: "Homepage & Core Messaging",
-    priority: 85,
-    isRecommended: true,
-  });
+  // Check if domain is already indexed in our database (Radar Vault)
+  let existingDomain: any = null;
+  try {
+    existingDomain = await prisma.domain.findUnique({
+      where: { canonicalDomain },
+      include: {
+        pages: {
+          include: {
+            snapshots: {
+              take: 1,
+              orderBy: { createdAt: "desc" },
+              select: {
+                screenshotUrl: true,
+                createdAt: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  } catch {
+    // DB might be unavailable or in isolated test context; continue with live discovery
+  }
+
+  // Pre-seed discoveredMap with existing pages and snapshots if found in DB
+  if (existingDomain && existingDomain.pages?.length > 0) {
+    for (const page of existingDomain.pages) {
+      try {
+        const parsed = new URL(page.url);
+        const path = parsed.pathname.replace(/\/$/, "") || "/";
+        const cat = inferPageCategory(path);
+        const latestScreenshot = page.snapshots?.[0];
+        discoveredMap.set(path, {
+          url: page.url,
+          path,
+          pageType: page.pageType || cat.pageType,
+          label: cat.label,
+          priority: cat.priority,
+          isRecommended: cat.isRecommended,
+          latestScreenshotUrl: latestScreenshot?.screenshotUrl || null,
+          lastCrawledAt: latestScreenshot?.createdAt || page.lastCrawledAt || null,
+        });
+      } catch {
+        // ignore malformed URLs
+      }
+    }
+  }
+
+  // Always ensure homepage is present
+  if (!discoveredMap.has("/")) {
+    discoveredMap.set("/", {
+      url: `https://${canonicalDomain}`,
+      path: "/",
+      pageType: "homepage",
+      label: "Homepage & Core Messaging",
+      priority: 85,
+      isRecommended: true,
+      latestScreenshotUrl: null,
+      lastCrawledAt: null,
+    });
+  }
 
   // 1. Gather sitemap candidate URLs
   const candidateUrls = new Set<string>();
+  if (existingDomain?.sitemapUrl) {
+    candidateUrls.add(existingDomain.sitemapUrl);
+  }
 
   // Robots.txt discovery
   const robotsSitemaps = await getSitemapsFromRobotsTxt(canonicalDomain);
@@ -440,16 +500,46 @@ export async function discoverSitemapAndPages(
     }
   }
 
-  // Sort by priority descending
-  const sortedPages = Array.from(discoveredMap.values())
-    .sort((a, b) => b.priority - a.priority)
-    .slice(0, maxPages);
+  // If existingDomain was found, make sure all matching discovered pages also get the latest screenshot URL
+  if (existingDomain && existingDomain.pages?.length > 0) {
+    const screenshotByPath = new Map<string, { screenshotUrl: string; createdAt: Date }>();
+    for (const p of existingDomain.pages) {
+      try {
+        const path = new URL(p.url).pathname.replace(/\/$/, "") || "/";
+        if (p.snapshots?.[0]?.screenshotUrl) {
+          screenshotByPath.set(path, {
+            screenshotUrl: p.snapshots[0].screenshotUrl,
+            createdAt: p.snapshots[0].createdAt,
+          });
+        }
+      } catch {
+        // ignore
+      }
+    }
+    for (const [path, page] of discoveredMap.entries()) {
+      if (!page.latestScreenshotUrl && screenshotByPath.has(path)) {
+        const shot = screenshotByPath.get(path)!;
+        page.latestScreenshotUrl = shot.screenshotUrl;
+        page.lastCrawledAt = shot.createdAt;
+      }
+    }
+  }
+
+  // Sort all discovered pages by priority descending
+  const allDiscovered = Array.from(discoveredMap.values()).sort(
+    (a, b) => b.priority - a.priority,
+  );
+  const sortedPages = allDiscovered.slice(0, maxPages);
+  const hasScreenshots = allDiscovered.some((p) => Boolean(p.latestScreenshotUrl));
 
   return {
     canonicalDomain,
-    domainName,
-    sitemapUrl: resolvedSitemapUrl,
+    domainName: existingDomain?.name || domainName,
+    sitemapUrl: resolvedSitemapUrl || existingDomain?.sitemapUrl || null,
+    isInDb: Boolean(existingDomain),
+    hasScreenshots,
     pages: sortedPages,
+    allDiscoveredPages: allDiscovered,
   };
 }
 

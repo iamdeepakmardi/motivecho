@@ -28,6 +28,19 @@ export interface EnrollResult {
   message: string;
 }
 
+export interface BatchEnrollParams {
+  userId: string;
+  items: Omit<EnrollDomainParams, "userId">[];
+}
+
+export interface BatchEnrollResult {
+  success: boolean;
+  results: EnrollResult[];
+  totalEnrolled: number;
+  totalBackfilledPages: number;
+  message: string;
+}
+
 export async function enrollDomainForUser({
   userId,
   rawDomain,
@@ -250,6 +263,57 @@ export async function enrollDomainForUser({
     message: isNewDomain
       ? `Started initial crawl for ${domainName}. Intelligence will populate shortly.`
       : `Attached to ${domainName}. Instant backfill unlocked ${backfilledPagesCount} historical page snapshots!`,
+  };
+}
+
+export async function enrollMultipleDomainsForUser({
+  userId,
+  items,
+}: BatchEnrollParams): Promise<BatchEnrollResult> {
+  if (!items || items.length === 0) {
+    throw new Error("No domains provided for enrollment");
+  }
+
+  // Quota enforcement across the entire batch
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { plan: true },
+  });
+
+  const activeTrackedCount = await prisma.trackedDomain.count({
+    where: { userId, removedAt: null },
+  });
+
+  const maxAllowed = user?.plan === "pro" ? 25 : 2;
+  if (activeTrackedCount + items.length > maxAllowed) {
+    throw new Error(
+      `Plan limit would be exceeded. You currently track ${activeTrackedCount}/${maxAllowed} competitors and cannot add ${items.length} more. Upgrade to Pro to track up to 25 competitors.`,
+    );
+  }
+
+  const results: EnrollResult[] = [];
+  let totalBackfilled = 0;
+
+  for (const item of items) {
+    const res = await enrollDomainForUser({
+      userId,
+      ...item,
+    });
+    results.push(res);
+    totalBackfilled += res.backfilledPagesCount;
+  }
+
+  const domainNames = results.map((r) => r.domain.name).join(" and ");
+
+  return {
+    success: true,
+    results,
+    totalEnrolled: results.length,
+    totalBackfilledPages: totalBackfilled,
+    message:
+      totalBackfilled > 0
+        ? `Successfully activated ${domainNames} on your radar with ${totalBackfilled} historical screenshots backfilled!`
+        : `Successfully activated ${domainNames} on your radar. Autonomous crawling initiated!`,
   };
 }
 
