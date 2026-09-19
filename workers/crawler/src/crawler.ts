@@ -19,7 +19,18 @@ export async function captureScreenshot(
   env: Env,
 ): Promise<{ screenshotBuffer: Uint8Array | ArrayBuffer; rawHtml?: string }> {
   if (!env.BROWSER) throw new Error("BROWSER binding not configured");
-  const browser = await puppeteer.launch(env.BROWSER);
+  let browser;
+  try {
+    browser = await puppeteer.launch(env.BROWSER);
+  } catch (launchErr: any) {
+    if (launchErr?.message?.includes("429") || launchErr?.message?.includes("Rate limit")) {
+      console.warn("[Crawler] Browser 429 rate limit encountered. Backing off 3.5s...");
+      await new Promise((r) => setTimeout(r, 3500));
+      browser = await puppeteer.launch(env.BROWSER);
+    } else {
+      throw launchErr;
+    }
+  }
   let page;
   try {
     page = await browser.newPage();

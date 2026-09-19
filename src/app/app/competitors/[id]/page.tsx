@@ -13,6 +13,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { formatDate, formatRelativeTime } from "@/lib/utils";
+import { CompetitorSurfacesView } from "@/components/dashboard/CompetitorSurfacesView";
 
 export const dynamic = "force-dynamic";
 
@@ -111,40 +112,8 @@ export default async function CompetitorDetailPage({
           </div>
         </div>
 
-        {/* Monitored Pages */}
-        <div className="space-y-3">
-          <h3 className="font-display font-bold text-base text-neutral-900 flex items-center gap-2">
-            <Globe className="h-4 w-4 text-neutral-600" />
-            <span>Monitored Surfaces & Pages ({domain.pages.length})</span>
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {domain.pages.map((page) => (
-              <div
-                key={page.id}
-                className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-2xs space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-xs text-neutral-900 uppercase tracking-wider bg-neutral-100 px-2 py-0.5 rounded">
-                    {page.pageType}
-                  </span>
-                  <span className="text-[11px] font-mono text-neutral-500">
-                    {page.crawlFrequency === 60 ? "Hourly crawl" : "Daily crawl"}
-                  </span>
-                </div>
-
-                <p className="text-xs font-mono text-neutral-600 truncate">
-                  {page.url}
-                </p>
-
-                <div className="pt-2 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-400">
-                  <span>Snapshots: {page.snapshots.length} recorded</span>
-                  <span>{formatRelativeTime(page.lastCrawledAt)}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        {/* Monitored Pages & Snapshots */}
+        <CompetitorSurfacesView pages={domain.pages} domainName={domain.name} />
 
         {/* Historical Changes Timeline */}
         <div className="space-y-4">

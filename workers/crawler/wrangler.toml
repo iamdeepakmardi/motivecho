@@ -27,7 +27,10 @@ max_batch_timeout = 20
 max_retries = 3
 dead_letter_queue = "crawl-jobs-dlq"
 
+account_id = "a761be538ad1325232cc80f510a8e984"
+
 [vars]
 ENVIRONMENT = "production"
-API_BASE_URL = "https://motivecho.com"
+API_BASE_URL = "https://www.motivecho.com"
+SUPABASE_URL = "https://ybjlgmncxnnolwlmgpua.supabase.co"
 SUPABASE_STORAGE_BUCKET = "competitor-snapshots"

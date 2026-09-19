@@ -195,10 +195,10 @@ export async function prepareAndCaptureScreenshot(
   // 5. Capture fully hydrated and rendered DOM content
   const rawHtml = await page.content();
 
-  // 6. Capture screenshot in high-efficiency WebP format
+  // 6. Capture screenshot in JPEG format
   const screenshot = await page.screenshot({
     fullPage,
-    type: "webp",
+    type: "jpeg",
     quality: 80,
   });
 

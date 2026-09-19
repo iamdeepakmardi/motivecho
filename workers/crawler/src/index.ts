@@ -17,10 +17,11 @@ async function uploadScreenshotToStorage(
       env.SUPABASE_SERVICE_ROLE_KEY,
     );
     const bucket = env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
+    const blob = new Blob([buffer], { type: "image/jpeg" });
 
     const { error } = await supabase.storage
       .from(bucket)
-      .upload(key, buffer, {
+      .upload(key, blob, {
         contentType: "image/jpeg",
         upsert: true,
       });

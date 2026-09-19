@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   Loader2,
   AlertCircle,
+  Camera,
+  ChevronRight,
 } from "lucide-react";
 import { formatDate, formatRelativeTime } from "@/lib/utils";
 import { toast } from "sonner";
@@ -151,18 +153,31 @@ export function CompetitorsClient({ trackedDomains }: CompetitorsProps) {
 
                     <div className="flex items-center justify-between sm:justify-end gap-6 pt-2 sm:pt-0 border-t sm:border-t-0 border-neutral-100 text-xs">
                       <div className="text-right">
-                        <span className="text-neutral-400 block text-[11px]">Changes:</span>
+                        <span className="text-neutral-400 block text-[11px]">
+                          Changes:
+                        </span>
                         <span className="font-semibold text-neutral-900">
                           {domain._count.changes} recorded
                         </span>
                       </div>
 
                       <div className="text-right">
-                        <span className="text-neutral-400 block text-[11px]">Last Crawl:</span>
+                        <span className="text-neutral-400 block text-[11px]">
+                          Last Crawl:
+                        </span>
                         <span className="text-neutral-700 font-medium">
                           {formatRelativeTime(domain.lastCrawledAt)}
                         </span>
                       </div>
+
+                      <Link
+                        href={`/app/competitors/${domain.id}`}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-900 bg-neutral-100 hover:bg-neutral-200 px-3 py-1.5 rounded-lg transition-all"
+                      >
+                        <Camera className="h-3.5 w-3.5 text-neutral-600" />
+                        <span>View Snapshots</span>
+                        <ChevronRight className="h-3 w-3 text-neutral-400" />
+                      </Link>
 
                       <button
                         onClick={() => handleUntrack(domain.id, domain.name)}
