@@ -92,8 +92,38 @@ export async function POST(request: Request) {
       },
     });
 
+    // Part 3: First crawl is strictly a BASELINE capture.
+    // A first crawl has no prior snapshot to compare against — it is a baseline,
+    // not a change, and must NEVER generate a change record, alert, or AI analysis.
+    if (!previousSnapshot) {
+      console.log(
+        `[Crawler Callback] Baseline captured for page ${resolvedPageId} (${url}). No change recorded.`,
+      );
+      return NextResponse.json({
+        success: true,
+        isBaseline: true,
+        snapshotId: currentSnapshot.id,
+      });
+    }
+
+    // Part 1.3: Visual confirmation gate
+    // If a visual diff was evaluated and found to be visually near-identical (<0.8%),
+    // suppress the change from becoming a user-facing record, while preserving the snapshot in Vault.
+    const visualGatePasses =
+      !body.visualDiff || body.visualDiff.isVisuallyChanged;
+    if (!visualGatePasses) {
+      console.log(
+        `[Crawler Callback] Change suppressed by visual confirmation gate for ${url} (delta: ${body.visualDiff?.visualDiffPercentage}%). Snapshot recorded in Vault.`,
+      );
+      return NextResponse.json({
+        success: true,
+        isSuppressedVisualDiff: true,
+        snapshotId: currentSnapshot.id,
+      });
+    }
+
     // 3. Record Change if meaningful diff detected
-    if (hasMeaningfulChange && previousSnapshot) {
+    if (hasMeaningfulChange) {
       const changeTitle =
         aiOutput?.title ||
         `${canonicalDomain} updated ${pageType} section`;

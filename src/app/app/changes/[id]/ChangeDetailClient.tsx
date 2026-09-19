@@ -10,7 +10,6 @@ import {
   ShieldAlert,
   Loader2,
   ExternalLink,
-  Check,
   Zap,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
@@ -59,9 +58,6 @@ interface ChangeDetailProps {
 export function ChangeDetailClient({ change }: ChangeDetailProps) {
   const [analysis, setAnalysis] = useState(change.userAnalysis);
   const [loadingAnalysis, setLoadingAnalysis] = useState(false);
-
-  const added = (change.addedLines as string[]) || [];
-  const removed = (change.removedLines as string[]) || [];
 
   const handleGenerateAnalysis = async () => {
     setLoadingAnalysis(true);
@@ -152,17 +148,24 @@ export function ChangeDetailClient({ change }: ChangeDetailProps) {
           </div>
         </div>
 
-        {/* Strategic Analysis & Sales Battlecard */}
+        {/* 1. Visual Screenshot Evidence & Interactive Comparison Slider */}
+        <ImageDiffSlider
+          beforeSnapshot={change.previousSnapshot}
+          afterSnapshot={change.currentSnapshot}
+          title={change.title}
+        />
+
+        {/* 2. Strategic AI Analysis & Executive Summary */}
         {!analysis ? (
           <div className="rounded-2xl border border-neutral-200/80 bg-white p-8 text-center space-y-3">
             <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
               <Sparkles className="h-5 w-5" />
             </div>
             <h3 className="font-display font-bold text-base text-neutral-900">
-              Decode Strategic Motive & Sales Talking Points
+              Decode Strategic Motive & Executive Summary
             </h3>
             <p className="text-xs text-neutral-600 max-w-md mx-auto">
-              Run Google Gemini 2.0 Flash to analyze why {change.domain.name} made this move and arm your sales reps with counter-arguments.
+              Run Google Gemini 2.0 Flash to generate a concise executive summary of what changed on {change.domain.name}, why this move matters, and talking points for your sales team.
             </p>
             <button
               onClick={handleGenerateAnalysis}
@@ -177,18 +180,18 @@ export function ChangeDetailClient({ change }: ChangeDetailProps) {
               ) : (
                 <>
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>Generate Battlecard & Counter-Script</span>
+                  <span>Generate Executive Summary & Battlecard</span>
                 </>
               )}
             </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Decoded Motive Card */}
+            {/* Decoded Motive & Strategic Importance Card */}
             <div className="rounded-2xl border border-purple-200 bg-purple-50/40 p-6 shadow-2xs space-y-4">
               <div className="flex items-center gap-2 text-xs font-bold text-purple-900 uppercase tracking-wider">
                 <Sparkles className="h-4 w-4 text-purple-600" />
-                <span>🧠 Motive Decoded (Why They Moved)</span>
+                <span>🧠 Strategic Motive (Why They Moved)</span>
               </div>
               <p className="text-xs sm:text-sm text-neutral-900 leading-relaxed font-normal">
                 {analysis.motiveDecoded}
@@ -230,49 +233,6 @@ export function ChangeDetailClient({ change }: ChangeDetailProps) {
             </div>
           </div>
         )}
-
-        {/* Verified Text Diff */}
-        <div className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs">
-          <div className="px-6 py-4 border-b border-neutral-100 bg-neutral-50/50 flex items-center justify-between">
-            <h3 className="font-display font-bold text-sm text-neutral-900">
-              Verified HTML & Content Diff
-            </h3>
-            <span className="text-xs text-neutral-400 font-mono">
-              +{added.length} / -{removed.length} lines
-            </span>
-          </div>
-
-          <div className="p-6 space-y-2 font-mono text-xs">
-            {removed.map((line, i) => (
-              <div
-                key={`rem-${i}`}
-                className="flex items-start gap-2 bg-red-50 text-red-700 p-2 rounded border border-red-100"
-              >
-                <span className="font-bold text-red-400 select-none">-</span>
-                <span className="break-all">{line}</span>
-              </div>
-            ))}
-            {added.map((line, i) => (
-              <div
-                key={`add-${i}`}
-                className="flex items-start gap-2 bg-emerald-50 text-emerald-800 p-2 rounded border border-emerald-200"
-              >
-                <span className="font-bold text-emerald-500 select-none">+</span>
-                <span className="break-all">{line}</span>
-              </div>
-            ))}
-            {added.length === 0 && removed.length === 0 && (
-              <p className="text-neutral-500 italic">No raw line additions or removals recorded.</p>
-            )}
-          </div>
-        </div>
-
-        {/* Visual Screenshot Evidence & Interactive Diff Slider */}
-        <ImageDiffSlider
-          beforeSnapshot={change.previousSnapshot}
-          afterSnapshot={change.currentSnapshot}
-          title={change.title}
-        />
       </main>
     </>
   );

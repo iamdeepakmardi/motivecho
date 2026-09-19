@@ -41,4 +41,39 @@ describe("diff-filter noise suppression", () => {
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(false);
   });
+
+  it("never generates a change on the first crawl of a page (baseline capture)", () => {
+    const curr =
+      "Welcome to Stripe. Financial infrastructure for the internet. Start now or contact sales. Pricing starts at $29/month.";
+    // With undefined previousText
+    const resultUndefined = computeFilteredDiff(undefined, curr);
+    expect(resultUndefined.hasMeaningfulChange).toBe(false);
+    expect(resultUndefined.addedLines).toHaveLength(0);
+    expect(resultUndefined.suppressionReason).toContain("Initial baseline crawl");
+
+    // With null previousText
+    const resultNull = computeFilteredDiff(null, curr);
+    expect(resultNull.hasMeaningfulChange).toBe(false);
+    expect(resultNull.addedLines).toHaveLength(0);
+    expect(resultNull.suppressionReason).toContain("Initial baseline crawl");
+
+    // With empty string previousText
+    const resultEmpty = computeFilteredDiff("", curr);
+    expect(resultEmpty.hasMeaningfulChange).toBe(false);
+    expect(resultEmpty.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses ephemeral hashed CSS classes and build ID lines", () => {
+    const prev = "css-a1b2c3d4e5f6\nMain product headline unchanged.";
+    const curr = "css-f9e8d7c6b5a4\nMain product headline unchanged.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+  });
+
+  it("suppresses ISO 8601 timestamps and rotating date tokens", () => {
+    const prev = "2026-09-18T12:00:00Z\nConsistent service offerings for enterprise clients.";
+    const curr = "2026-09-19T05:38:05Z\nConsistent service offerings for enterprise clients.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+  });
 });

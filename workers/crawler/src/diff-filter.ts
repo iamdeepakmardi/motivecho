@@ -36,6 +36,22 @@ export function extractCounters(text: string): number[] {
   return nums;
 }
 
+export const VOLATILE_LINE_RE =
+  /^(?:(?:https?:\/\/\S+)|(?:v?\d+\.\d+[\d.]*|\d{10,})|(?:\d{4}[-/]\d{2}[-/]\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?)|(?:(?:css|sc|jsx|style)[-_][a-zA-Z0-9_-]+)|(?:[a-f0-9]{24,64})|(?:\w+__\w{5,}))$/i;
+
+export function isVolatileLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (VOLATILE_LINE_RE.test(trimmed)) return true;
+  if (
+    /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\s*(?:[ap]m)?(?:\s+[a-z]{2,4})?)?$/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function computeFilteredDiff(
   previousText: string | null | undefined,
   currentText: string | null | undefined,
@@ -43,12 +59,26 @@ export function computeFilteredDiff(
   const addedLines: string[] = [];
   const removedLines: string[] = [];
 
-  if (!previousText || !currentText) {
+  if (!previousText) {
+    // Initial crawl or brand new page: baseline capture, NEVER a change
     return {
-      hasMeaningfulChange: true,
-      addedLines: currentText ? currentText.split("\n").slice(0, 50) : [],
+      hasMeaningfulChange: false,
+      addedLines: [],
       removedLines: [],
-      jaccardSimilarity: 0,
+      jaccardSimilarity: 1,
+      suppressionReason:
+        "Initial baseline crawl (no previous snapshot to compare against)",
+      isHighIntent: false,
+    };
+  }
+
+  if (!currentText) {
+    return {
+      hasMeaningfulChange: false,
+      addedLines: [],
+      removedLines: [],
+      jaccardSimilarity: 1,
+      suppressionReason: "Empty current crawl content",
       isHighIntent: false,
     };
   }
@@ -66,10 +96,22 @@ export function computeFilteredDiff(
   const currSet = new Set(currLines);
 
   for (const line of currLines) {
-    if (!prevSet.has(line) && line.length > 20) addedLines.push(line);
+    if (
+      !prevSet.has(line) &&
+      line.length > 20 &&
+      (!isVolatileLine(line) || HIGH_INTENT_RE.test(line))
+    ) {
+      addedLines.push(line);
+    }
   }
   for (const line of prevLines) {
-    if (!currSet.has(line) && line.length > 20) removedLines.push(line);
+    if (
+      !currSet.has(line) &&
+      line.length > 20 &&
+      (!isVolatileLine(line) || HIGH_INTENT_RE.test(line))
+    ) {
+      removedLines.push(line);
+    }
   }
 
   // Jaccard token similarity — suppress negligible copy flux

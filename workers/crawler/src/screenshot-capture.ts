@@ -4,11 +4,30 @@ export interface CaptureOptions {
   width?: number;
   height?: number;
   fullPage?: boolean;
+  previousScreenshotUrl?: string | null;
 }
 
 export interface CaptureResult {
   screenshotBuffer: Uint8Array | ArrayBuffer;
   rawHtml: string;
+  visibleText?: string;
+  visualDiff?: {
+    visualDiffPercentage: number;
+    isVisuallyChanged: boolean;
+  };
+}
+
+function bufferToBase64(buffer: Uint8Array | ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const len = bytes.byteLength;
+  for (let i = 0; i < len; i += 8192) {
+    binary += String.fromCharCode.apply(
+      null,
+      bytes.subarray(i, Math.min(i + 8192, len)) as unknown as number[],
+    );
+  }
+  return btoa(binary);
 }
 
 /**
@@ -195,6 +214,36 @@ export async function prepareAndCaptureScreenshot(
   // 5. Capture fully hydrated and rendered DOM content
   const rawHtml = await page.content();
 
+  // Part 1.2: Extract rendered visible text directly from browser layout (excluding boilerplate)
+  let visibleText = "";
+  try {
+    visibleText = await page.evaluate(() => {
+      const doc = (globalThis as any).document;
+      if (!doc || !doc.body) return "";
+
+      // Temporarily hide boilerplate navigation, footers, cookie banners, chat widgets
+      const boilerplateEls = doc.querySelectorAll(
+        "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #onetrust-consent-sdk, .cookie-banner, .cookie-notice, #intercom-container",
+      );
+      const originalDisplays: string[] = [];
+      boilerplateEls.forEach((el: any, i: number) => {
+        originalDisplays[i] = el.style.display;
+        el.style.display = "none";
+      });
+
+      const text = doc.body ? doc.body.innerText : "";
+
+      // Restore original displays
+      boilerplateEls.forEach((el: any, i: number) => {
+        el.style.display = originalDisplays[i];
+      });
+
+      return text || "";
+    });
+  } catch (err) {
+    console.warn("[Crawler] Notice extracting visible text from browser:", err);
+  }
+
   // 6. Capture screenshot in JPEG format
   const screenshot = await page.screenshot({
     fullPage,
@@ -202,8 +251,107 @@ export async function prepareAndCaptureScreenshot(
     quality: 80,
   });
 
+  // Part 1.3: Visual confirmation gate via browser-rendered offscreen canvas diff
+  let visualDiff: { visualDiffPercentage: number; isVisuallyChanged: boolean } | undefined = undefined;
+  if (options?.previousScreenshotUrl) {
+    try {
+      const currentBase64 = bufferToBase64(screenshot);
+      const diffResult = await page.evaluate(
+        async (prevUrl, currB64) => {
+          try {
+            const win = globalThis as any;
+            const doc = win.document;
+            const ImageCtor = win.Image;
+            if (!doc || !ImageCtor) return null;
+
+            const loadImg = (src: string): Promise<any> => {
+              return new Promise((resolve, reject) => {
+                const img = new ImageCtor();
+                img.crossOrigin = "anonymous";
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error("Failed image load"));
+                img.src = src;
+              });
+            };
+
+            const [img1, img2] = await Promise.all([
+              loadImg(prevUrl),
+              loadImg(`data:image/jpeg;base64,${currB64}`),
+            ]);
+
+            const w = 640;
+            const h = 360;
+
+            const c1 = doc.createElement("canvas");
+            c1.width = w;
+            c1.height = h;
+            const ctx1 = c1.getContext("2d", { willReadFrequently: true });
+            if (!ctx1) return null;
+            ctx1.drawImage(img1, 0, 0, w, h);
+            const data1 = ctx1.getImageData(0, 0, w, h).data;
+
+            const c2 = doc.createElement("canvas");
+            c2.width = w;
+            c2.height = h;
+            const ctx2 = c2.getContext("2d", { willReadFrequently: true });
+            if (!ctx2) return null;
+            ctx2.drawImage(img2, 0, 0, w, h);
+            const data2 = ctx2.getImageData(0, 0, w, h).data;
+
+            const len = w * h * 4;
+            let mismatchedPixels = 0;
+            const threshold = 0.1; // 10% color delta threshold
+
+            for (let i = 0; i < len; i += 4) {
+              const r1 = data1[i];
+              const g1 = data1[i + 1];
+              const b1 = data1[i + 2];
+              const r2 = data2[i];
+              const g2 = data2[i + 1];
+              const b2 = data2[i + 2];
+
+              const dr = (r1 - r2) / 255;
+              const dg = (g1 - g2) / 255;
+              const db = (b1 - b2) / 255;
+              const delta = Math.sqrt(dr * dr + dg * dg + db * db) / 1.732; // normalized Euclidean distance
+
+              if (delta > threshold) {
+                mismatchedPixels++;
+              }
+            }
+
+            const totalPixels = w * h;
+            const visualDiffPercentage = Number(
+              ((mismatchedPixels / totalPixels) * 100).toFixed(2),
+            );
+
+            // Gate: changes < 0.8% are deemed visually near-identical / subpixel shift
+            const isVisuallyChanged = visualDiffPercentage >= 0.8;
+
+            return {
+              visualDiffPercentage,
+              isVisuallyChanged,
+            };
+          } catch {
+            return null;
+          }
+        },
+        options.previousScreenshotUrl,
+        currentBase64,
+      );
+
+      if (diffResult) {
+        visualDiff = diffResult;
+      }
+    } catch (vErr) {
+      console.warn("[Crawler] Notice during visual diff comparison:", vErr);
+    }
+  }
+
   return {
     screenshotBuffer: screenshot,
     rawHtml,
+    visibleText: visibleText || undefined,
+    visualDiff,
   };
 }

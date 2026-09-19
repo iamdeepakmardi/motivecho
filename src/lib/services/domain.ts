@@ -319,6 +319,9 @@ async function triggerWorkerCrawl(params: {
   pageId: string;
   url: string;
   pageType: string;
+  previousHash?: string | null;
+  previousText?: string | null;
+  previousScreenshotUrl?: string | null;
 }) {
   const crawlerUrl =
     process.env.INTERNAL_CRAWLER_URL ||
@@ -339,6 +342,9 @@ async function triggerWorkerCrawl(params: {
       pageId: params.pageId,
       url: params.url,
       pageType: params.pageType,
+      previousHash: params.previousHash || undefined,
+      previousText: params.previousText || undefined,
+      previousScreenshotUrl: params.previousScreenshotUrl || undefined,
     }),
     signal: AbortSignal.timeout(15000),
   });

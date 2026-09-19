@@ -56,6 +56,7 @@ export async function GET(request: Request) {
           select: {
             sha256Hash: true,
             extractedText: true,
+            screenshotUrl: true,
           },
         },
       },
@@ -80,6 +81,7 @@ export async function GET(request: Request) {
       pageType: page.pageType,
       previousHash: page.snapshots[0]?.sha256Hash,
       previousText: page.snapshots[0]?.extractedText,
+      previousScreenshotUrl: page.snapshots[0]?.screenshotUrl,
     }));
 
     return NextResponse.json({ jobs, count: jobs.length });

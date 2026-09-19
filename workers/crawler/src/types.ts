@@ -22,6 +22,7 @@ export interface CrawlJobMessage {
   pageType: "homepage" | "pricing" | "changelog" | "security" | "terms" | "sitemap" | "robots" | "custom";
   previousHash?: string;
   previousText?: string;
+  previousScreenshotUrl?: string | null;
 }
 
 export interface CrawlResult {
@@ -31,4 +32,8 @@ export interface CrawlResult {
   screenshotBuffer?: Uint8Array | ArrayBuffer;
   httpStatus: number;
   usedBrowser: boolean;
+  visualDiff?: {
+    visualDiffPercentage: number;
+    isVisuallyChanged: boolean;
+  };
 }

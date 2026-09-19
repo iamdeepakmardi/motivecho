@@ -76,7 +76,7 @@ export async function normalizeHtml(
     .replace(/[\u200B-\u200D\uFEFF]/g, "") // Zero-width space/joiner/non-joiner/BOM
     .replace(/\u00A0/g, " "); // Non-breaking space → regular space (raw form; &nbsp; handled in entity decoder)
 
-  // 1. Strip non-content, noise, and dynamic scripts/styles/svgs
+  // 1. Strip non-content, noise, boilerplate, and dynamic scripts/styles/svgs
   let text = input
     // Block 1A: Metadata / SEO tags that rotate — strip BEFORE general <script> strip
     .replace(
@@ -84,9 +84,13 @@ export async function normalizeHtml(
       "",
     ) // JSON-LD (dateModified, @id URLs, offer prices)
     .replace(
-      /<meta\b[^>]*(?:property|name)="(?:og:|twitter:|fb:)[^"]*"[^>]*>/gi,
+      /<script\b[^>]*(?:id="__NEXT_DATA__"|type="application\/json")[^>]*>[\s\S]*?<\/script>/gi,
       "",
-    ) // OG / Twitter / FB meta (CDN-signed image URLs)
+    ) // Next.js hydration data / state payloads
+    .replace(
+      /<meta\b[^>]*(?:property|name)="(?:og:|twitter:|fb:|csrf-token|csrf-param)[^"]*"[^>]*>/gi,
+      "",
+    ) // OG / Twitter / FB meta / CSRF tokens
     .replace(
       /<link\b[^>]*rel="(?:canonical|alternate|preload|prefetch|modulepreload|dns-prefetch|preconnect|manifest|apple-touch-icon|shortcut icon)[^"]*"[^>]*>/gi,
       "",
@@ -98,6 +102,19 @@ export async function normalizeHtml(
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
     .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
+
+    // Part 1.4: Scope diffing away from boilerplate regions (nav, header, footer, aside)
+    .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
+    .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, "")
+    .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, "")
+    .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, "")
+    .replace(/<[a-z]+\b[^>]*\brole="(?:navigation|banner|contentinfo|complementary)"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+
+    // Part 1.2: Strip hidden elements (display:none, visibility:hidden, hidden attribute, aria-hidden)
+    .replace(/<[a-z]+\b[^>]*\bstyle="[^"]*(?:display:\s*none|visibility:\s*hidden)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    .replace(/<[a-z]+\b[^>]*\bhidden\b[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    .replace(/<[a-z]+\b[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+
     // Layer 3: Chat and support widget iframes/scripts (Intercom, Zendesk, Freshdesk, Tidio, etc.)
     .replace(
       /<[a-z]+\b[^>]*(?:zendesk|freshdesk|tidio|helpscout|zopim|tawkto|livechat)[^>]*>[\s\S]*?<\/[a-z]+>/gi,
@@ -106,6 +123,12 @@ export async function normalizeHtml(
     // Ephemeral cookie / chat / analytics widgets — full element strip
     .replace(
       /<div\b[^>]*(?:onetrust|cookie|intercom|drift|hubspot|crisp|chatbot|gdpr)[^>]*>[\s\S]*?<\/div>/gi,
+      "",
+    )
+    // Ad slots & A/B testing containers (Google AdSense, GPT, Taboola, Outbrain, Optimizely, VWO)
+    .replace(/<ins\b[^>]*class="[^"]*adsbygoogle[^"]*"[^>]*>[\s\S]*?<\/ins>/gi, "")
+    .replace(
+      /<div\b[^>]*(?:google_ad|div-gpt-ad|ad-container|advertisement|outbrain|taboola|mediavine|optimizely|vwo)[^>]*>[\s\S]*?<\/div>/gi,
       "",
     )
     // Live-region and modal overlays — source of animated captions, typewriter demos, alert tickers
@@ -144,18 +167,19 @@ export async function normalizeHtml(
     );
 
   // Block 1B: Strip volatile attribute values from remaining tags
-  // (attribute names stay so structure is preserved; only the rotating values are removed)
   text = text
-    .replace(/\s+nonce="[^"]*"/gi, "")
+    .replace(/\s+nonce=['"][^'"]*['"]/gi, "")
     .replace(
-      /\s+data-(?:hydration|react|session|visitor|nonce|state|build-id|deployment-id|trace-id|request-id|v-[a-z0-9]+)[^=]*="[^"]*"/gi,
+      /\s+data-(?:hydration|react|session|visitor|nonce|state|build-id|deployment-id|trace-id|request-id|optimizely|v-[a-z0-9]+)[^=]*=['"][^'"]*['"]/gi,
       "",
     )
-    .replace(/\s+id="(?:radix-|headlessui-|floating-ui-)[^"]*"/gi, "")
+    .replace(/\s+id=['"](?:radix-|headlessui-|floating-ui-|__next)[^'"]*['"]/gi, "")
     .replace(
-      /\s+style="[^"]*(?:animation|transform|opacity|transition)[^"]*"/gi,
+      /\s+style=['"][^'"]*(?:animation|transform|opacity|transition)[^'"]*['"]/gi,
       "",
     )
+    // Strip dynamic tracking and analytics URL query parameters (utm_*, gclid, fbclid, msclkid, ref, etc.)
+    .replace(/[?&](?:utm_[a-z]+|gclid|fbclid|msclkid|mc_cid|mc_eid|_ga|_gl|ref|srsltid)=[a-zA-Z0-9_%-]+/gi, "")
     // Strip asset cache-busting query parameters (?v=..., ?ts=...)
     .replace(/\?(?:v|ver|version|t|ts|hash|cb)=[a-zA-Z0-9_\-]+/gi, "");
 
@@ -247,6 +271,15 @@ export async function normalizeHtml(
           "",
         )
         .replace(/\bv\d+\.\d+(?:\.\d+)?\b/g, "") // version strings like "v2.1.0"
+        // ISO 8601 timestamps & UTC date strings
+        .replace(/\b\d{4}[-/]\d{2}[-/]\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g, "")
+        // Unix epochs (seconds or milliseconds)
+        .replace(/\b1[678]\d{8,11}\b/g, "")
+        // Formatted dates with timezones (e.g. "Sep 19, 2026 5:38 AM UTC")
+        .replace(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}(?:\s+at\s+|\s+)\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]m)?(?:\s+[a-z]{2,4})?\b/gi, "")
+        // Standalone hashed CSS / build classes
+        .replace(/\b(?:css|sc|jsx|style)[-_][a-zA-Z0-9_-]{5,}\b/g, "")
+        .replace(/\b[a-zA-Z0-9_-]+__[a-zA-Z0-9_-]{5,}\b/g, "")
         // Number normalization: strip digit-group separators so 10,000 (en-US) === 10.000 (de-DE)
         .replace(/\b(\d{1,3})(?:[,\.](\d{3}))+\b/g, (match) =>
           match.replace(/[,\.]/g, ""),

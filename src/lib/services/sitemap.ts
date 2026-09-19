@@ -547,69 +547,6 @@ export async function syncDomainSitemap(domainId: string): Promise<{
 
             existingUrls.add(normalizedUrl);
             newPagesAdded.push(normalizedUrl);
-
-            // Record a strategic Change event for this new page discovery!
-            const changeTitle = `New page launched: ${path}`;
-            const changeCategory = cat.pageType === "pricing" ? "pricing" : "product";
-            const changeImpact = cat.pageType === "pricing" ? "high" : "medium";
-            const diffSummary = `Competitor published a new page detected during daily sitemap sync: ${normalizedUrl}`;
-
-            // Create baseline snapshot placeholder for change link
-            const baselineSnapshot = await prisma.snapshot.create({
-              data: {
-                pageId: createdPage.id,
-                sha256Hash: `sitemap-init-${Date.now()}`,
-                extractedText: `Initial sitemap discovery: ${normalizedUrl}`,
-                httpStatus: 200,
-              },
-            });
-
-            const createdChange = await prisma.change.create({
-              data: {
-                domainId: domain.id,
-                pageId: createdPage.id,
-                currentSnapshotId: baselineSnapshot.id,
-                title: changeTitle,
-                category: changeCategory,
-                impact: changeImpact,
-                diffSummary,
-                addedLines: [`+ New Route: ${normalizedUrl} (${cat.label})`],
-                removedLines: [],
-              },
-            });
-
-            // Dispatch instant alerts to all active users tracking this competitor
-            const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
-            const changeUrl = `${appBaseUrl}/app/changes/${createdChange.id}`;
-
-            for (const tracker of domain.trackedBy) {
-              if (tracker.user.emailAlertsEnabled && tracker.user.email) {
-                await sendHighImpactAlertEmail({
-                  to: tracker.user.email,
-                  competitorName: domain.name,
-                  competitorDomain: domain.canonicalDomain,
-                  changeTitle,
-                  changeType: changeCategory,
-                  impact: changeImpact,
-                  aiExplanation: diffSummary,
-                  whyItMatters: "Competitor expanded their product or web surface area. Monitoring has been automatically initialized.",
-                  changeUrl,
-                }).catch((err) => console.warn("[Sitemap Sync Email Alert Error]:", err));
-              }
-
-              if (tracker.user.webhookUrl) {
-                await dispatchWebhookAlert(tracker.user.webhookUrl, {
-                  competitorName: domain.name,
-                  domain: domain.canonicalDomain,
-                  changeTitle,
-                  changeType: changeCategory,
-                  impact: changeImpact,
-                  aiExplanation: diffSummary,
-                  whyItMatters: "Competitor expanded their product or web surface area. Monitoring has been automatically initialized.",
-                  changeUrl,
-                }).catch((err) => console.warn("[Sitemap Sync Webhook Alert Error]:", err));
-              }
-            }
           }
         }
       } catch {

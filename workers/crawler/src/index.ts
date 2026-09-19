@@ -117,9 +117,19 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
   // 3. Compute noise-filtered diff
   const diff = computeFilteredDiff(job.previousText, result.cleanText);
 
-  // 4. Run Gemini AI Motive Analysis if meaningful change detected
+  // Part 1.3: Visual confirmation gate
+  // If visual comparison was executed and determined changes are visually near-identical (<0.8%), suppress change
+  const passesVisualGate =
+    !result.visualDiff || result.visualDiff.isVisuallyChanged;
+  const isActualMeaningfulChange = Boolean(
+    diff.hasMeaningfulChange &&
+      job.previousHash &&
+      passesVisualGate,
+  );
+
+  // 4. Run Gemini AI Motive Analysis ONLY if both text and visual confirmation gates pass
   let aiOutput = null;
-  if (diff.hasMeaningfulChange && diff.addedLines.length > 0 && job.previousHash) {
+  if (isActualMeaningfulChange && diff.addedLines.length > 0) {
     aiOutput = await runGeminiMotiveAnalysis(
       job,
       diff.addedLines,
@@ -148,13 +158,17 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
         sha256Hash: result.sha256Hash,
         httpStatus: result.httpStatus,
         screenshotUrl,
-        hasMeaningfulChange: diff.hasMeaningfulChange,
+        hasMeaningfulChange: isActualMeaningfulChange,
         diff: {
           addedLines: diff.addedLines,
           removedLines: diff.removedLines,
           jaccardSimilarity: diff.jaccardSimilarity,
           isHighIntent: diff.isHighIntent,
+          suppressionReason: !passesVisualGate
+            ? `Visually near-identical (${result.visualDiff?.visualDiffPercentage}% delta)`
+            : diff.suppressionReason,
         },
+        visualDiff: result.visualDiff,
         aiOutput,
       }),
     });

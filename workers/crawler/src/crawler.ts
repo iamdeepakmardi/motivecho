@@ -12,12 +12,22 @@ export interface CrawlResult {
   screenshotBuffer?: Uint8Array | ArrayBuffer;
   httpStatus: number;
   usedBrowser: boolean;
+  visualDiff?: {
+    visualDiffPercentage: number;
+    isVisuallyChanged: boolean;
+  };
 }
 
 export async function captureScreenshot(
   url: string,
   env: Env,
-): Promise<{ screenshotBuffer: Uint8Array | ArrayBuffer; rawHtml?: string }> {
+  options?: { previousScreenshotUrl?: string | null },
+): Promise<{
+  screenshotBuffer: Uint8Array | ArrayBuffer;
+  rawHtml?: string;
+  visibleText?: string;
+  visualDiff?: { visualDiffPercentage: number; isVisuallyChanged: boolean };
+}> {
   if (!env.BROWSER) throw new Error("BROWSER binding not configured");
   let browser;
   try {
@@ -57,11 +67,14 @@ export async function captureScreenshot(
 
     const captureResult = await prepareAndCaptureScreenshot(page, {
       fullPage: true,
+      previousScreenshotUrl: options?.previousScreenshotUrl,
     });
 
     return {
       screenshotBuffer: captureResult.screenshotBuffer,
       rawHtml: captureResult.rawHtml,
+      visibleText: captureResult.visibleText,
+      visualDiff: captureResult.visualDiff,
     };
   } finally {
     if (page) {
@@ -183,11 +196,14 @@ export async function executeCrawl(
   // Normalize content using unified edge-safe normalizer — identical logic to
   // src/lib/services/crawler/normalizer.ts so both produce the same SHA-256.
   const normalized = await normalizeHtml(rawHtml);
-  const cleanText = normalized.cleanText;
-  const sha256Hash = normalized.sha256Hash;
+  let cleanText = normalized.cleanText;
+  let sha256Hash = normalized.sha256Hash;
 
   // Phase 2: Diff-First - ONLY capture screenshot if hash changed (or initial crawl) AND browser is available
   let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
+  let visualDiff:
+    | { visualDiffPercentage: number; isVisuallyChanged: boolean }
+    | undefined = undefined;
   let usedBrowser = false;
 
   const isChangedOrInitial =
@@ -195,10 +211,16 @@ export async function executeCrawl(
   if (isChangedOrInitial && captureScreenshotIfChanged && env.BROWSER) {
     try {
       usedBrowser = true;
-      const capture = await captureScreenshot(job.url, env);
+      const capture = await captureScreenshot(job.url, env, {
+        previousScreenshotUrl: job.previousScreenshotUrl,
+      });
       screenshotBuffer = capture.screenshotBuffer;
+      visualDiff = capture.visualDiff;
       if (capture.rawHtml && capture.rawHtml.length > rawHtml.length) {
         rawHtml = capture.rawHtml;
+      }
+      if (capture.visibleText && capture.visibleText.length > 50) {
+        cleanText = capture.visibleText;
       }
     } catch (bErr) {
       console.warn("[Crawler] Browser screenshot capture notice:", bErr);
@@ -212,5 +234,6 @@ export async function executeCrawl(
     screenshotBuffer,
     httpStatus,
     usedBrowser,
+    visualDiff,
   };
 }
