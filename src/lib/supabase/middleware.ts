@@ -6,6 +6,32 @@ export async function updateSession(request: NextRequest) {
     request,
   });
 
+  // Check if incoming request has OAuth/OTP callback parameters on a non-callback route
+  // (e.g. when Supabase falls back to Site URL "/" or user lands on another page with auth code)
+  const hasAuthCode =
+    request.nextUrl.searchParams.has("code") ||
+    request.nextUrl.searchParams.has("token_hash");
+
+  if (hasAuthCode && !request.nextUrl.pathname.startsWith("/auth/callback")) {
+    const callbackUrl = request.nextUrl.clone();
+    callbackUrl.pathname = "/auth/callback";
+    return NextResponse.redirect(callbackUrl);
+  }
+
+  const hasAuthError =
+    request.nextUrl.searchParams.has("error") ||
+    request.nextUrl.searchParams.has("error_description");
+
+  if (
+    hasAuthError &&
+    !request.nextUrl.pathname.startsWith("/login") &&
+    !request.nextUrl.pathname.startsWith("/auth/callback")
+  ) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    return NextResponse.redirect(loginUrl);
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
