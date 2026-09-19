@@ -41,11 +41,10 @@ describe("enrollMultipleDomainsForUser (Batch Onboarding)", () => {
   });
 
   it("enforces plan quota atomically for batch additions", async () => {
-    // User is on free plan (maxAllowed: 2) and already tracking 1 competitor
-    vi.mocked(prisma.user.findUnique).mockResolvedValue({ plan: "free" } as any);
-    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(1);
+    // User already tracks 19 competitors (limit is 20)
+    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(19);
 
-    // Trying to add 2 more domains (1 + 2 = 3 > 2) should throw
+    // Trying to add 2 more domains (19 + 2 = 21 > 20) should throw
     await expect(
       enrollMultipleDomainsForUser({
         userId: "user-123",
@@ -54,11 +53,10 @@ describe("enrollMultipleDomainsForUser (Batch Onboarding)", () => {
           { rawDomain: "paddle.com" },
         ],
       }),
-    ).rejects.toThrow("Plan limit would be exceeded");
+    ).rejects.toThrow("Competitor limit would be exceeded");
   });
 
-  it("allows enrolling 2 domains on free plan when current count is 0", async () => {
-    vi.mocked(prisma.user.findUnique).mockResolvedValue({ plan: "free" } as any);
+  it("allows enrolling domains when within plan quota", async () => {
     vi.mocked(prisma.trackedDomain.count).mockResolvedValue(0);
     vi.mocked(prisma.trackedDomain.findMany).mockResolvedValue([]);
 

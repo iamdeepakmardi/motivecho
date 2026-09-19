@@ -124,7 +124,7 @@ export async function GET(request: Request) {
               id: user.id,
               email: userEmail || `${user.id}@user.motivecho.internal`,
               name: fullName,
-              plan: "free",
+              plan: "pro",
             },
           });
         }

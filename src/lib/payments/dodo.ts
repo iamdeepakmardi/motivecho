@@ -27,30 +27,29 @@ export function getDodoClient(): DodoPayments {
 
 export const dodo = getDodoClient();
 
+import {
+  MAX_COMPETITORS_PER_ACCOUNT,
+  MAX_SURFACES_PER_COMPETITOR,
+} from "@/lib/constants/quotas";
+
 export const PRO_PLAN_CONFIG = {
   productId:
     process.env.NEXT_PUBLIC_DODO_PRODUCT_ID ||
     process.env.DODO_PAYMENTS_PRODUCT_ID ||
     "pdt_pro_radar_vault",
-  name: "Pro",
+  name: "Pro Intelligence",
   priceUsd: 39,
   billingInterval: "month",
-  maxCompetitors: 25,
+  maxCompetitors: MAX_COMPETITORS_PER_ACCOUNT,
+  maxSurfacesPerCompetitor: MAX_SURFACES_PER_COMPETITOR,
 };
 
 export const PRICING_TIERS = {
-  free: {
-    name: "Scout",
-    priceUsd: 0,
-    maxDomains: 2,
-    frequency: "Daily automated crawls",
-    history: "30-day",
-    target: "Indie founders & solo operators",
-  },
   pro: {
-    name: "Pro",
+    name: "Pro Intelligence",
     priceUsd: 39,
-    maxDomains: 25,
+    maxDomains: MAX_COMPETITORS_PER_ACCOUNT,
+    maxSurfacesPerCompetitor: MAX_SURFACES_PER_COMPETITOR,
     frequency: "Hourly automated crawls",
     history: "Unlimited",
     target: "Sales leaders & scaling SaaS teams",

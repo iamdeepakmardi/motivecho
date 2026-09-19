@@ -80,37 +80,59 @@ describe("isUsefulRoute", () => {
     expect(isUsefulRoute("/auth/callback")).toBe(false);
     expect(isUsefulRoute("/blog/page/2")).toBe(false);
   });
+
+  it("filters out technical documentation, API references, and developer portals", () => {
+    expect(isUsefulRoute("/docs")).toBe(false);
+    expect(isUsefulRoute("/docs/api/endpoints")).toBe(false);
+    expect(isUsefulRoute("/documentation/getting-started")).toBe(false);
+    expect(isUsefulRoute("/api-reference/v1")).toBe(false);
+    expect(isUsefulRoute("/developers/guides")).toBe(false);
+    expect(isUsefulRoute("/apidocs")).toBe(false);
+    expect(isUsefulRoute("/swagger/v2")).toBe(false);
+    expect(isUsefulRoute("/sdk/node")).toBe(false);
+  });
 });
 
 describe("inferPageCategory", () => {
   it("categorizes pricing paths", () => {
     const res = inferPageCategory("/pricing");
     expect(res.pageType).toBe("pricing");
-    expect(res.priority).toBeGreaterThanOrEqual(95);
+    expect(res.priority).toBe(98);
     expect(res.isRecommended).toBe(true);
 
     expect(inferPageCategory("/plans").pageType).toBe("pricing");
     expect(inferPageCategory("/pricing-enterprise").pageType).toBe("pricing");
   });
 
-  it("categorizes changelog paths", () => {
-    const res = inferPageCategory("/changelog");
-    expect(res.pageType).toBe("changelog");
-    expect(res.isRecommended).toBe(true);
+  it("categorizes changelog hubs vs changelog leaves", () => {
+    const hubRes = inferPageCategory("/changelog");
+    expect(hubRes.pageType).toBe("changelog_hub");
+    expect(hubRes.priority).toBe(95);
+    expect(hubRes.isRecommended).toBe(true);
 
-    expect(inferPageCategory("/releases").pageType).toBe("changelog");
-    expect(inferPageCategory("/whats-new").pageType).toBe("changelog");
+    expect(inferPageCategory("/releases").pageType).toBe("changelog_hub");
+    expect(inferPageCategory("/whats-new").pageType).toBe("changelog_hub");
+
+    // Leaf entries
+    const leafRes = inferPageCategory("/changelog/2026-03-01-new-feature");
+    expect(leafRes.pageType).toBe("changelog_leaf");
+    expect(leafRes.priority).toBe(35);
+    expect(leafRes.isRecommended).toBe(false);
+
+    expect(inferPageCategory("/releases/2025-12").pageType).toBe("changelog_leaf");
   });
 
   it("categorizes homepage", () => {
     const res = inferPageCategory("/");
     expect(res.pageType).toBe("homepage");
+    expect(res.priority).toBe(90);
     expect(res.isRecommended).toBe(true);
   });
 
   it("categorizes product and features", () => {
     const res = inferPageCategory("/features/monitoring");
     expect(res.pageType).toBe("features");
+    expect(res.priority).toBe(82);
     expect(res.isRecommended).toBe(false);
 
     expect(inferPageCategory("/solutions/enterprise").pageType).toBe("features");
@@ -119,13 +141,21 @@ describe("inferPageCategory", () => {
   it("categorizes compare pages", () => {
     const res = inferPageCategory("/compare/stripe-vs-paddle");
     expect(res.pageType).toBe("compare");
+    expect(res.priority).toBe(75);
   });
 
   it("categorizes security and compliance", () => {
     const res = inferPageCategory("/security");
     expect(res.pageType).toBe("security");
+    expect(res.priority).toBe(85);
 
     expect(inferPageCategory("/trust").pageType).toBe("security");
+  });
+
+  it("categorizes blog and content", () => {
+    const res = inferPageCategory("/blog/how-we-built-radar");
+    expect(res.pageType).toBe("content");
+    expect(res.priority).toBe(30);
   });
 });
 

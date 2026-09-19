@@ -241,7 +241,10 @@ export function AddCompetitorModal({
       case "pricing":
         return "bg-emerald-50 text-emerald-700 border-emerald-200";
       case "changelog":
+      case "changelog_hub":
         return "bg-purple-50 text-purple-700 border-purple-200";
+      case "changelog_leaf":
+        return "bg-purple-50/70 text-purple-600 border-purple-200/60";
       case "homepage":
         return "bg-blue-50 text-blue-700 border-blue-200";
       case "features":

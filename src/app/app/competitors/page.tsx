@@ -17,6 +17,7 @@ export default async function CompetitorsPage() {
       domain: {
         include: {
           pages: {
+            where: { isDiscovered: false },
             select: {
               id: true,
               url: true,

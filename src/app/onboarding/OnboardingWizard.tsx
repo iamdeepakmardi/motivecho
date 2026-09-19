@@ -425,7 +425,7 @@ export function OnboardingWizard({
             Competitor Quota Reached
           </h2>
           <p className="text-xs text-neutral-600 leading-relaxed">
-            You are currently tracking <strong className="text-neutral-900">{activeCount} / {maxAllowed}</strong> competitors on your {plan} plan.
+            You are currently tracking <strong className="text-neutral-900">{activeCount} / {maxAllowed}</strong> competitors on your account.
           </p>
           <div className="pt-2 flex flex-col gap-2">
             <Link
@@ -435,14 +435,6 @@ export function OnboardingWizard({
               <span>Go to Intelligence Dashboard</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
-            {plan === "free" && (
-              <Link
-                href="/app/settings"
-                className="w-full flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white text-neutral-800 px-4 py-2 text-xs font-semibold hover:bg-neutral-50 transition-all cursor-pointer"
-              >
-                <span>Upgrade to Pro for 25 Competitors</span>
-              </Link>
-            )}
           </div>
         </div>
       </div>
@@ -612,10 +604,10 @@ export function OnboardingWizard({
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-700 hover:text-neutral-900 px-3 py-1.5 rounded-lg border border-neutral-200 bg-neutral-50/50 hover:bg-neutral-100 transition-colors cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span>Add 2nd Competitor (Free Quota: 2 Domains)</span>
+                      <span>Add 2nd Competitor</span>
                     </button>
                     <span className="text-[11px] text-neutral-400 font-mono">
-                      Max 2 on Free Plan
+                      {remainingSlots} slots remaining
                     </span>
                   </div>
                 )

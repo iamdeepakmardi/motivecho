@@ -1,5 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { canonicalizeDomain, formatDomainName, getStandardPageUrl } from "@/lib/utils/canonicalize";
+import {
+  MAX_COMPETITORS_PER_ACCOUNT,
+  MAX_SURFACES_PER_COMPETITOR,
+  CRAWL_FREQUENCY,
+  HUB_PAGE_TYPES,
+  getActiveSurfaceCrawlFrequency,
+} from "@/lib/constants/quotas";
+import { triggerWorkerCrawl } from "@/lib/services/pages";
 
 export interface PageSelection {
   url: string;
@@ -56,17 +64,20 @@ export async function enrollDomainForUser({
   }
 
   // 1. Determine user's active monitoring pages vs. full Vault sitemap catalog
-  const userActivePages: PageSelection[] =
+  const rawActivePages: PageSelection[] =
     selectedPages && selectedPages.length > 0
       ? selectedPages
       : pages && pages.length > 0
         ? pages
-        : (pageTypes && pageTypes.length > 0 ? pageTypes : ["pricing", "changelog", "homepage"]).map(
+        : (pageTypes && pageTypes.length > 0 ? pageTypes : ["pricing", "changelog_hub", "homepage"]).map(
             (type) => ({
-              url: getStandardPageUrl(canonical, type),
+              url: getStandardPageUrl(canonical, type === "changelog_hub" ? "changelog" : type),
               pageType: type,
             }),
           );
+
+  // Enforce surface quota at add time (cap active surfaces at MAX_SURFACES_PER_COMPETITOR)
+  const userActivePages = rawActivePages.slice(0, MAX_SURFACES_PER_COMPETITOR);
 
   // Combine user selections with all discovered sitemap pages into full Vault catalog
   const catalogMap = new Map<string, PageSelection>();
@@ -87,20 +98,14 @@ export async function enrollDomainForUser({
   const activeUrlsSet = new Set(userActivePages.map((p) => p.url));
   const userActivePageTypes = Array.from(new Set(userActivePages.map((p) => p.pageType)));
 
-  // 2. Quota Enforcement: Check user plan limits
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { plan: true },
-  });
-
+  // 2. Quota Enforcement: Check account competitor limits
   const activeTrackedCount = await prisma.trackedDomain.count({
     where: { userId, removedAt: null },
   });
 
-  const maxAllowed = user?.plan === "pro" ? 25 : 2;
-  if (activeTrackedCount >= maxAllowed) {
+  if (activeTrackedCount >= MAX_COMPETITORS_PER_ACCOUNT) {
     throw new Error(
-      `Plan limit reached (${activeTrackedCount}/${maxAllowed} competitors). Upgrade to Pro to track up to 25 competitors with hourly crawls.`,
+      `Competitor limit reached (${activeTrackedCount}/${MAX_COMPETITORS_PER_ACCOUNT}). You cannot track more than ${MAX_COMPETITORS_PER_ACCOUNT} competitors on your plan.`,
     );
   }
 
@@ -145,6 +150,12 @@ export async function enrollDomainForUser({
 
     if (existingTracking) {
       if (existingTracking.removedAt) {
+        // Enforce quota before restoring soft-deleted tracking
+        if (activeTrackedCount >= MAX_COMPETITORS_PER_ACCOUNT) {
+          throw new Error(
+            `Competitor limit reached (${activeTrackedCount}/${MAX_COMPETITORS_PER_ACCOUNT}). Cannot restore competitor.`,
+          );
+        }
         // Restore soft-deleted tracking
         await prisma.trackedDomain.update({
           where: { id: existingTracking.id },
@@ -179,7 +190,7 @@ export async function enrollDomainForUser({
             domainId: domain.id,
             url: pageItem.url,
             pageType: pageItem.pageType,
-            crawlFrequency: isActive && user?.plan === "pro" ? 60 : 1440,
+            crawlFrequency: isActive ? getActiveSurfaceCrawlFrequency(pageItem.pageType) : CRAWL_FREQUENCY.DAILY,
             isDiscovered: !isActive,
           },
         });
@@ -218,7 +229,7 @@ export async function enrollDomainForUser({
             return {
               url: item.url,
               pageType: item.pageType,
-              crawlFrequency: isActive && user?.plan === "pro" ? 60 : 1440,
+              crawlFrequency: isActive ? getActiveSurfaceCrawlFrequency(item.pageType) : CRAWL_FREQUENCY.DAILY,
               isDiscovered: !isActive,
             };
           }),
@@ -248,8 +259,23 @@ export async function enrollDomainForUser({
     }
   }
 
-  // Recalculate crawl frequencies across all pages for this domain
-  await recalculateDomainCrawlFrequency(domain.id);
+  // Ensure active monitored pages have tiered crawl frequency (60m hubs, 360m secondary)
+  await prisma.page.updateMany({
+    where: {
+      domainId: domain.id,
+      isDiscovered: false,
+      pageType: { in: Array.from(HUB_PAGE_TYPES) },
+    },
+    data: { crawlFrequency: CRAWL_FREQUENCY.HOURLY },
+  });
+  await prisma.page.updateMany({
+    where: {
+      domainId: domain.id,
+      isDiscovered: false,
+      pageType: { notIn: Array.from(HUB_PAGE_TYPES) },
+    },
+    data: { crawlFrequency: CRAWL_FREQUENCY.SIX_HOURLY },
+  });
 
   return {
     success: true,
@@ -275,19 +301,13 @@ export async function enrollMultipleDomainsForUser({
   }
 
   // Quota enforcement across the entire batch
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { plan: true },
-  });
-
   const activeTrackedCount = await prisma.trackedDomain.count({
     where: { userId, removedAt: null },
   });
 
-  const maxAllowed = user?.plan === "pro" ? 25 : 2;
-  if (activeTrackedCount + items.length > maxAllowed) {
+  if (activeTrackedCount + items.length > MAX_COMPETITORS_PER_ACCOUNT) {
     throw new Error(
-      `Plan limit would be exceeded. You currently track ${activeTrackedCount}/${maxAllowed} competitors and cannot add ${items.length} more. Upgrade to Pro to track up to 25 competitors.`,
+      `Competitor limit would be exceeded. You currently track ${activeTrackedCount}/${MAX_COMPETITORS_PER_ACCOUNT} competitors and cannot add ${items.length} more.`,
     );
   }
 
@@ -343,73 +363,30 @@ export async function untrackDomainForUser(userId: string, domainId: string) {
   });
 
   if (activeTrackers === 0) {
-    // Freeze crawling schedule, but preserve all historical snapshots
+    // Freeze crawling schedule, but preserve all historical snapshots in Vault
     await prisma.domain.update({
       where: { id: domainId },
       data: { crawlStatus: "paused" },
     });
   } else {
-    // Recalculate frequencies
-    await recalculateDomainCrawlFrequency(domainId);
+    // Maintain tiered crawl frequencies for remaining trackers (60m hubs, 360m secondary)
+    await prisma.page.updateMany({
+      where: {
+        domainId,
+        isDiscovered: false,
+        pageType: { in: Array.from(HUB_PAGE_TYPES) },
+      },
+      data: { crawlFrequency: CRAWL_FREQUENCY.HOURLY },
+    });
+    await prisma.page.updateMany({
+      where: {
+        domainId,
+        isDiscovered: false,
+        pageType: { notIn: Array.from(HUB_PAGE_TYPES) },
+      },
+      data: { crawlFrequency: CRAWL_FREQUENCY.SIX_HOURLY },
+    });
   }
 
   return { success: true };
-}
-
-async function recalculateDomainCrawlFrequency(domainId: string) {
-  const activeTrackers = await prisma.trackedDomain.findMany({
-    where: { domainId, removedAt: null },
-    include: {
-      user: {
-        select: { plan: true },
-      },
-    },
-  });
-
-  // If any tracker is pro, crawl hourly (60m). Otherwise daily (1440m).
-  const hasPro = activeTrackers.some((t) => t.user.plan === "pro");
-  const freq = hasPro ? 60 : 1440;
-
-  await prisma.page.updateMany({
-    where: { domainId },
-    data: { crawlFrequency: freq },
-  });
-}
-
-async function triggerWorkerCrawl(params: {
-  domainId: string;
-  canonicalDomain: string;
-  domainName: string;
-  pageId: string;
-  url: string;
-  pageType: string;
-  previousHash?: string | null;
-  previousText?: string | null;
-  previousScreenshotUrl?: string | null;
-}) {
-  const crawlerUrl =
-    process.env.INTERNAL_CRAWLER_URL ||
-    "https://motivecho-crawler.deepakmardi22.workers.dev";
-  const secret = process.env.INTERNAL_API_SECRET;
-
-  await fetch(`${crawlerUrl}/crawl`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${secret || ""}`,
-    },
-    body: JSON.stringify({
-      jobId: `crawl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      domainId: params.domainId,
-      canonicalDomain: params.canonicalDomain,
-      domainName: params.domainName,
-      pageId: params.pageId,
-      url: params.url,
-      pageType: params.pageType,
-      previousHash: params.previousHash || undefined,
-      previousText: params.previousText || undefined,
-      previousScreenshotUrl: params.previousScreenshotUrl || undefined,
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
 }

@@ -35,29 +35,29 @@ export function Hero() {
               href="/signup"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg border border-black bg-black px-6 py-3 text-sm font-medium text-white shadow-sm transition-all hover:bg-neutral-800 hover:ring-4 hover:ring-neutral-200"
             >
-              <span>Start Tracking Free</span>
+              <span>Start Tracking Competitors</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
             <a
-              href="#how-it-works"
+              href="#pricing"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-6 py-3 text-sm font-medium text-neutral-800 shadow-sm transition-all hover:border-neutral-400 hover:ring-4 hover:ring-neutral-100"
             >
-              <span>See How It Works</span>
+              <span>View Pricing ($39/mo)</span>
             </a>
           </div>
 
           <div className="mt-5 flex items-center justify-center gap-6 text-xs text-neutral-500">
             <span className="flex items-center gap-1.5">
               <Check className="h-3.5 w-3.5 text-emerald-600" />
-              2 Competitors Free
+              20 Competitors Tracked
             </span>
             <span className="flex items-center gap-1.5">
               <Check className="h-3.5 w-3.5 text-emerald-600" />
-              Automated Daily Crawls
+              Hourly Automated Crawls
             </span>
             <span className="flex items-center gap-1.5">
               <Check className="h-3.5 w-3.5 text-emerald-600" />
-              Zero Noise Alerts
+              AI Sales Counter-Scripts
             </span>
           </div>
         </div>

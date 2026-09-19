@@ -89,7 +89,7 @@ export const getUserProfile = cache(
             id: userId,
             email: userEmail,
             name: name || null,
-            plan: "free",
+            plan: "pro",
           },
         });
       }
@@ -101,7 +101,7 @@ export const getUserProfile = cache(
         id: userId,
         email: email || `${userId}@user.motivecho.internal`,
         name: name || null,
-        plan: "free",
+        plan: "pro",
         subscriptionStatus: "none",
         dodoCustomerId: null,
         dodoSubscriptionId: null,

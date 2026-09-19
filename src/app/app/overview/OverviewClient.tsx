@@ -90,19 +90,16 @@ export function OverviewClient({
                 {trackedCount}
               </span>
               <span className="text-xs text-neutral-500 font-medium">
-                / {maxAllowed} {userPlan === "pro" ? "Pro" : "Free"}
+                / {maxAllowed} Competitors
               </span>
             </div>
             <div className="mt-3 text-xs text-neutral-600">
-              {trackedCount >= maxAllowed && userPlan === "free" ? (
-                <Link
-                  href="/app/settings"
-                  className="font-semibold text-purple-700 hover:underline"
-                >
-                  Quota reached. Upgrade to Pro for 25 &rarr;
-                </Link>
+              {trackedCount >= maxAllowed ? (
+                <span className="font-semibold text-amber-700">
+                  Account limit reached ({trackedCount}/{maxAllowed})
+                </span>
               ) : (
-                <span>Continuous crawler active</span>
+                <span>Continuous hourly crawling active</span>
               )}
             </div>
           </div>

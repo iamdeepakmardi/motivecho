@@ -132,7 +132,7 @@ export default function SignupPage() {
           Start tracking competitors
         </h2>
         <p className="mt-2 text-sm text-neutral-600">
-          Free 2-competitor automated radar. No credit card required.
+          Autonomous competitive intelligence with hourly headless crawling.
         </p>
       </div>
 
@@ -236,7 +236,7 @@ export default function SignupPage() {
                 </>
               ) : (
                 <>
-                  <span>Create Free Account</span>
+                  <span>Create Account</span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}

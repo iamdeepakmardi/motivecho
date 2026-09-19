@@ -27,6 +27,9 @@ export interface DiscoveryResult {
 /**
  * High-value path patterns prioritized for competitive intelligence
  */
+/**
+ * High-value path patterns prioritized for competitive intelligence
+ */
 const HIGH_VALUE_PATTERNS = [
   /pricing/i,
   /plans/i,
@@ -48,8 +51,6 @@ const HIGH_VALUE_PATTERNS = [
   /compare/i,
   /versus/i,
   /alternatives/i,
-  /docs/i,
-  /api/i,
 ];
 
 /**
@@ -68,7 +69,7 @@ export function extractUrlsFromXml(xmlText: string): string[] {
 }
 
 /**
- * Filters out static assets, CMS pagination, and internal utility routes
+ * Filters out static assets, CMS pagination, internal utility routes, and technical documentation
  */
 export function isUsefulRoute(pathname: string): boolean {
   const p = pathname.toLowerCase();
@@ -94,6 +95,28 @@ export function isUsefulRoute(pathname: string): boolean {
     return false;
   }
 
+  // Filter out technical documentation, API references, swagger, and developer portals
+  if (
+    p.startsWith("/docs") ||
+    p.includes("/docs/") ||
+    p.startsWith("/documentation") ||
+    p.includes("/documentation/") ||
+    p.startsWith("/api-reference") ||
+    p.includes("/api-reference/") ||
+    p.startsWith("/developers") ||
+    p.includes("/developers/") ||
+    p.startsWith("/apidocs") ||
+    p.includes("/apidocs/") ||
+    p.startsWith("/swagger") ||
+    p.includes("/swagger/") ||
+    p.startsWith("/redoc") ||
+    p.includes("/redoc/") ||
+    p.startsWith("/sdk") ||
+    p.includes("/sdk/")
+  ) {
+    return false;
+  }
+
   // Filter out user authentication endpoints
   if (
     p.includes("/login") ||
@@ -112,7 +135,8 @@ export function isUsefulRoute(pathname: string): boolean {
 }
 
 /**
- * Infers category, label, priority score, and default recommendation for a given URL path
+ * Infers category, label, priority score, and default recommendation for a given URL path.
+ * Note: Documentation pages are completely filtered out in isUsefulRoute.
  */
 export function inferPageCategory(pathname: string): {
   pageType: string;
@@ -120,13 +144,13 @@ export function inferPageCategory(pathname: string): {
   priority: number;
   isRecommended: boolean;
 } {
-  const p = pathname.toLowerCase();
+  const p = pathname.toLowerCase().replace(/\/$/, "") || "/";
 
-  if (p === "/" || p === "") {
+  if (p === "/") {
     return {
       pageType: "homepage",
       label: "Homepage & Core Messaging",
-      priority: 85,
+      priority: 90,
       isRecommended: true,
     };
   }
@@ -140,12 +164,28 @@ export function inferPageCategory(pathname: string): {
     };
   }
 
-  if (/changelog|releases|whats-new|updates/i.test(p)) {
+  // Exact changelog hubs vs individual leaf entries
+  const isChangelogHub =
+    p === "/changelog" ||
+    p === "/releases" ||
+    p === "/whats-new" ||
+    p === "/updates";
+
+  if (isChangelogHub) {
     return {
-      pageType: "changelog",
+      pageType: "changelog_hub",
       label: "Product Changelog",
       priority: 95,
       isRecommended: true,
+    };
+  }
+
+  if (/changelog|releases|whats-new|updates/i.test(p)) {
+    return {
+      pageType: "changelog_leaf",
+      label: "Changelog Entry",
+      priority: 35,
+      isRecommended: false,
     };
   }
 
@@ -153,7 +193,16 @@ export function inferPageCategory(pathname: string): {
     return {
       pageType: "compare",
       label: "Competitor Comparison",
-      priority: 88,
+      priority: 75,
+      isRecommended: false,
+    };
+  }
+
+  if (/security|trust|compliance|privacy|terms/i.test(p)) {
+    return {
+      pageType: "security",
+      label: "Security & Trust",
+      priority: 85,
       isRecommended: false,
     };
   }
@@ -167,28 +216,10 @@ export function inferPageCategory(pathname: string): {
     };
   }
 
-  if (/security|trust|compliance|privacy|terms/i.test(p)) {
-    return {
-      pageType: "security",
-      label: "Security & Trust",
-      priority: 75,
-      isRecommended: false,
-    };
-  }
-
-  if (/docs|api|developers/i.test(p)) {
-    return {
-      pageType: "docs",
-      label: "Documentation & API",
-      priority: 65,
-      isRecommended: false,
-    };
-  }
-
   return {
     pageType: "content",
     label: "Web Surface",
-    priority: 50,
+    priority: 30,
     isRecommended: false,
   };
 }
@@ -394,9 +425,9 @@ export async function discoverSitemapAndPages(
         }
       }
 
-      // Follow up to 2 sub-sitemaps (prioritizing pages/main sitemaps)
+      // Follow up to 2 sub-sitemaps (prioritizing pages/main sitemaps, excluding docs/blog)
       const targetSubSitemaps = subSitemaps
-        .filter((s) => !/post|blog|image|tag|category/i.test(s))
+        .filter((s) => !/post|blog|image|tag|category|docs|api|developer/i.test(s))
         .slice(0, 2);
 
       for (const subUrl of targetSubSitemaps) {
@@ -483,8 +514,8 @@ export async function discoverSitemapAndPages(
 
   // Ensure standard high-intent routes are suggested if missing
   const commonSurfaces = [
-    { path: "/pricing", type: "pricing", label: "Pricing & Plans" },
-    { path: "/changelog", type: "changelog", label: "Product Changelog" },
+    { path: "/pricing", type: "pricing", label: "Pricing & Plans", priority: 98 },
+    { path: "/changelog", type: "changelog_hub", label: "Product Changelog", priority: 95 },
   ];
 
   for (const surface of commonSurfaces) {
@@ -494,7 +525,7 @@ export async function discoverSitemapAndPages(
         path: surface.path,
         pageType: surface.type,
         label: surface.label,
-        priority: surface.type === "pricing" ? 95 : 90,
+        priority: surface.priority,
         isRecommended: true,
       });
     }
@@ -555,7 +586,15 @@ export async function syncDomainSitemap(domainId: string): Promise<{
     where: { id: domainId },
     include: {
       pages: {
-        select: { url: true, pageType: true },
+        select: {
+          id: true,
+          url: true,
+          pageType: true,
+          isDiscovered: true,
+          _count: {
+            select: { snapshots: true },
+          },
+        },
       },
       trackedBy: {
         where: { removedAt: null },
@@ -596,10 +635,28 @@ export async function syncDomainSitemap(domainId: string): Promise<{
       return { domainId, newPagesCount: 0, newPages: [] };
     }
 
+    // Politeness check: send If-Modified-Since if last sync timestamp exists
+    const headers: Record<string, string> = {
+      "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)",
+      Accept: "text/xml,application/xml,application/xhtml+xml,text/html;q=0.9",
+    };
+    if (domain.lastSitemapSyncAt) {
+      headers["If-Modified-Since"] = domain.lastSitemapSyncAt.toUTCString();
+    }
+
     const res = await fetch(sitemapUrl, {
-      headers: { "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)" },
+      headers,
       signal: AbortSignal.timeout(10000),
     });
+
+    if (res.status === 304) {
+      // 304 Not Modified: Sitemap unchanged, skip re-parsing
+      await prisma.domain.update({
+        where: { id: domainId },
+        data: { lastSitemapSyncAt: new Date() },
+      });
+      return { domainId, newPagesCount: 0, newPages: [] };
+    }
 
     if (!res.ok) {
       await prisma.domain.update({
@@ -611,36 +668,71 @@ export async function syncDomainSitemap(domainId: string): Promise<{
 
     const xml = await res.text();
     const liveUrls = extractUrlsFromXml(xml);
+    // Hard ceiling of 2,000 URLs per domain to prevent catalog explosion
+    const cappedUrls = liveUrls.slice(0, 2000);
 
-    for (const rawUrl of liveUrls) {
+    const liveNormalizedSet = new Set<string>();
+    const pagesToInsert: Array<{
+      domainId: string;
+      url: string;
+      pageType: string;
+      crawlFrequency: number;
+      isDiscovered: boolean;
+    }> = [];
+
+    for (const rawUrl of cappedUrls) {
       try {
         const parsed = new URL(rawUrl);
         const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
         if (host === domain.canonicalDomain || host.endsWith(`.${domain.canonicalDomain}`)) {
           const path = parsed.pathname.replace(/\/$/, "") || "/";
-          const normalizedUrl = `${parsed.protocol}//${parsed.hostname}${path}`;
+          if (isUsefulRoute(path)) {
+            const normalizedUrl = `${parsed.protocol}//${parsed.hostname}${path}`;
+            liveNormalizedSet.add(normalizedUrl);
 
-          // Check if page is new and useful
-          if (!existingUrls.has(normalizedUrl) && isUsefulRoute(path)) {
-            const cat = inferPageCategory(path);
-
-            // Register new Page in database
-            const createdPage = await prisma.page.create({
-              data: {
+            // Register net-new pages in the Radar Vault Catalog (isDiscovered: true)
+            if (!existingUrls.has(normalizedUrl)) {
+              existingUrls.add(normalizedUrl);
+              const cat = inferPageCategory(path);
+              pagesToInsert.push({
                 domainId: domain.id,
                 url: normalizedUrl,
                 pageType: cat.pageType,
                 crawlFrequency: 1440,
                 isDiscovered: true,
-              },
-            });
-
-            existingUrls.add(normalizedUrl);
-            newPagesAdded.push(normalizedUrl);
+              });
+              newPagesAdded.push(normalizedUrl);
+            }
           }
         }
       } catch {
         // ignore malformed URLs in sitemap
+      }
+    }
+
+    // Bulk store discovered catalog pages
+    if (pagesToInsert.length > 0) {
+      await prisma.page.createMany({
+        data: pagesToInsert,
+        skipDuplicates: true,
+      });
+    }
+
+    // Catalog Staleness & Decay Tracking:
+    // Prune dead catalog URLs (isDiscovered: true with 0 snapshots) missing from current sitemap.
+    // Active monitored surfaces (isDiscovered: false) and surfaces with snapshots are permanently preserved.
+    if (liveNormalizedSet.size > 0) {
+      const deadPages = domain.pages.filter(
+        (p) => p.isDiscovered && p._count.snapshots === 0 && !liveNormalizedSet.has(p.url),
+      );
+
+      if (deadPages.length > 0) {
+        const deadIds = deadPages.map((p) => p.id);
+        await prisma.page.deleteMany({
+          where: {
+            id: { in: deadIds },
+          },
+        });
       }
     }
   } catch (err) {

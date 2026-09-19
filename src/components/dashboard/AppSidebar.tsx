@@ -111,8 +111,8 @@ export function AppSidebar({ userEmail, plan }: { userEmail: string; plan: strin
             <p className="text-xs font-semibold text-neutral-900 truncate">
               {userEmail}
             </p>
-            <p className="text-[11px] text-neutral-500 capitalize">
-              {plan === "pro" ? "Pro Plan" : "Free Scout Plan"}
+            <p className="text-[11px] text-neutral-500">
+              Pro Plan
             </p>
           </div>
           <button

@@ -15,6 +15,7 @@ import {
 import { formatDate, formatRelativeTime } from "@/lib/utils";
 import { CompetitorSurfacesView } from "@/components/dashboard/CompetitorSurfacesView";
 import { CompetitorAlertRulesCard } from "@/components/dashboard/CompetitorAlertRulesCard";
+import { getCompetitorSurfacesDetail } from "@/lib/services/pages";
 
 export const dynamic = "force-dynamic";
 
@@ -28,46 +29,32 @@ export default async function CompetitorDetailPage({
 
   const { id: domainId } = await params;
 
-  const [domain, tracking] = await Promise.all([
-    prisma.domain.findUnique({
-      where: { id: domainId },
-      include: {
-        pages: {
-          include: {
-            snapshots: {
-              take: 5,
-              orderBy: { createdAt: "desc" },
-            },
-          },
-        },
-        changes: {
-          orderBy: { detectedAt: "desc" },
-          take: 20,
-          include: {
-            userAnalyses: {
-              where: { userId: authUser.id },
-            },
-          },
-        },
-      },
-    }),
-    prisma.trackedDomain.findUnique({
-      where: {
-        userId_domainId: {
-          userId: authUser.id,
-          domainId,
-        },
-      },
-      select: {
-        relevancePrompt: true,
-        relevanceThreshold: true,
-      },
-    }),
-  ]);
-
-  if (!domain) {
+  let surfacesDetail;
+  try {
+    surfacesDetail = await getCompetitorSurfacesDetail(domainId, authUser.id);
+  } catch {
     notFound();
   }
+
+  const {
+    domain,
+    tracking,
+    activePages,
+    catalogPages,
+    catalogCount,
+    maxSurfacesAllowed,
+  } = surfacesDetail;
+
+  const changes = await prisma.change.findMany({
+    where: { domainId },
+    orderBy: { detectedAt: "desc" },
+    take: 20,
+    include: {
+      userAnalyses: {
+        where: { userId: authUser.id },
+      },
+    },
+  });
 
   return (
     <>
@@ -136,22 +123,29 @@ export default async function CompetitorDetailPage({
         />
 
         {/* Monitored Pages & Snapshots */}
-        <CompetitorSurfacesView pages={domain.pages} domainName={domain.name} />
+        <CompetitorSurfacesView
+          domainId={domain.id}
+          domainName={domain.name}
+          activePages={activePages}
+          catalogPages={catalogPages}
+          catalogCount={catalogCount}
+          maxSurfacesAllowed={maxSurfacesAllowed}
+        />
 
         {/* Historical Changes Timeline */}
         <div className="space-y-4">
           <h3 className="font-display font-bold text-base text-neutral-900 flex items-center gap-2">
             <Flame className="h-4 w-4 text-neutral-600" />
-            <span>Detected Strategic Changes ({domain.changes.length})</span>
+            <span>Detected Strategic Changes ({changes.length})</span>
           </h3>
 
-          {domain.changes.length === 0 ? (
+          {changes.length === 0 ? (
             <div className="rounded-xl border border-neutral-200 bg-white p-8 text-center text-xs text-neutral-500">
               No changes detected for this competitor yet. Our crawler is actively scanning.
             </div>
           ) : (
             <div className="space-y-3">
-              {domain.changes.map((change) => {
+              {changes.map((change) => {
                 const analysis = change.userAnalyses[0];
                 return (
                   <div

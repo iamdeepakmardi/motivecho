@@ -321,14 +321,8 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                 Subscription & Quota
               </h3>
             </div>
-            <span
-              className={`text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                user.plan === "pro"
-                  ? "bg-purple-100 text-purple-700 border border-purple-200"
-                  : "bg-neutral-100 text-neutral-700 border border-neutral-200"
-              }`}
-            >
-              {user.plan === "pro" ? "Pro Plan" : "Scout (Free)"}
+            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider bg-purple-100 text-purple-700 border border-purple-200">
+              Pro Intelligence
             </span>
           </div>
 
@@ -336,12 +330,10 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
             <div className="flex items-baseline justify-between">
               <div>
                 <p className="font-display font-bold text-lg text-neutral-900">
-                  {user.plan === "pro" ? "$39 / month" : "$0 / forever free"}
+                  $39 / month
                 </p>
                 <p className="text-xs text-neutral-600 mt-0.5">
-                  {user.plan === "pro"
-                    ? "Up to 25 competitors, hourly automated crawls, and sales counter-scripts."
-                    : "Up to 2 competitors, daily automated crawls, 30-day history."}
+                  Up to 20 competitors, 10 active surfaces per competitor, and hourly automated crawls.
                 </p>
               </div>
               {user.currentPeriodEnd && (
@@ -354,19 +346,19 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-neutral-700 pt-3 border-t border-neutral-200/60">
               <li className="flex items-center gap-1.5">
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>{user.plan === "pro" ? "25 competitors" : "2 competitors max"}</span>
+                <span>20 competitors max</span>
               </li>
               <li className="flex items-center gap-1.5">
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>{user.plan === "pro" ? "Hourly crawl schedule" : "Daily crawl schedule"}</span>
+                <span>10 active surfaces per competitor</span>
               </li>
               <li className="flex items-center gap-1.5">
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Noise-suppression diff filter</span>
+                <span>Hourly automated crawl schedule</span>
               </li>
               <li className="flex items-center gap-1.5">
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>{user.plan === "pro" ? "AI Decoded Motives & Counter-scripts" : "Basic email alerts"}</span>
+                <span>AI Decoded Motives & Sales Counter-scripts</span>
               </li>
             </ul>
           </div>
@@ -380,17 +372,11 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
               {billingLoading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Connecting to Dodo Payments...</span>
-                </>
-              ) : user.plan === "pro" ? (
-                <>
-                  <span>Manage Billing & Invoices</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <span>Connecting to Billing Portal...</span>
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Upgrade to Pro Intelligence ($39/mo)</span>
+                  <span>Manage Billing & Invoices</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </>
               )}
