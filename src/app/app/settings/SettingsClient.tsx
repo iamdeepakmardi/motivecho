@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { AppHeader } from "@/components/dashboard/AppHeader";
+import { createClient } from "@/lib/supabase/client";
+import { GoogleIcon } from "@/components/icons/GoogleIcon";
 import {
   Bell,
   CreditCard,
@@ -10,6 +12,10 @@ import {
   Loader2,
   Send,
   Sparkles,
+  KeyRound,
+  Eye,
+  EyeOff,
+  ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
@@ -25,14 +31,66 @@ interface SettingsProps {
     webhookUrl: string | null;
     emailAlertsEnabled: boolean;
   };
+  authInfo?: {
+    providers: string[];
+    hasPassword: boolean;
+    isGoogleUser: boolean;
+  };
 }
 
-export function SettingsClient({ user }: SettingsProps) {
+export function SettingsClient({ user, authInfo }: SettingsProps) {
   const [webhookUrl, setWebhookUrl] = useState(user.webhookUrl || "");
   const [emailAlerts, setEmailAlerts] = useState(user.emailAlertsEnabled);
   const [savingWebhook, setSavingWebhook] = useState(false);
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [billingLoading, setBillingLoading] = useState(false);
+
+  // Password & Authentication Management
+  const [hasPasswordAuth, setHasPasswordAuth] = useState(
+    authInfo?.hasPassword ?? false
+  );
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const handleSetOrUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPassword || newPassword.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("Passwords do not match");
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+
+      toast.success(
+        hasPasswordAuth
+          ? "Password updated successfully!"
+          : "Password created successfully! You can now log in using your email and password."
+      );
+      setHasPasswordAuth(true);
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update password");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   const handleSaveNotifications = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,6 +179,135 @@ export function SettingsClient({ user }: SettingsProps) {
               <span className="font-mono text-neutral-600">{user.id}</span>
             </div>
           </div>
+        </div>
+
+        {/* Security & Authentication / Password Settings */}
+        <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-2xs space-y-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-white">
+                <KeyRound className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="font-display font-bold text-base text-neutral-900">
+                  Security & Authentication
+                </h3>
+                <p className="text-xs text-neutral-500">
+                  Manage your sign-in credentials and password.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Connected Methods Badges */}
+          <div className="flex flex-wrap items-center gap-2">
+            {authInfo?.isGoogleUser && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-neutral-800 text-xs font-medium">
+                <GoogleIcon className="h-3.5 w-3.5" />
+                <span>Google Account Linked</span>
+              </div>
+            )}
+            {hasPasswordAuth ? (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Password Authentication Active</span>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-medium">
+                <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
+                <span>No Password Set (Google OAuth Only)</span>
+              </div>
+            )}
+          </div>
+
+          {/* Explanation Banner */}
+          <div className="rounded-xl border border-neutral-100 bg-neutral-50/70 p-4 text-xs text-neutral-600 leading-relaxed">
+            {!hasPasswordAuth ? (
+              <p>
+                You currently sign in using Google. You can set an account password below to also enable logging in with your work email (<strong className="text-neutral-900">{user.email}</strong>) and password.
+              </p>
+            ) : (
+              <p>
+                You have password authentication configured. You can update your password below. If you also use Google Sign-in, both methods will continue to work seamlessly.
+              </p>
+            )}
+          </div>
+
+          {/* Set / Change Password Form */}
+          <form onSubmit={handleSetOrUpdatePassword} className="space-y-4 max-w-md">
+            <div>
+              <label
+                htmlFor="newPassword"
+                className="block text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-1.5"
+              >
+                {hasPasswordAuth ? "New Password" : "Create Password (min 6 characters)"}
+              </label>
+              <div className="relative">
+                <input
+                  id="newPassword"
+                  type={showPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                  minLength={6}
+                  className="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none focus:ring-4 focus:ring-neutral-100 transition-all pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 cursor-pointer"
+                  tabIndex={-1}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="confirmPassword"
+                className="block text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-1.5"
+              >
+                Confirm New Password
+              </label>
+              <input
+                id="confirmPassword"
+                type={showPassword ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+                minLength={6}
+                className="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none focus:ring-4 focus:ring-neutral-100 transition-all"
+              />
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={savingPassword}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-black bg-black px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-neutral-800 disabled:opacity-50 transition-all cursor-pointer"
+              >
+                {savingPassword ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>
+                      {hasPasswordAuth ? "Updating Password..." : "Setting Password..."}
+                    </span>
+                  </>
+                ) : (
+                  <span>
+                    {hasPasswordAuth ? "Update Password" : "Set Account Password"}
+                  </span>
+                )}
+              </button>
+            </div>
+          </form>
         </div>
 
         {/* Subscription & Billing (Dodo Payments) */}
