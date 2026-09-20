@@ -45,12 +45,14 @@ export default async function OnboardingPage() {
 
   const activeCount = trackedRecords.length;
   const remainingSlots = Math.max(0, maxAllowed - activeCount);
+  const subscriptionStatus = user?.subscriptionStatus || "none";
 
   return (
     <OnboardingWizard
       userEmail={user?.email || authUser.email || ""}
       userName={user?.name || fullName || null}
       plan={plan}
+      subscriptionStatus={subscriptionStatus}
       activeCount={activeCount}
       maxAllowed={maxAllowed}
       remainingSlots={remainingSlots}

@@ -5,6 +5,8 @@ coverage/
 *.log
 .env*
 !.env.example
+.dev.vars*
+workers/**/.dev.vars*
 .open-next/
 .wrangler/
 

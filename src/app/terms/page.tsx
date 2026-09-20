@@ -35,7 +35,7 @@ export default function TermsOfServicePage() {
               <h2 className="text-xl font-bold text-neutral-900 mb-3">1. Agreement to Terms</h2>
               <p>
                 By registering for an account, accessing, or using Motivecho (&quot;Service&quot;), operated by{" "}
-                <strong className="text-neutral-900">[Company Legal Entity Name, e.g., Motivecho Intelligence Inc.]</strong>,
+                <strong className="text-neutral-900">Motivecho Intelligence Inc.</strong>,
                 you agree to be bound by these Terms of Service (&quot;Terms&quot;). If you are using the Service on behalf of an organization,
                 you represent and warrant that you have authority to bind that entity to these Terms.
               </p>
@@ -110,7 +110,7 @@ export default function TermsOfServicePage() {
             <section>
               <h2 className="text-xl font-bold text-neutral-900 mb-3">7. Governing Law & Dispute Resolution</h2>
               <p>
-                These Terms shall be governed by and construed in accordance with the laws of <strong className="text-neutral-900">[Governing State/Jurisdiction, e.g. State of Delaware, United States]</strong>, without regard to conflict of law principles. Any dispute arising under these Terms shall be resolved in the competent courts of that jurisdiction.
+                These Terms shall be governed by and construed in accordance with the laws of <strong className="text-neutral-900">the State of Delaware, United States</strong>, without regard to conflict of law principles. Any dispute arising under these Terms shall be resolved in the competent courts of that jurisdiction.
               </p>
             </section>
 
@@ -126,8 +126,8 @@ export default function TermsOfServicePage() {
               <div className="p-4 bg-neutral-50 rounded-lg border border-neutral-200 text-xs font-mono">
                 Motivecho Intelligence Support<br />
                 Email: support@motivecho.com &bull; legal@motivecho.com<br />
-                Entity: [Company Legal Entity Name]<br />
-                Address: [Company Physical Mailing Address, City, Country]
+                Entity: Motivecho Intelligence Inc.<br />
+                Address: 131 Continental Dr, Suite 305, Newark, DE 19713, United States
               </div>
             </section>
           </div>

@@ -53,6 +53,20 @@ export default async function ChangeDetailPage({
     notFound();
   }
 
+  // Verify requesting user actively tracks this competitor domain
+  const tracking = await prisma.trackedDomain.findUnique({
+    where: {
+      userId_domainId: {
+        userId: authUser.id,
+        domainId: change.domainId,
+      },
+    },
+  });
+
+  if (!tracking || tracking.removedAt) {
+    notFound();
+  }
+
   const formattedChange = {
     ...change,
     userAnalysis: change.userAnalyses[0] || null,

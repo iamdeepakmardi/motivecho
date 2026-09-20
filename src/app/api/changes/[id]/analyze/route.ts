@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { analyzeChangeMotive } from "@/lib/ai/gemini";
 
@@ -12,10 +12,51 @@ export async function POST(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const profile = await getUserProfile(user.id, user.email);
+  if (profile?.subscriptionStatus !== "active") {
+    return NextResponse.json(
+      {
+        error: "Active subscription required to generate AI motive analysis.",
+        code: "SUBSCRIPTION_REQUIRED",
+      },
+      { status: 403 },
+    );
+  }
+
   const { id: changeId } = await params;
 
   try {
-    // 1. Check if user already has an analysis for this change
+    // 1. Fetch change details
+    const change = await prisma.change.findUnique({
+      where: { id: changeId },
+      include: {
+        domain: true,
+        page: true,
+      },
+    });
+
+    if (!change) {
+      return NextResponse.json({ error: "Change not found" }, { status: 404 });
+    }
+
+    // 2. Multi-tenant check: User must actively track this domain
+    const tracker = await prisma.trackedDomain.findUnique({
+      where: {
+        userId_domainId: {
+          userId: user.id,
+          domainId: change.domainId,
+        },
+      },
+    });
+
+    if (!tracker || tracker.removedAt) {
+      return NextResponse.json(
+        { error: "You must track this competitor to analyze this change." },
+        { status: 403 },
+      );
+    }
+
+    // 3. Check if user already has an analysis for this change
     const existing = await prisma.userAnalysis.findUnique({
       where: {
         userId_changeId: {
@@ -29,30 +70,8 @@ export async function POST(
       return NextResponse.json({ analysis: existing });
     }
 
-    // 2. Fetch change details
-    const change = await prisma.change.findUnique({
-      where: { id: changeId },
-      include: {
-        domain: true,
-        page: true,
-      },
-    });
-
-    if (!change) {
-      return NextResponse.json({ error: "Change not found" }, { status: 404 });
-    }
-
     const added = (change.addedLines as string[]) || [];
     const removed = (change.removedLines as string[]) || [];
-
-    const tracker = await prisma.trackedDomain.findUnique({
-      where: {
-        userId_domainId: {
-          userId: user.id,
-          domainId: change.domainId,
-        },
-      },
-    });
 
     // 3. Run Gemini motive decoding
     const aiResult = await analyzeChangeMotive({

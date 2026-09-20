@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/dashboard/AppHeader";
 import { AddCompetitorModal } from "@/components/dashboard/AddCompetitorModal";
 import {
@@ -14,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { formatDate, formatRelativeTime } from "@/lib/utils";
+import { toast } from "sonner";
 
 interface OverviewProps {
   userPlan: string;
@@ -63,7 +65,45 @@ export function OverviewClient({
   recentChanges,
   trackedDomains,
 }: OverviewProps) {
+  const router = useRouter();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pending = localStorage.getItem("pending_radar_enrollment");
+    if (!pending) return;
+
+    let parsed: any = null;
+    try {
+      parsed = JSON.parse(pending);
+    } catch {
+      localStorage.removeItem("pending_radar_enrollment");
+      return;
+    }
+
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      fetch("/api/domains/add", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domains: parsed }),
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            localStorage.removeItem("pending_radar_enrollment");
+            const data = await res.json().catch(() => ({}));
+            toast.success(
+              data.message || "Competitor radar activated! Autonomous crawling initiated.",
+              {
+                icon: <Sparkles className="h-4 w-4 text-purple-600" />,
+                duration: 6000,
+              },
+            );
+            router.refresh();
+          }
+        })
+        .catch(() => {});
+    }
+  }, [router]);
 
   return (
     <>

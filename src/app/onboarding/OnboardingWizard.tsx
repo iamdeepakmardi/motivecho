@@ -22,6 +22,7 @@ import {
   Layers,
   Clock,
   Compass,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,6 +55,7 @@ interface OnboardingWizardProps {
   userEmail?: string | null;
   userName?: string | null;
   plan: string;
+  subscriptionStatus?: string;
   activeCount: number;
   maxAllowed: number;
   remainingSlots: number;
@@ -76,6 +78,7 @@ export function OnboardingWizard({
   userEmail,
   userName,
   plan,
+  subscriptionStatus = "none",
   activeCount,
   maxAllowed,
   remainingSlots,
@@ -85,6 +88,9 @@ export function OnboardingWizard({
 
   // Wizard Steps: 'domains' | 'surfaces' | 'launching'
   const [step, setStep] = useState<"domains" | "surfaces" | "launching">("domains");
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [isLaunchingCheckout, setIsLaunchingCheckout] = useState(false);
+  const [cachedPayload, setCachedPayload] = useState<any[] | null>(null);
 
   // Step 1 State: Up to 2 domains
   const [domain1, setDomain1] = useState("");
@@ -320,7 +326,46 @@ export function OnboardingWizard({
   };
 
   // Step 2 -> Step 3: Finish Onboarding & Batch Enroll
+  const handleStartCheckout = async (payloadToSave?: any[]) => {
+    setIsLaunchingCheckout(true);
+    try {
+      const payload = payloadToSave || cachedPayload;
+      if (payload && typeof window !== "undefined") {
+        try {
+          localStorage.setItem(
+            "pending_radar_enrollment",
+            JSON.stringify(payload),
+          );
+        } catch {}
+      }
+
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to create checkout session");
+      }
+
+      const data = await res.json();
+      if (data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+      } else {
+        throw new Error("No checkout URL returned by billing provider");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to launch checkout. Please try again.");
+      setIsLaunchingCheckout(false);
+    }
+  };
+
   const handleLaunchRadar = async () => {
+    if (discoveries.length === 0) {
+      toast.error("Please add at least one competitor domain");
+      return;
+    }
+
     for (let i = 0; i < discoveries.length; i++) {
       if (discoveries[i].selectedUrls.size === 0) {
         toast.error(`Please select at least 1 page for ${discoveries[i].domainName}`);
@@ -329,32 +374,48 @@ export function OnboardingWizard({
       }
     }
 
-    setStep("launching");
-    setLaunchProgressText("Registering domains in Radar Vault...");
-
-    try {
-      const enrollmentPayload = discoveries.map((d) => {
-        const selectedList = d.pages
-          .filter((p) => d.selectedUrls.has(p.url))
-          .map((p) => ({
-            url: p.url,
-            pageType: p.pageType,
-          }));
-
-        const allDiscoveredList = d.allDiscoveredPages.map((p) => ({
+    const enrollmentPayload = discoveries.map((d) => {
+      const selectedList = d.pages
+        .filter((p) => d.selectedUrls.has(p.url))
+        .map((p) => ({
           url: p.url,
           pageType: p.pageType,
         }));
 
-        return {
-          domain: d.canonicalDomain,
-          selectedPages: selectedList,
-          allDiscoveredPages: allDiscoveredList,
-          pages: selectedList,
-          sitemapUrl: d.sitemapUrl,
-        };
-      });
+      const allDiscoveredList = d.allDiscoveredPages.map((p) => ({
+        url: p.url,
+        pageType: p.pageType,
+      }));
 
+      return {
+        domain: d.canonicalDomain,
+        selectedPages: selectedList,
+        allDiscoveredPages: allDiscoveredList,
+        pages: selectedList,
+        sitemapUrl: d.sitemapUrl,
+      };
+    });
+
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(
+          "pending_radar_enrollment",
+          JSON.stringify(enrollmentPayload),
+        );
+      } catch {}
+    }
+
+    // If user is not yet subscribed, prompt checkout modal instead of hitting 403 error loop
+    if (subscriptionStatus !== "active") {
+      setCachedPayload(enrollmentPayload);
+      setShowCheckoutModal(true);
+      return;
+    }
+
+    setStep("launching");
+    setLaunchProgressText("Registering domains in Radar Vault...");
+
+    try {
       setTimeout(() => {
         setLaunchProgressText("Indexing full sitemap catalog & background schedules...");
       }, 1200);
@@ -371,7 +432,19 @@ export function OnboardingWizard({
 
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 403 || data.code === "SUBSCRIPTION_REQUIRED") {
+          setStep("surfaces");
+          setCachedPayload(enrollmentPayload);
+          setShowCheckoutModal(true);
+          return;
+        }
         throw new Error(data.error || "Failed to initialize radar");
+      }
+
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem("pending_radar_enrollment");
+        } catch {}
       }
 
       if (data.totalBackfilledPages > 0) {
@@ -1089,6 +1162,106 @@ export function OnboardingWizard({
                 alt={previewScreenshot.title}
                 className="w-full h-auto rounded-lg shadow-lg"
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pro Subscription Checkout Modal for Unsubscribed Signups */}
+      {showCheckoutModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in"
+          onClick={() => setShowCheckoutModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-neutral-200 max-w-lg w-full p-6 md:p-8 shadow-2xl relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Ambient decorative gradient */}
+            <div className="absolute -top-20 -right-20 w-56 h-56 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-neutral-900 text-white shadow-xs">
+                  <Lock className="h-5 w-5 text-purple-400" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-neutral-900">
+                    Activate Pro Intelligence
+                  </h3>
+                  <p className="text-xs text-neutral-500">
+                    One simple plan. $39/month. Cancel anytime.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCheckoutModal(false)}
+                className="p-1 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Selected domains recap */}
+            <div className="p-3.5 rounded-xl bg-purple-50/60 border border-purple-100 mb-5">
+              <p className="text-xs font-semibold text-purple-900">
+                Ready to track {discoveries.map((d) => d.domainName).join(" & ")}
+              </p>
+              <p className="text-[11px] text-purple-700 mt-0.5">
+                {discoveries.reduce((acc, d) => acc + d.selectedUrls.size, 0)} commercial surfaces selected for continuous monitoring.
+              </p>
+            </div>
+
+            {/* Inclusions */}
+            <div className="space-y-2.5 mb-6 text-xs text-neutral-600">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span><strong>Track up to 20 competitors</strong> with 10 surfaces each (200 surfaces total)</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span><strong>Hourly automated crawls</strong> with headless browser rendering & screenshots</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span><strong>Google Gemini AI motive decoding</strong> & sales battlecard counter-scripts</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span><strong>Instant high-impact alerts</strong> via Slack, Discord, and Email</span>
+              </div>
+            </div>
+
+            {/* Pricing & CTA */}
+            <div className="pt-4 border-t border-neutral-100 flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => handleStartCheckout()}
+                disabled={isLaunchingCheckout}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-5 py-3.5 text-sm font-semibold text-white shadow-md hover:bg-neutral-800 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {isLaunchingCheckout ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-purple-400" />
+                    <span>Connecting to Secure Checkout...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4 text-purple-400" />
+                    <span>Start Pro Subscription &bull; $39/mo</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCheckoutModal(false)}
+                className="text-center text-xs text-neutral-500 hover:text-neutral-800 transition-colors"
+              >
+                Return to surface selection
+              </button>
             </div>
           </div>
         </div>

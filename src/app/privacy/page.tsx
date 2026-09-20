@@ -35,7 +35,7 @@ export default function PrivacyPolicyPage() {
               <h2 className="text-xl font-bold text-neutral-900 mb-3">1. Introduction & Scope</h2>
               <p>
                 Motivecho (&quot;Motivecho&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;), operated by{" "}
-                <strong className="text-neutral-900">[Company Legal Entity Name, e.g., Motivecho Intelligence Inc.]</strong>,
+                <strong className="text-neutral-900">Motivecho Intelligence Inc.</strong>,
                 provides continuous autonomous competitor website monitoring, strategic motive decoding, and competitive intelligence
                 tooling accessible via <Link href="https://motivecho.com" className="underline text-neutral-900">motivecho.com</Link>.
               </p>
@@ -149,8 +149,8 @@ export default function PrivacyPolicyPage() {
               </p>
               <div className="mt-3 p-4 bg-neutral-50 rounded-lg border border-neutral-200 text-xs font-mono">
                 Email: privacy@motivecho.com<br />
-                Entity: Motivecho Intelligence / [Company Legal Entity Name]<br />
-                Address: [Company Physical Mailing Address, City, Country]
+                Entity: Motivecho Intelligence Inc.<br />
+                Address: 131 Continental Dr, Suite 305, Newark, DE 19713, United States
               </div>
             </section>
           </div>
