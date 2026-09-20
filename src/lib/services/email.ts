@@ -19,10 +19,16 @@ function getResendClient(): Resend | null {
 }
 
 export function getFromEmail(): string {
-  return (
-    process.env.RESEND_FROM_EMAIL ||
-    "Motivecho <alerts@iamdeepakmardi.xyz>"
-  );
+  const from = process.env.RESEND_FROM_EMAIL;
+  if (!from) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "[Email Service] RESEND_FROM_EMAIL environment variable is missing. Production alert emails cannot be sent without an explicit verified sender address.",
+      );
+    }
+    return "Motivecho Dev <alerts@localhost>";
+  }
+  return from;
 }
 
 function getAppUrl(): string {
@@ -159,6 +165,16 @@ export async function sendHighImpactAlertEmail(params: HighImpactAlertEmailParam
   `;
 
   if (!resend) {
+    if (process.env.NODE_ENV === "production") {
+      console.error(
+        "[Email Alert Error] RESEND_API_KEY is missing or unconfigured in production. Cannot send alert email to:",
+        params.to,
+      );
+      return {
+        success: false,
+        error: new Error("RESEND_API_KEY is not configured in production"),
+      };
+    }
     console.log(
       `[Email Alert Simulation] To: ${params.to} | Competitor: ${params.competitorName} | Title: ${params.changeTitle}`,
     );

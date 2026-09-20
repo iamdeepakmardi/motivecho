@@ -25,6 +25,33 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"),
   icons: {
     icon: "/favicon.ico",
+    shortcut: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
+  openGraph: {
+    title: "Motivecho — Autonomous Competitor Intelligence & Radar Vault",
+    description:
+      "Motivecho turns silent competitor website changes into decoded strategic motives, pricing intelligence, and sales counter-scripts.",
+    url: "https://motivecho.com",
+    siteName: "Motivecho",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Motivecho — Continuous Competitor Intelligence",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Motivecho — Autonomous Competitor Intelligence & Radar Vault",
+    description:
+      "Motivecho turns silent competitor website changes into decoded strategic motives, pricing intelligence, and sales counter-scripts.",
+    images: ["/og-image.png"],
+    creator: "@motivecho",
   },
 };
 

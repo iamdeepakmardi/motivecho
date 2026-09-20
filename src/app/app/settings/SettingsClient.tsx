@@ -27,6 +27,7 @@ interface SettingsProps {
     name: string | null;
     plan: string;
     subscriptionStatus: string;
+    dodoCustomerId?: string | null;
     currentPeriodEnd: Date | null;
     webhookUrl: string | null;
     emailAlertsEnabled: boolean;
@@ -142,7 +143,10 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
   const handleUpgradeOrPortal = async () => {
     setBillingLoading(true);
     try {
-      if (user.plan === "pro") {
+      const hasActiveSub =
+        user.subscriptionStatus === "active" && Boolean(user.dodoCustomerId);
+
+      if (hasActiveSub) {
         const res = await fetch("/api/billing/portal", { method: "POST" });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Portal access failed");
@@ -321,9 +325,22 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                 Subscription & Quota
               </h3>
             </div>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider bg-purple-100 text-purple-700 border border-purple-200">
-              Pro Intelligence
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider bg-purple-100 text-purple-700 border border-purple-200">
+                Pro Intelligence
+              </span>
+              <span
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                  user.subscriptionStatus === "active" && user.dodoCustomerId
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-amber-50 text-amber-700 border-amber-200"
+                }`}
+              >
+                {user.subscriptionStatus === "active" && user.dodoCustomerId
+                  ? "Active"
+                  : "Subscription Inactive"}
+              </span>
+            </div>
           </div>
 
           <div className="rounded-xl border border-neutral-100 bg-neutral-50/70 p-5 space-y-3">
@@ -336,7 +353,7 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                   Up to 20 competitors, 10 active surfaces per competitor, and hourly automated crawls.
                 </p>
               </div>
-              {user.currentPeriodEnd && (
+              {user.currentPeriodEnd && user.subscriptionStatus === "active" && (
                 <span className="text-[11px] text-neutral-500 font-mono">
                   Renews: {formatDate(user.currentPeriodEnd)}
                 </span>
@@ -372,11 +389,16 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
               {billingLoading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Connecting to Billing Portal...</span>
+                  <span>Connecting to Billing...</span>
+                </>
+              ) : user.subscriptionStatus === "active" && user.dodoCustomerId ? (
+                <>
+                  <span>Manage Billing & Invoices</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </>
               ) : (
                 <>
-                  <span>Manage Billing & Invoices</span>
+                  <span>Subscribe to Pro ($39/mo)</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </>
               )}

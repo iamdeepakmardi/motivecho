@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900" style="background:#08090c;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <defs>
+    <linearGradient id="linGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5e6ad2"/>
+      <stop offset="100%" stop-color="#8a94e8"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#181920"/>
+      <stop offset="100%" stop-color="#0e0f14"/>
+    </linearGradient>
+    <linearGradient id="enterpriseGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1f2738"/>
+      <stop offset="100%" stop-color="#0e1320"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="60" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <filter id="highlightGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="10" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <!-- Ambient Glow -->
+  <circle cx="720" cy="150" r="300" fill="#5e6ad2" opacity="0.15" filter="url(#glow)"/>
+
+  <!-- Top Navbar -->
+  <rect width="1440" height="64" fill="#08090c" fill-opacity="0.8"/>
+  <line x1="0" y1="64" x2="1440" y2="64" stroke="#232530" stroke-width="1"/>
+
+  <!-- Logo -->
+  <g transform="translate(80, 20)">
+    <path d="M4 0 L18 0 C21 0 24 3 24 6 L24 20 C24 23 21 26 18 26 L4 26 C1 26 -2 23 -2 20 L-2 6 C-2 3 1 0 4 0 Z" fill="#5e6ad2" opacity="0.2"/>
+    <path d="M4 4 L14 14 L4 24" stroke="#d0d6e0" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+    <text x="32" y="18" fill="#ffffff" font-size="16" font-weight="600" letter-spacing="-0.3">Linear</text>
+  </g>
+
+  <!-- Nav Links -->
+  <text x="240" y="38" fill="#8a8f98" font-size="14" font-weight="500">Product</text>
+  <text x="320" y="38" fill="#8a8f98" font-size="14" font-weight="500">Method</text>
+  <text x="400" y="38" fill="#ffffff" font-size="14" font-weight="500">Pricing</text>
+  <text x="470" y="38" fill="#8a8f98" font-size="14" font-weight="500">Docs</text>
+  <text x="530" y="38" fill="#8a8f98" font-size="14" font-weight="500">Changelog</text>
+
+  <!-- Action buttons -->
+  <text x="1230" y="38" fill="#8a8f98" font-size="14" font-weight="500">Log in</text>
+  <rect x="1290" y="16" width="90" height="32" rx="6" fill="#5e6ad2"/>
+  <text x="1312" y="37" fill="#ffffff" font-size="13" font-weight="600">Sign up</text>
+
+  <!-- Hero Section -->
+  <text x="720" y="145" text-anchor="middle" fill="#10b981" font-size="13" font-weight="700" letter-spacing="1.5" text-transform="uppercase">LIVE SCAN UPDATE</text>
+  <text x="720" y="195" text-anchor="middle" fill="#ffffff" font-size="44" font-weight="700" letter-spacing="-1">Plans for teams of all sizes</text>
+  <text x="720" y="232" text-anchor="middle" fill="#8a8f98" font-size="16">Start for free, scale to standard, or deploy enterprise security compliance.</text>
+
+  <!-- 4 Pricing Cards Grid (Free, Standard, Plus, ENTERPRISE) -->
+  <g transform="translate(60, 275)">
+
+    <!-- Free Tier Card -->
+    <rect x="0" y="0" width="300" height="520" rx="12" fill="url(#cardGrad)" stroke="#232530" stroke-width="1"/>
+    <text x="24" y="44" fill="#ffffff" font-size="19" font-weight="600">Free</text>
+    <text x="24" y="68" fill="#8a8f98" font-size="12">For small teams starting out</text>
+    <text x="24" y="120" fill="#ffffff" font-size="34" font-weight="700">$0</text>
+    <text x="70" y="115" fill="#8a8f98" font-size="12">/ user / mo</text>
+    <rect x="24" y="150" width="252" height="36" rx="6" fill="#1f2129" stroke="#313545" stroke-width="1"/>
+    <text x="150" y="173" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="600">Get Started</text>
+    <line x1="24" y1="205" x2="276" y2="205" stroke="#232530" stroke-width="1"/>
+    <text x="24" y="235" fill="#d0d6e0" font-size="12">✓ Up to 250 active issues</text>
+    <text x="24" y="268" fill="#d0d6e0" font-size="12">✓ Unlimited members</text>
+    <text x="24" y="301" fill="#d0d6e0" font-size="12">✓ Community integrations</text>
+    <text x="24" y="334" fill="#d0d6e0" font-size="12">✓ 10MB file upload limit</text>
+
+    <!-- Standard Card -->
+    <rect x="340" y="0" width="300" height="520" rx="12" fill="url(#cardGrad)" stroke="#232530" stroke-width="1"/>
+    <text x="364" y="44" fill="#ffffff" font-size="19" font-weight="600">Standard</text>
+    <text x="364" y="68" fill="#8a8f98" font-size="12">For growing software startups</text>
+    <text x="364" y="120" fill="#ffffff" font-size="34" font-weight="700">$8</text>
+    <text x="410" y="115" fill="#8a8f98" font-size="12">/ user / mo</text>
+    <rect x="364" y="150" width="252" height="36" rx="6" fill="#1f2129" stroke="#313545" stroke-width="1"/>
+    <text x="490" y="173" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="600">Upgrade to Standard</text>
+    <line x1="364" y1="205" x2="616" y2="205" stroke="#232530" stroke-width="1"/>
+    <text x="364" y="235" fill="#d0d6e0" font-size="12">✓ Unlimited issues &amp; file size</text>
+    <text x="364" y="268" fill="#d0d6e0" font-size="12">✓ Custom workflows &amp; cycles</text>
+    <text x="364" y="301" fill="#d0d6e0" font-size="12">✓ GitHub &amp; GitLab automations</text>
+    <text x="364" y="334" fill="#d0d6e0" font-size="12">✓ Guest accounts</text>
+
+    <!-- Plus Card -->
+    <rect x="680" y="0" width="300" height="520" rx="12" fill="url(#cardGrad)" stroke="#5e6ad2" stroke-width="1.5"/>
+    <rect x="880" y="12" width="76" height="20" rx="10" fill="#5e6ad2"/>
+    <text x="918" y="26" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">POPULAR</text>
+    <text x="704" y="44" fill="#ffffff" font-size="19" font-weight="600">Plus</text>
+    <text x="704" y="68" fill="#8a8f98" font-size="12">For scaling engineering teams</text>
+    <text x="704" y="120" fill="#ffffff" font-size="34" font-weight="700">$14</text>
+    <text x="765" y="115" fill="#8a8f98" font-size="12">/ user / mo</text>
+    <rect x="704" y="150" width="252" height="36" rx="6" fill="#5e6ad2"/>
+    <text x="830" y="173" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="600">Upgrade to Plus</text>
+    <line x1="704" y1="205" x2="956" y2="205" stroke="#232530" stroke-width="1"/>
+    <text x="704" y="235" fill="#d0d6e0" font-size="12">✓ Advanced analytics &amp; SLA</text>
+    <text x="704" y="268" fill="#d0d6e0" font-size="12">✓ Linear Insights &amp; Roadmaps</text>
+    <text x="704" y="301" fill="#d0d6e0" font-size="12">✓ Priority customer support</text>
+    <text x="704" y="334" fill="#d0d6e0" font-size="12">✓ Admin controls &amp; export</text>
+
+    <!-- NEW ENTERPRISE TIER CARD (HIGHLIGHTED DIFF) -->
+    <g transform="translate(1020, 0)">
+      <!-- Change highlight glow & border -->
+      <rect x="-4" y="-4" width="308" height="528" rx="16" fill="none" stroke="#10b981" stroke-width="2.5" stroke-dasharray="6,4" opacity="0.9"/>
+      <rect x="0" y="0" width="300" height="520" rx="12" fill="url(#enterpriseGrad)" stroke="#10b981" stroke-width="1.5"/>
+      
+      <!-- NEW Badge -->
+      <rect x="180" y="12" width="94" height="22" rx="11" fill="#10b981"/>
+      <text x="227" y="27" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800" letter-spacing="0.5">NEW TIER</text>
+
+      <text x="24" y="44" fill="#ffffff" font-size="19" font-weight="700">Enterprise</text>
+      <text x="24" y="68" fill="#a7f3d0" font-size="12">For high-compliance orgs</text>
+      <text x="24" y="120" fill="#ffffff" font-size="30" font-weight="700">Custom</text>
+      <text x="140" y="115" fill="#8a8f98" font-size="12">annual contract</text>
+
+      <rect x="24" y="150" width="252" height="36" rx="6" fill="#10b981"/>
+      <text x="150" y="173" text-anchor="middle" fill="#042f2e" font-size="12" font-weight="700">Contact Sales</text>
+
+      <line x1="24" y1="205" x2="276" y2="205" stroke="#232530" stroke-width="1"/>
+      <text x="24" y="235" fill="#ffffff" font-size="12" font-weight="600">✨ 99.99% Uptime SLA</text>
+      <text x="24" y="268" fill="#ffffff" font-size="12" font-weight="600">✨ SOC2 Type II Certified</text>
+      <text x="24" y="301" fill="#ffffff" font-size="12" font-weight="600">✨ SAML SSO &amp; SCIM Provisioning</text>
+      <text x="24" y="334" fill="#ffffff" font-size="12" font-weight="600">✨ Dedicated Customer Success</text>
+      <text x="24" y="367" fill="#ffffff" font-size="12" font-weight="600">✨ Custom Data Retention</text>
+      <text x="24" y="400" fill="#ffffff" font-size="12" font-weight="600">✨ Audit Log &amp; SIEM streaming</text>
+    </g>
+  </g>
+
+  <!-- Live Update Watermark -->
+  <g transform="translate(80, 835)">
+    <rect width="250" height="28" rx="6" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
+    <circle cx="16" cy="14" r="4" fill="#10b981"/>
+    <text x="28" y="18" fill="#a7f3d0" font-size="11" font-family="monospace">LIVE CAPTURE: ENTERPRISE TIER</text>
+  </g>
+</svg>

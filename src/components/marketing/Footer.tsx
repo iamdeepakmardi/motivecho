@@ -14,13 +14,13 @@ export function Footer() {
             Never lose a deal to silent competitor updates.
           </h2>
           <p className="text-base sm:text-lg text-neutral-400 mb-8 leading-relaxed">
-            Deploy continuous competitor monitoring in 60 seconds. Free forever for your first two competitors.
+            Deploy continuous competitor monitoring in 60 seconds. Continuous intelligence pipeline for modern software teams.
           </p>
           <Link
             href="/signup"
             className="inline-flex items-center gap-2 rounded-lg border border-white bg-white px-7 py-3 text-sm font-semibold text-neutral-950 shadow-sm transition-all hover:bg-neutral-100 hover:ring-4 hover:ring-white/20"
           >
-            <span>Start Tracking Free</span>
+            <span>Start Tracking Competitors</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -35,7 +35,13 @@ export function Footer() {
             <span className="text-neutral-500">&copy; {new Date().getFullYear()} Motivecho Intelligence Inc.</span>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/privacy" className="hover:text-white transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-white transition-colors">
+              Terms of Service
+            </Link>
             <Link href="/login" className="hover:text-white transition-colors">
               Sign In
             </Link>
