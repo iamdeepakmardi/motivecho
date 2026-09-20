@@ -10,6 +10,12 @@ export async function POST(request: Request) {
   }
 
   try {
+    const body = await request.json().catch(() => ({}));
+    const returnUrl =
+      typeof body?.returnUrl === "string" && body.returnUrl.trim()
+        ? body.returnUrl.trim()
+        : undefined;
+
     const dbUser = await prisma.user.findUnique({
       where: { id: user.id },
     });
@@ -18,6 +24,7 @@ export async function POST(request: Request) {
       userId: user.id,
       userEmail: user.email || dbUser?.email || "",
       userName: dbUser?.name || undefined,
+      returnUrl,
     });
 
     return NextResponse.json({ checkoutUrl: session.checkoutUrl });

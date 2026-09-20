@@ -81,28 +81,76 @@ export function OverviewClient({
       return;
     }
 
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      fetch("/api/domains/add", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ domains: parsed }),
-      })
-        .then(async (res) => {
-          if (res.ok) {
-            localStorage.removeItem("pending_radar_enrollment");
-            const data = await res.json().catch(() => ({}));
-            toast.success(
-              data.message || "Competitor radar activated! Autonomous crawling initiated.",
-              {
-                icon: <Sparkles className="h-4 w-4 text-purple-600" />,
-                duration: 6000,
-              },
-            );
-            router.refresh();
+    let isCancelled = false;
+    let toastId: string | number | undefined;
+
+    async function attemptEnrollment(retriesLeft = 4, delayMs = 1500) {
+      if (isCancelled) return;
+
+      try {
+        const res = await fetch("/api/domains/add", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ domains: parsed }),
+        });
+
+        if (res.ok) {
+          localStorage.removeItem("pending_radar_enrollment");
+          if (toastId) toast.dismiss(toastId);
+          const data = await res.json().catch(() => ({}));
+          toast.success(
+            data.message || "Competitor radar activated! Autonomous crawling initiated.",
+            {
+              icon: <Sparkles className="h-4 w-4 text-purple-600" />,
+              duration: 6000,
+            },
+          );
+          router.refresh();
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        // If subscription webhook is still propagating, retry with progressive delay
+        if (
+          (res.status === 403 || data?.code === "SUBSCRIPTION_REQUIRED") &&
+          retriesLeft > 0
+        ) {
+          if (!toastId) {
+            toastId = toast.loading("Confirming Pro subscription and activating radar...", {
+              duration: 12000,
+            });
           }
-        })
-        .catch(() => {});
+          setTimeout(() => {
+            if (!isCancelled) {
+              attemptEnrollment(retriesLeft - 1, delayMs + 1000);
+            }
+          }, delayMs);
+          return;
+        }
+
+        if (toastId) toast.dismiss(toastId);
+        if (data?.error) {
+          toast.error(data.error);
+        }
+      } catch {
+        if (retriesLeft > 0) {
+          setTimeout(() => {
+            if (!isCancelled) {
+              attemptEnrollment(retriesLeft - 1, delayMs + 1000);
+            }
+          }, delayMs);
+        }
+      }
     }
+
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      attemptEnrollment();
+    }
+
+    return () => {
+      isCancelled = true;
+      if (toastId) toast.dismiss(toastId);
+    };
   }, [router]);
 
   return (

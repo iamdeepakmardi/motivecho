@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/dashboard/AppHeader";
 import { createClient } from "@/lib/supabase/client";
 import { GoogleIcon } from "@/components/icons/GoogleIcon";
@@ -40,6 +41,16 @@ interface SettingsProps {
 }
 
 export function SettingsClient({ user, authInfo }: SettingsProps) {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pending = localStorage.getItem("pending_radar_enrollment");
+    if (pending) {
+      router.replace("/app/overview?billing_success=true");
+    }
+  }, [router]);
+
   const [webhookUrl, setWebhookUrl] = useState(user.webhookUrl || "");
   const [emailAlerts, setEmailAlerts] = useState(user.emailAlertsEnabled);
   const [savingWebhook, setSavingWebhook] = useState(false);

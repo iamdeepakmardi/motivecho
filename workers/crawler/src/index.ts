@@ -20,7 +20,7 @@ async function uploadScreenshotToStorage(
       env.SUPABASE_SERVICE_ROLE_KEY,
     );
     const bucket = env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
-    const blob = new Blob([buffer], { type: "image/jpeg" });
+    const blob = new Blob([buffer as any], { type: "image/jpeg" });
 
     const { error } = await supabase.storage
       .from(bucket)
@@ -213,7 +213,7 @@ export default {
     if (url.pathname === "/crawl" && request.method === "POST") {
       const authHeader = request.headers.get("Authorization");
       if (
-        env.INTERNAL_API_SECRET &&
+        !env.INTERNAL_API_SECRET ||
         authHeader !== `Bearer ${env.INTERNAL_API_SECRET}`
       ) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -241,6 +241,17 @@ export default {
 
     // Direct screenshot capture
     if (url.pathname === "/screenshot" && request.method === "POST") {
+      const authHeader = request.headers.get("Authorization");
+      if (
+        !env.INTERNAL_API_SECRET ||
+        authHeader !== `Bearer ${env.INTERNAL_API_SECRET}`
+      ) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
       const { targetUrl } = (await request.json()) as { targetUrl: string };
       if (!targetUrl) {
         return new Response(JSON.stringify({ error: "Missing targetUrl" }), {

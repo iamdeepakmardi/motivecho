@@ -85,7 +85,7 @@ export async function createProCheckoutSession({
 
   const defaultReturnUrl =
     returnUrl ||
-    `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/app/settings?billing_success=true`;
+    `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/app/overview?billing_success=true`;
 
   const session = await client.checkoutSessions.create({
     product_cart: [

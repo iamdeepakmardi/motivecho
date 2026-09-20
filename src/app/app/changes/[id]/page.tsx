@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { ChangeDetailClient } from "./ChangeDetailClient";
+import { UntrackedChangePrompt } from "@/components/dashboard/UntrackedChangePrompt";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,7 @@ export default async function ChangeDetailPage({
   });
 
   if (!tracking || tracking.removedAt) {
-    notFound();
+    return <UntrackedChangePrompt change={change} />;
   }
 
   const formattedChange = {

@@ -173,14 +173,29 @@ export default async function VaultDomainProfilePage({
                   <p className="text-xs text-neutral-600 line-clamp-2">
                     {change.diffSummary || "Webpage modifications captured."}
                   </p>
-                  <div className="pt-2 border-t border-neutral-100 flex items-center justify-end">
-                    <Link
-                      href={`/app/changes/${change.id}`}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-neutral-900 hover:text-purple-700 transition-colors"
-                    >
-                      <span>Inspect Change</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </Link>
+                  <div className="pt-2 border-t border-neutral-100 flex items-center justify-between">
+                    {isAlreadyTracking ? (
+                      <Link
+                        href={`/app/changes/${change.id}`}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-neutral-900 hover:text-purple-700 transition-colors ml-auto"
+                      >
+                        <span>Inspect Change</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 w-full">
+                        <span className="text-[11px] text-neutral-500">
+                          Track {domain.name} to inspect full diff & AI motive decoding
+                        </span>
+                        <Link
+                          href="/app/competitors"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:text-purple-900 transition-colors shrink-0"
+                        >
+                          <span>Track Competitor</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

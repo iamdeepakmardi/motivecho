@@ -339,8 +339,15 @@ export function OnboardingWizard({
         } catch {}
       }
 
+      const returnUrl =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/app/overview?billing_success=true`
+          : undefined;
+
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ returnUrl }),
       });
 
       if (!res.ok) {
