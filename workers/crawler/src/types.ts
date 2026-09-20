@@ -4,6 +4,7 @@ export interface Env {
 
   // Environment variables
   GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
   API_BASE_URL?: string; // e.g. "https://motivecho.com"
   INTERNAL_API_SECRET?: string;
   ENVIRONMENT?: string;

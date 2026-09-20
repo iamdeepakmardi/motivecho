@@ -73,6 +73,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, unlinked: true });
     }
 
+    // Timestamp ordering guard: prevent older webhook events from overwriting newer active state
+    let eventTime = Date.now();
+    if (data.created_at) {
+      eventTime = new Date(data.created_at).getTime();
+    } else if (webhookTimestamp) {
+      const parsed = parseInt(webhookTimestamp, 10);
+      eventTime = isNaN(parsed) ? new Date(webhookTimestamp).getTime() : parsed * 1000;
+    }
+
+    const isStaleDowngrade =
+      targetUser.updatedAt &&
+      targetUser.updatedAt.getTime() > eventTime &&
+      targetUser.subscriptionStatus === "active" &&
+      [
+        "payment.failed",
+        "subscription.cancelled",
+        "subscription.expired",
+        "subscription.on_hold",
+      ].includes(eventType);
+
+    if (isStaleDowngrade) {
+      console.log(
+        `[Dodo Webhook] Stale event ${eventType} ignored for user ${targetUser.id} (user state was updated after event)`,
+      );
+      return NextResponse.json({ received: true, staleIgnored: true });
+    }
+
     switch (eventType) {
       case "subscription.active": {
         const nextBilling = data.next_billing_date
@@ -112,9 +139,40 @@ export async function POST(request: Request) {
         await prisma.user.update({
           where: { id: targetUser.id },
           data: {
+            plan: "pro",
             subscriptionStatus: "active",
+            ...(customerId ? { dodoCustomerId: customerId } : {}),
+            ...(subscriptionId ? { dodoSubscriptionId: subscriptionId } : {}),
           },
         });
+        console.log(`[Dodo Webhook] Confirmed active payment for user ${targetUser.id}`);
+        break;
+      }
+
+      case "payment.failed":
+      case "subscription.on_hold": {
+        await prisma.user.update({
+          where: { id: targetUser.id },
+          data: {
+            subscriptionStatus: "past_due",
+          },
+        });
+        console.log(
+          `[Dodo Webhook] Flagged user ${targetUser.id} as past_due due to ${eventType}`,
+        );
+        break;
+      }
+
+      case "subscription.paused": {
+        await prisma.user.update({
+          where: { id: targetUser.id },
+          data: {
+            subscriptionStatus: "paused",
+          },
+        });
+        console.log(
+          `[Dodo Webhook] Marked subscription paused for user ${targetUser.id}`,
+        );
         break;
       }
     }

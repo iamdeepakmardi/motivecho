@@ -9,6 +9,9 @@ async function uploadScreenshotToStorage(
   env: Env,
 ): Promise<string | null> {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.error(
+      "[Crawler Storage Error] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in Cloudflare Worker environment. Screenshots cannot be uploaded. Configure secrets via 'npx wrangler secret put'.",
+    );
     return null;
   }
   try {
@@ -73,8 +76,9 @@ Evaluate:
 Return JSON only (no markdown):
 {"isMeaningfulChange":true,"relevanceScore":85,"relevanceReason":"Clear explanation","title":"Short headline","type":"pricing|product|messaging|content","impact":"low|medium|high","threatScore":85,"motiveDecoded":"Unfiltered strategic analysis of WHY the competitor made this move","salesCounterScript":"When prospect mentions this change, respond: \\"...specific talking points exposing competitor weaknesses or hidden trade-offs...\\"","counterMove":"Actionable counter-move for product & marketing leadership","aiExplanation":"Clear explanation","whyItMatters":"Strategic importance","competitiveImplication":"Impact on competition","recommendedAction":"Suggested counter-action","riskScoreDelta":5}`;
 
+    const geminiModel = env.GEMINI_MODEL || "gemini-3.6-flash";
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.GEMINI_API_KEY}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${env.GEMINI_API_KEY}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

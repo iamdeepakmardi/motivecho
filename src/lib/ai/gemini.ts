@@ -46,7 +46,7 @@ export async function analyzeChangeMotive(
     );
   }
 
-  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.6-flash";
 
   const prompt = `You are a competitive intelligence analyst. Analyze this change on ${params.competitorName} (${params.domain}).
 Page: ${params.url} (${params.pageType})

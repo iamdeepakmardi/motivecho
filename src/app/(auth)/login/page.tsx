@@ -250,7 +250,7 @@ function LoginForm() {
               href="/signup"
               className="font-semibold text-neutral-900 hover:underline"
             >
-              Create an account free
+              Create an account
             </Link>
           </div>
         </div>

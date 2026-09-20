@@ -19,7 +19,7 @@ export default async function OverviewPage() {
     authUser.email || undefined,
     fullName
   );
-  const userPlan = user?.plan || "pro";
+  const userPlan = user?.plan || "free";
   const maxAllowed = MAX_COMPETITORS_PER_ACCOUNT;
 
   // Run initial independent queries concurrently

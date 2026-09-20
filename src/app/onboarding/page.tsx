@@ -23,7 +23,7 @@ export default async function OnboardingPage() {
     authUser.email || undefined,
     fullName
   );
-  const plan = user?.plan || "pro";
+  const plan = user?.plan || "free";
   const maxAllowed = MAX_COMPETITORS_PER_ACCOUNT;
 
   // Check how many competitors the user is currently tracking

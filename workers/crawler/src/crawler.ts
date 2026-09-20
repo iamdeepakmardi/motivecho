@@ -200,7 +200,21 @@ export async function executeCrawl(
   let cleanText = normalized.cleanText;
   let sha256Hash = normalized.sha256Hash;
 
-  // Phase 2: Diff-First - ONLY capture screenshot if hash changed (or initial crawl) AND browser is available
+  // SPA / Client-Side Rendered Detection:
+  // If raw fetch returned an empty SPA container or very sparse text (<150 characters),
+  // a client-rendered framework (React, Vue, etc.) needs headless JS execution to reveal
+  // semantic pricing and feature content.
+  const isClientRenderedSpa =
+    cleanText.length < 150 &&
+    (rawHtml.includes('id="root"') ||
+      rawHtml.includes('id="app"') ||
+      rawHtml.includes('id="__next"') ||
+      rawHtml.includes('id="__nuxt"') ||
+      rawHtml.includes("<noscript") ||
+      rawHtml.includes("enable JavaScript"));
+
+  // Phase 2: Diff-First - ONLY capture screenshot if hash changed (or initial crawl) AND browser is available,
+  // or if page is detected as a client-rendered SPA needing JavaScript execution.
   let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
   let visualDiff:
     | { visualDiffPercentage: number; isVisuallyChanged: boolean }
@@ -209,7 +223,12 @@ export async function executeCrawl(
 
   const isChangedOrInitial =
     !job.previousHash || job.previousHash !== sha256Hash;
-  if (isChangedOrInitial && captureScreenshotIfChanged && env.BROWSER) {
+  const shouldRunBrowser =
+    (isChangedOrInitial || isClientRenderedSpa) &&
+    captureScreenshotIfChanged &&
+    Boolean(env.BROWSER);
+
+  if (shouldRunBrowser) {
     try {
       usedBrowser = true;
       const capture = await captureScreenshot(job.url, env, {
@@ -223,6 +242,16 @@ export async function executeCrawl(
       }
       if (capture.visibleText && capture.visibleText.length > 50) {
         cleanText = capture.visibleText;
+        // If content was extracted via browser, compute hash from rendered text
+        try {
+          const msgBuffer = new TextEncoder().encode(cleanText);
+          const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+          sha256Hash = Array.from(new Uint8Array(hashBuffer))
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+        } catch {
+          // Keep existing sha256Hash if crypto subtle digest fails
+        }
       }
     } catch (bErr) {
       console.warn("[Crawler] Browser screenshot capture notice:", bErr);

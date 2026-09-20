@@ -1,0 +1,95 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { POST } from "./route";
+import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
+import { enrollDomainForUser } from "@/lib/services/domain";
+
+vi.mock("@/lib/supabase/server", () => ({
+  getAuthenticatedUser: vi.fn(),
+  getUserProfile: vi.fn(),
+}));
+
+vi.mock("@/lib/services/domain", () => ({
+  enrollDomainForUser: vi.fn(),
+  enrollMultipleDomainsForUser: vi.fn(),
+}));
+
+describe("POST /api/domains/add (Subscription Gating)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 401 if user is unauthenticated", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue(null as any);
+
+    const req = new Request("http://localhost:3000/api/domains/add", {
+      method: "POST",
+      body: JSON.stringify({ domain: "competitor.com" }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 403 SUBSCRIPTION_REQUIRED when subscriptionStatus is not active", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      id: "user-free-1",
+      email: "free@example.com",
+    } as any);
+
+    vi.mocked(getUserProfile).mockResolvedValue({
+      id: "user-free-1",
+      email: "free@example.com",
+      plan: "free",
+      subscriptionStatus: "none",
+    } as any);
+
+    const req = new Request("http://localhost:3000/api/domains/add", {
+      method: "POST",
+      body: JSON.stringify({ domain: "competitor.com" }),
+    });
+
+    const res = await POST(req);
+    const json = await res.json();
+
+    expect(res.status).toBe(403);
+    expect(json.code).toBe("SUBSCRIPTION_REQUIRED");
+    expect(enrollDomainForUser).not.toHaveBeenCalled();
+  });
+
+  it("allows domain enrollment when user has subscriptionStatus active", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      id: "user-pro-1",
+      email: "pro@example.com",
+    } as any);
+
+    vi.mocked(getUserProfile).mockResolvedValue({
+      id: "user-pro-1",
+      email: "pro@example.com",
+      plan: "pro",
+      subscriptionStatus: "active",
+    } as any);
+
+    vi.mocked(enrollDomainForUser).mockResolvedValue({
+      success: true,
+      domainId: "dom-123",
+      canonicalDomain: "competitor.com",
+    } as any);
+
+    const req = new Request("http://localhost:3000/api/domains/add", {
+      method: "POST",
+      body: JSON.stringify({ domain: "competitor.com" }),
+    });
+
+    const res = await POST(req);
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(enrollDomainForUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-pro-1",
+        rawDomain: "competitor.com",
+      }),
+    );
+  });
+});

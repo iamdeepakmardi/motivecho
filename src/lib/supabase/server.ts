@@ -10,7 +10,9 @@ export async function createClient() {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !key) {
-    throw new Error("Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY");
+    throw new Error(
+      "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    );
   }
 
   return createServerClient(url, key, {
@@ -18,7 +20,9 @@ export async function createClient() {
       getAll() {
         return cookieStore.getAll();
       },
-      setAll(cookiesToSet: Array<{ name: string; value: string; options?: any }>) {
+      setAll(
+        cookiesToSet: Array<{ name: string; value: string; options?: any }>,
+      ) {
         try {
           cookiesToSet.forEach(({ name, value, options }) =>
             cookieStore.set(name, value, options),
@@ -89,29 +93,21 @@ export const getUserProfile = cache(
             id: userId,
             email: userEmail,
             name: name || null,
-            plan: "pro",
+            plan: "free",
+            subscriptionStatus: "none",
           },
         });
       }
 
       return user;
     } catch (err) {
-      console.error("[getUserProfile] Error fetching/creating user profile:", err);
-      return {
-        id: userId,
-        email: email || `${userId}@user.motivecho.internal`,
-        name: name || null,
-        plan: "pro",
-        subscriptionStatus: "none",
-        dodoCustomerId: null,
-        dodoSubscriptionId: null,
-        currentPeriodEnd: null,
-        cancelAtPeriodEnd: false,
-        webhookUrl: null,
-        emailAlertsEnabled: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
+      console.error(
+        "[getUserProfile Critical] Database error fetching/creating user profile:",
+        err,
+      );
+      throw new Error(
+        "Database connectivity error: Unable to load user profile. Please check database pooler status.",
+      );
     }
-  }
+  },
 );

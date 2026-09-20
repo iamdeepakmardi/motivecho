@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
 import {
   promoteVaultPageToMonitored,
   demoteMonitoredPageToVault,
@@ -19,6 +19,17 @@ export async function POST(
   const user = await getAuthenticatedUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const profile = await getUserProfile(user.id, user.email);
+  if (profile?.subscriptionStatus !== "active") {
+    return NextResponse.json(
+      {
+        error: "Active subscription required. Please subscribe to Pro to monitor surfaces.",
+        code: "SUBSCRIPTION_REQUIRED",
+      },
+      { status: 403 },
+    );
   }
 
   const { pageId } = await params;

@@ -14,7 +14,15 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-export function AppSidebar({ userEmail, plan }: { userEmail: string; plan: string }) {
+export function AppSidebar({
+  userEmail,
+  plan,
+  subscriptionStatus = "none",
+}: {
+  userEmail: string;
+  plan: string;
+  subscriptionStatus?: string;
+}) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -71,12 +79,18 @@ export function AppSidebar({ userEmail, plan }: { userEmail: string; plan: strin
           </span>
           <span
             className={`ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-              plan === "pro"
+              subscriptionStatus === "active"
                 ? "bg-purple-100 text-purple-700 border border-purple-200"
-                : "bg-neutral-100 text-neutral-600 border border-neutral-200"
+                : subscriptionStatus === "past_due"
+                  ? "bg-amber-100 text-amber-700 border border-amber-200"
+                  : "bg-neutral-100 text-neutral-600 border border-neutral-200"
             }`}
           >
-            {plan}
+            {subscriptionStatus === "active"
+              ? "Pro"
+              : subscriptionStatus === "past_due"
+                ? "Past Due"
+                : "Free"}
           </span>
         </div>
 
@@ -112,7 +126,11 @@ export function AppSidebar({ userEmail, plan }: { userEmail: string; plan: strin
               {userEmail}
             </p>
             <p className="text-[11px] text-neutral-500">
-              Pro Plan
+              {subscriptionStatus === "active"
+                ? "Pro Intelligence"
+                : subscriptionStatus === "past_due"
+                  ? "Action Required"
+                  : "Free Account"}
             </p>
           </div>
           <button
