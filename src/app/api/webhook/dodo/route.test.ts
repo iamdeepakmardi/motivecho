@@ -173,4 +173,85 @@ describe("POST /api/webhook/dodo (Payment Delinquency & Idempotency)", () => {
     expect(json.staleIgnored).toBe(true);
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
+
+  it("handles subscription.renewed by updating currentPeriodEnd and keeping user Pro", async () => {
+    const nextBillingDate = "2026-11-23T21:19:51.409Z";
+    vi.mocked(verifyDodoWebhook).mockReturnValue({
+      type: "subscription.renewed",
+      data: {
+        next_billing_date: nextBillingDate,
+        metadata: { userId: "user-renewed-1" },
+        subscription_id: "sub_123",
+        customer: { customer_id: "cus_123" },
+      },
+    });
+
+    vi.mocked(prisma.webhookEvent.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: "user-renewed-1",
+      plan: "pro",
+      subscriptionStatus: "active",
+      updatedAt: new Date(Date.now() - 60000),
+    } as any);
+
+    const req = createRequest({});
+    const res = await POST(req);
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.received).toBe(true);
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: "user-renewed-1" },
+      data: {
+        plan: "pro",
+        subscriptionStatus: "active",
+        dodoCustomerId: "cus_123",
+        dodoSubscriptionId: "sub_123",
+        currentPeriodEnd: new Date(nextBillingDate),
+        cancelAtPeriodEnd: false,
+      },
+    });
+  });
+
+  it("handles subscription.updated with active status", async () => {
+    const nextBillingDate = "2026-10-23T21:19:51.409Z";
+    vi.mocked(verifyDodoWebhook).mockReturnValue({
+      type: "subscription.updated",
+      data: {
+        status: "active",
+        cancel_at_next_billing_date: false,
+        next_billing_date: nextBillingDate,
+        metadata: { userId: "user-updated-1" },
+        subscription_id: "sub_456",
+        customer: { customer_id: "cus_456" },
+      },
+    });
+
+    vi.mocked(prisma.webhookEvent.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: "user-updated-1",
+      plan: "free",
+      subscriptionStatus: "active",
+      updatedAt: new Date(Date.now() - 60000),
+    } as any);
+
+    const req = createRequest({});
+    const res = await POST(req);
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.received).toBe(true);
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: "user-updated-1" },
+      data: {
+        plan: "pro",
+        subscriptionStatus: "active",
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: new Date(nextBillingDate),
+        dodoCustomerId: "cus_456",
+        dodoSubscriptionId: "sub_456",
+      },
+    });
+  });
 });
+

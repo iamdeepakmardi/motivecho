@@ -66,6 +66,14 @@ export async function POST(request: Request) {
       targetUser = await prisma.user.findFirst({
         where: { dodoCustomerId: customerId },
       });
+    } else if (subscriptionId) {
+      targetUser = await prisma.user.findFirst({
+        where: { dodoSubscriptionId: subscriptionId },
+      });
+    } else if (data.customer?.email) {
+      targetUser = await prisma.user.findFirst({
+        where: { email: data.customer.email },
+      });
     }
 
     if (!targetUser) {
@@ -82,16 +90,21 @@ export async function POST(request: Request) {
       eventTime = isNaN(parsed) ? new Date(webhookTimestamp).getTime() : parsed * 1000;
     }
 
-    const isStaleDowngrade =
-      targetUser.updatedAt &&
-      targetUser.updatedAt.getTime() > eventTime &&
-      targetUser.subscriptionStatus === "active" &&
+    const isDowngradeEvent =
       [
         "payment.failed",
         "subscription.cancelled",
         "subscription.expired",
         "subscription.on_hold",
-      ].includes(eventType);
+      ].includes(eventType) ||
+      (eventType === "subscription.updated" &&
+        ["cancelled", "expired", "on_hold", "failed"].includes(data.status));
+
+    const isStaleDowngrade =
+      targetUser.updatedAt &&
+      targetUser.updatedAt.getTime() > eventTime &&
+      targetUser.subscriptionStatus === "active" &&
+      isDowngradeEvent;
 
     if (isStaleDowngrade) {
       console.log(
@@ -101,7 +114,8 @@ export async function POST(request: Request) {
     }
 
     switch (eventType) {
-      case "subscription.active": {
+      case "subscription.active":
+      case "subscription.renewed": {
         const nextBilling = data.next_billing_date
           ? new Date(data.next_billing_date)
           : new Date(Date.now() + 30 * 86400000);
@@ -117,7 +131,38 @@ export async function POST(request: Request) {
             cancelAtPeriodEnd: false,
           },
         });
-        console.log(`[Dodo Webhook] Upgraded user ${targetUser.id} to Pro`);
+        console.log(`[Dodo Webhook] Upgraded/renewed user ${targetUser.id} to Pro`);
+        break;
+      }
+
+      case "subscription.updated": {
+        const nextBilling = data.next_billing_date
+          ? new Date(data.next_billing_date)
+          : undefined;
+
+        const isCancelled = data.status === "cancelled" || data.status === "expired";
+        const isPaused = data.status === "paused";
+        const isPastDue = data.status === "on_hold" || data.status === "failed";
+        const isActive = data.status === "active";
+
+        await prisma.user.update({
+          where: { id: targetUser.id },
+          data: {
+            ...(isActive ? { plan: "pro", subscriptionStatus: "active" } : {}),
+            ...(isCancelled ? { plan: "free", subscriptionStatus: "canceled" } : {}),
+            ...(isPaused ? { subscriptionStatus: "paused" } : {}),
+            ...(isPastDue ? { subscriptionStatus: "past_due" } : {}),
+            ...(data.cancel_at_next_billing_date !== undefined
+              ? { cancelAtPeriodEnd: Boolean(data.cancel_at_next_billing_date) }
+              : {}),
+            ...(nextBilling ? { currentPeriodEnd: nextBilling } : {}),
+            ...(customerId ? { dodoCustomerId: customerId } : {}),
+            ...(subscriptionId ? { dodoSubscriptionId: subscriptionId } : {}),
+          },
+        });
+        console.log(
+          `[Dodo Webhook] Updated subscription for user ${targetUser.id} (status: ${data.status || "unchanged"})`,
+        );
         break;
       }
 
