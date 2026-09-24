@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700;800&family=Manrope:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));
@@ -208,4 +209,89 @@
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+}
+
+/* ========================================================= */
+/* Motivecho Cinematic Mesh Gradient & Dark Purple UI Tokens */
+/* ========================================================= */
+
+.font-heading {
+  font-family: "Space Grotesk", var(--font-sans-family), sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.mesh-gradient-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background:
+    radial-gradient(
+      ellipse at 15% 15%,
+      rgba(134, 85, 246, 0.18) 0%,
+      transparent 45%
+    ),
+    radial-gradient(
+      ellipse at 85% 85%,
+      rgba(192, 132, 252, 0.12) 0%,
+      transparent 45%
+    ),
+    radial-gradient(
+      circle at 50% 40%,
+      rgba(24, 24, 27, 0.8) 0%,
+      rgba(9, 9, 11, 1) 100%
+    );
+  z-index: 0;
+  pointer-events: none;
+}
+
+.navbar-glass {
+  background: rgba(9, 9, 11, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-panel {
+  background: rgba(24, 24, 27, 0.65);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-panel-elevated {
+  background: rgba(24, 24, 27, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+}
+
+.card-glow-purple {
+  border: 1px solid rgba(134, 85, 246, 0.45) !important;
+  box-shadow:
+    0 0 35px rgba(134, 85, 246, 0.18),
+    0 4px 30px rgba(0, 0, 0, 0.5);
+}
+
+.text-purple-gradient {
+  background: linear-gradient(135deg, #8655f6, #c084fc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.spotlight-card {
+  position: relative;
+  background: rgba(24, 24, 27, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.spotlight-card:hover {
+  border-color: rgba(134, 85, 246, 0.4);
+  box-shadow: 0 0 30px rgba(134, 85, 246, 0.14);
+  transform: translateY(-2px);
 }

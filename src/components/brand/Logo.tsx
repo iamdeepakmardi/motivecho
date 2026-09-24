@@ -9,6 +9,7 @@ export interface LogoProps {
   showWordmark?: boolean;
   wordmarkClassName?: string;
   href?: string;
+  variant?: "default" | "purple";
 }
 
 const sizeConfig = {
@@ -41,6 +42,7 @@ export function Logo({
   showWordmark = true,
   wordmarkClassName,
   href,
+  variant = "default",
 }: LogoProps) {
   const config = sizeConfig[size];
 
@@ -50,7 +52,10 @@ export function Logo({
     >
       <div
         className={cn(
-          "flex items-center justify-center bg-black text-white shadow-sm border border-black/10 shrink-0 transition-transform",
+          "flex items-center justify-center text-white shadow-sm shrink-0 transition-transform",
+          variant === "purple"
+            ? "bg-[#8655F6] border border-[#8655F6]/40 shadow-[0_0_15px_rgba(134,85,246,0.4)]"
+            : "bg-black border border-black/10",
           config.container,
           href && "group-hover:scale-105",
         )}
@@ -62,7 +67,8 @@ export function Logo({
       {showWordmark && (
         <span
           className={cn(
-            "font-display font-bold tracking-tight text-neutral-900",
+            "font-display font-bold tracking-tight",
+            variant === "purple" ? "text-white" : "text-neutral-900",
             config.text,
             wordmarkClassName,
           )}
