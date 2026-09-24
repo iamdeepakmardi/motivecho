@@ -7,12 +7,12 @@ async function uploadScreenshotToStorage(
   buffer: Uint8Array | ArrayBuffer,
   key: string,
   env: Env,
-): Promise<string | null> {
+): Promise<{ url: string | null; error?: string }> {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
-    console.error(
-      "[Crawler Storage Error] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in Cloudflare Worker environment. Screenshots cannot be uploaded. Configure secrets via 'npx wrangler secret put'.",
-    );
-    return null;
+    const errorMsg =
+      "[Crawler Storage Error] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in Cloudflare Worker environment. Configure secrets via 'npx wrangler secret put'.";
+    console.error(errorMsg);
+    return { url: null, error: errorMsg };
   }
   try {
     const supabase = createClient(
@@ -28,17 +28,19 @@ async function uploadScreenshotToStorage(
     });
 
     if (error) {
-      console.warn("[Crawler Storage] Upload warning:", error);
-      return null;
+      const errorMsg = `Storage upload rejected: ${error.message} (${(error as any).error || "unknown"})`;
+      console.error(`[Crawler Storage Upload Error] Path: ${key}, Details:`, error);
+      return { url: null, error: errorMsg };
     }
 
     const {
       data: { publicUrl },
     } = supabase.storage.from(bucket).getPublicUrl(key);
-    return publicUrl;
-  } catch (err) {
-    console.warn("[Crawler Storage] Error uploading screenshot:", err);
-    return null;
+    return { url: publicUrl };
+  } catch (err: any) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.error(`[Crawler Storage Upload Exception] Path: ${key}, Error:`, err);
+    return { url: null, error: errorMsg };
   }
 }
 
@@ -117,13 +119,19 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
 
   // 2. Upload screenshot to Supabase Storage if captured
   let screenshotUrl: string | null = null;
+  let screenshotError: string | undefined = result.screenshotError;
+
   if (result.screenshotBuffer) {
     const storageKey = `screenshots/${job.canonicalDomain}/${job.pageType}-${Date.now()}.jpg`;
-    screenshotUrl = await uploadScreenshotToStorage(
+    const uploadRes = await uploadScreenshotToStorage(
       result.screenshotBuffer,
       storageKey,
       env,
     );
+    screenshotUrl = uploadRes.url;
+    if (uploadRes.error) {
+      screenshotError = uploadRes.error;
+    }
   }
 
   // 3. Compute noise-filtered diff
@@ -168,6 +176,7 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
         sha256Hash: result.sha256Hash,
         httpStatus: result.httpStatus,
         screenshotUrl,
+        screenshotError,
         hasMeaningfulChange: isActualMeaningfulChange,
         diff: {
           addedLines: diff.addedLines,

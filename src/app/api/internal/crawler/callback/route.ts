@@ -24,10 +24,17 @@ export async function POST(request: Request) {
       sha256Hash,
       httpStatus,
       screenshotUrl,
+      screenshotError,
       hasMeaningfulChange,
       diff,
       aiOutput,
     } = body;
+
+    if (screenshotError) {
+      console.warn(
+        `[Crawler Callback Diagnostic] Screenshot unavailable for ${url} (${pageType}): ${screenshotError}`,
+      );
+    }
 
     if (!domainId || !url || !sha256Hash) {
       return NextResponse.json(

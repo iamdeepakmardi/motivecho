@@ -10,6 +10,7 @@ export interface CrawlResult {
   cleanText: string;
   sha256Hash: string;
   screenshotBuffer?: Uint8Array | ArrayBuffer;
+  screenshotError?: string;
   httpStatus: number;
   usedBrowser: boolean;
   visualDiff?: {
@@ -221,6 +222,7 @@ export async function executeCrawl(
   // Phase 2: Diff-First - ONLY capture screenshot if hash changed (or initial crawl) AND browser is available,
   // or if page is detected as a client-rendered SPA needing JavaScript execution.
   let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
+  let screenshotError: string | undefined = undefined;
   let visualDiff:
     { visualDiffPercentage: number; isVisuallyChanged: boolean } | undefined =
     undefined;
@@ -258,8 +260,11 @@ export async function executeCrawl(
           // Keep existing sha256Hash if crypto subtle digest fails
         }
       }
-    } catch (bErr) {
-      console.warn("[Crawler] Browser screenshot capture notice:", bErr);
+    } catch (bErr: any) {
+      screenshotError = bErr instanceof Error ? bErr.message : String(bErr);
+      console.error(
+        `[Crawler Browser Capture Error] URL: ${job.url}, Reason: ${screenshotError}`,
+      );
     }
   }
 
@@ -268,6 +273,7 @@ export async function executeCrawl(
     cleanText,
     sha256Hash,
     screenshotBuffer,
+    screenshotError,
     httpStatus,
     usedBrowser,
     visualDiff,

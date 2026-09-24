@@ -118,12 +118,23 @@ export async function getActivePagesForCrawling({
     },
   });
 
-  // Filter pages due based on crawlFrequency (in minutes)
+  // Filter pages due based on crawlFrequency (in minutes) with error backoff
   const duePages = candidatePages.filter((page) => {
     if (!page.lastCrawledAt) return true;
+
+    // Cooldown backoff for surfaces with persistent auth or 404 errors to preserve crawl budget
+    let effectiveFrequency = page.crawlFrequency;
+    if (
+      page.lastCrawlStatus === "auth_required" ||
+      page.lastCrawlStatus === "not_found"
+    ) {
+      // 7-day backoff (10,080 minutes) to avoid burning browser crawl budget on permanently blocked / missing pages
+      effectiveFrequency = Math.max(page.crawlFrequency, 10080);
+    }
+
     const elapsedMinutes =
       (now.getTime() - new Date(page.lastCrawledAt).getTime()) / 60000;
-    return elapsedMinutes >= page.crawlFrequency;
+    return elapsedMinutes >= effectiveFrequency;
   });
 
   // Group due pages by domain

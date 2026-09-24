@@ -357,5 +357,64 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
       expect(jobs[0].url).toBe("https://stripe.com/enterprise-pricing");
       expect(jobs[1].url).toBe("https://stripe.com/pricing");
     });
+
+    it("applies 7-day backoff to pages with auth_required or not_found status to prevent crawl budget waste", async () => {
+      const mockDomain = {
+        id: "domain-stripe",
+        canonicalDomain: "stripe.com",
+        name: "Stripe",
+        trackedBy: [],
+      };
+
+      const mockPages = [
+        {
+          id: "p-normal",
+          domainId: "domain-stripe",
+          url: "https://stripe.com/pricing",
+          pageType: "pricing",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: new Date(Date.now() - 7200000), // 2 hours ago (due)
+          lastCrawlStatus: "success",
+          snapshots: [],
+          domain: mockDomain,
+        },
+        {
+          id: "p-auth-blocked",
+          domainId: "domain-stripe",
+          url: "https://stripe.com/admin-login",
+          pageType: "security",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: new Date(Date.now() - 7200000), // 2 hours ago
+          lastCrawlStatus: "auth_required", // Should back off for 7 days
+          snapshots: [],
+          domain: mockDomain,
+        },
+        {
+          id: "p-404-missing",
+          domainId: "domain-stripe",
+          url: "https://stripe.com/old-deleted-page",
+          pageType: "content",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: new Date(Date.now() - 7200000), // 2 hours ago
+          lastCrawlStatus: "not_found", // Should back off for 7 days
+          snapshots: [],
+          domain: mockDomain,
+        },
+      ];
+
+      vi.mocked(prisma.page.findMany).mockResolvedValue(mockPages as any);
+
+      const jobs = await getActivePagesForCrawling({
+        maxPerDomain: 10,
+        batchLimit: 50,
+      });
+
+      // Only the normal pricing page should be selected; auth_required and not_found are backed off
+      expect(jobs.length).toBe(1);
+      expect(jobs[0].url).toBe("https://stripe.com/pricing");
+    });
   });
 });

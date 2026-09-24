@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { enrollMultipleDomainsForUser, enrollDomainForUser } from "./domain";
 import { prisma } from "@/lib/prisma";
+import { triggerWorkerCrawl } from "@/lib/services/pages";
+
+vi.mock("@/lib/services/pages", () => ({
+  triggerWorkerCrawl: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -174,5 +179,147 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
     expect(result.success).toBe(true);
     expect(createdDomainData.canonicalDomain).toBe("newcompetitor.com");
     expect(createdDomainData.pages.create.some((p: any) => p.url === "https://newcompetitor.com/blog/strategic-announcement")).toBe(true);
+  });
+
+  it("ensures fresh domain seeding auto-selects only recommended hub pages as active, while leaf/doc pages land strictly in catalog (isDiscovered: true)", async () => {
+    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(0);
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue(null);
+    vi.mocked(triggerWorkerCrawl).mockClear();
+
+    let createdDomainData: any = null;
+    vi.mocked(prisma.domain.create).mockImplementation(({ data }: any) => {
+      createdDomainData = data;
+      return Promise.resolve({
+        id: "dom-acme",
+        canonicalDomain: data.canonicalDomain,
+        name: data.name,
+        crawlStatus: "crawling",
+        pages: data.pages.create.map((p: any, idx: number) => ({
+          ...p,
+          id: `page-${idx}`,
+        })),
+      }) as any;
+    });
+
+    const allDiscoveredPages = [
+      { url: "https://acmecorp.com", pageType: "homepage" },
+      { url: "https://acmecorp.com/pricing", pageType: "pricing" },
+      { url: "https://acmecorp.com/changelog", pageType: "changelog_hub" },
+      { url: "https://acmecorp.com/releases/2021-04", pageType: "changelog_leaf" },
+      { url: "https://acmecorp.com/releases/2022-08", pageType: "changelog_leaf" },
+      { url: "https://acmecorp.com/docs/billing-and-plans", pageType: "content" },
+      { url: "https://acmecorp.com/docs/getting-started", pageType: "content" },
+    ];
+
+    // Simulating user / modal passing recommended selections from classifier
+    const selectedPages = [
+      { url: "https://acmecorp.com", pageType: "homepage" },
+      { url: "https://acmecorp.com/pricing", pageType: "pricing" },
+      { url: "https://acmecorp.com/changelog", pageType: "changelog_hub" },
+    ];
+
+    const result = await enrollDomainForUser({
+      userId: "user-123",
+      rawDomain: "acmecorp.com",
+      selectedPages,
+      allDiscoveredPages,
+    });
+
+    expect(result.success).toBe(true);
+
+    const pages = createdDomainData.pages.create;
+    expect(pages.length).toBe(7);
+
+    // Active pages (isDiscovered === false) MUST only be the 3 recommended hubs
+    const activePages = pages.filter((p: any) => p.isDiscovered === false);
+    expect(activePages.length).toBe(3);
+    const activeUrls = activePages.map((p: any) => p.url);
+    expect(activeUrls).toContain("https://acmecorp.com");
+    expect(activeUrls).toContain("https://acmecorp.com/pricing");
+    expect(activeUrls).toContain("https://acmecorp.com/changelog");
+
+    // Catalog pages (isDiscovered === true) MUST contain all leaf and doc entries
+    const catalogPages = pages.filter((p: any) => p.isDiscovered === true);
+    expect(catalogPages.length).toBe(4);
+    const catalogUrls = catalogPages.map((p: any) => p.url);
+    expect(catalogUrls).toContain("https://acmecorp.com/releases/2021-04");
+    expect(catalogUrls).toContain("https://acmecorp.com/releases/2022-08");
+    expect(catalogUrls).toContain("https://acmecorp.com/docs/billing-and-plans");
+    expect(catalogUrls).toContain("https://acmecorp.com/docs/getting-started");
+
+    // Worker crawl must ONLY be triggered for the 3 active pages, never for catalog leaves/docs
+    expect(triggerWorkerCrawl).toHaveBeenCalledTimes(3);
+    const crawledUrls = vi.mocked(triggerWorkerCrawl).mock.calls.map((call) => call[0].url);
+    expect(crawledUrls).toEqual(
+      expect.arrayContaining([
+        "https://acmecorp.com",
+        "https://acmecorp.com/pricing",
+        "https://acmecorp.com/changelog",
+      ]),
+    );
+    expect(crawledUrls).not.toContain("https://acmecorp.com/releases/2021-04");
+    expect(crawledUrls).not.toContain("https://acmecorp.com/docs/billing-and-plans");
+  });
+
+  it("ensures fresh domain with no explicit selectedPages defaults to hub pages and isolates discovered leaves/docs in catalog", async () => {
+    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(0);
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue(null);
+    vi.mocked(triggerWorkerCrawl).mockClear();
+
+    let createdDomainData: any = null;
+    vi.mocked(prisma.domain.create).mockImplementation(({ data }: any) => {
+      createdDomainData = data;
+      return Promise.resolve({
+        id: "dom-acme",
+        canonicalDomain: data.canonicalDomain,
+        name: data.name,
+        crawlStatus: "crawling",
+        pages: data.pages.create.map((p: any, idx: number) => ({
+          ...p,
+          id: `page-${idx}`,
+        })),
+      }) as any;
+    });
+
+    const allDiscoveredPages = [
+      { url: "https://acmecorp.com", pageType: "homepage" },
+      { url: "https://acmecorp.com/pricing", pageType: "pricing" },
+      { url: "https://acmecorp.com/changelog", pageType: "changelog_hub" },
+      { url: "https://acmecorp.com/releases/2020-12", pageType: "changelog_leaf" },
+      { url: "https://acmecorp.com/docs/api-reference", pageType: "content" },
+    ];
+
+    // Omit selectedPages and pages — rely on default enrollment resolution
+    const result = await enrollDomainForUser({
+      userId: "user-123",
+      rawDomain: "acmecorp.com",
+      allDiscoveredPages,
+    });
+
+    expect(result.success).toBe(true);
+
+    const pages = createdDomainData.pages.create;
+    expect(pages.length).toBe(5);
+
+    const activePages = pages.filter((p: any) => p.isDiscovered === false);
+    expect(activePages.length).toBe(3);
+    expect(activePages.map((p: any) => p.url)).toEqual(
+      expect.arrayContaining([
+        "https://acmecorp.com",
+        "https://acmecorp.com/pricing",
+        "https://acmecorp.com/changelog",
+      ]),
+    );
+
+    const catalogPages = pages.filter((p: any) => p.isDiscovered === true);
+    expect(catalogPages.length).toBe(2);
+    expect(catalogPages.map((p: any) => p.url)).toEqual(
+      expect.arrayContaining([
+        "https://acmecorp.com/releases/2020-12",
+        "https://acmecorp.com/docs/api-reference",
+      ]),
+    );
+
+    expect(triggerWorkerCrawl).toHaveBeenCalledTimes(3);
   });
 });
