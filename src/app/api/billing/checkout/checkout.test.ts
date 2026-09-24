@@ -75,6 +75,7 @@ describe("POST /api/billing/checkout (Return URL & Checkout Routing)", () => {
       userEmail: "founder@example.com",
       userName: "Founder",
       returnUrl: expectedReturnUrl,
+      billingInterval: "month",
     });
   });
 
@@ -107,6 +108,7 @@ describe("POST /api/billing/checkout (Return URL & Checkout Routing)", () => {
       userEmail: "founder@example.com",
       userName: undefined,
       returnUrl: undefined,
+      billingInterval: "month",
     });
   });
 });

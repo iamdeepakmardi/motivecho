@@ -97,7 +97,7 @@ export function SubscriptionPaywall({
         {/* Features / Fair Use Breakdown */}
         <div className="bg-neutral-50/80 border border-neutral-200/80 rounded-xl p-5 mb-8 space-y-3">
           <div className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-            Included in Pro Intelligence ($39 / month)
+            Included in Pro Intelligence ($42 / month)
           </div>
           <div className="grid sm:grid-cols-2 gap-3 text-xs text-neutral-700">
             <div className="flex items-center gap-2">
@@ -152,8 +152,8 @@ export function SubscriptionPaywall({
                 <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
                 <span>
                   {isPastDue
-                    ? "Reactivate Pro ($39/mo)"
-                    : "Activate Pro Subscription ($39/mo)"}
+                    ? "Reactivate Pro ($42/mo)"
+                    : "Activate Pro Subscription ($42/mo)"}
                 </span>
                 <ArrowRight className="h-4 w-4 ml-1" />
               </>

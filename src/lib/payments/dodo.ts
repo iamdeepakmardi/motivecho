@@ -8,7 +8,7 @@ export function getDodoClient(): DodoPayments {
   const apiKey = process.env.DODO_PAYMENTS_API_KEY || "";
   const environment =
     (process.env.DODO_PAYMENTS_ENVIRONMENT as "test_mode" | "live_mode") ||
-    "test_mode";
+    "live_mode";
 
   if (!dodoClientInstance || configuredKey !== apiKey) {
     if (!apiKey) {
@@ -17,7 +17,7 @@ export function getDodoClient(): DodoPayments {
       );
     }
     dodoClientInstance = new DodoPayments({
-      bearerToken: apiKey || "dodo_test_placeholder",
+      bearerToken: apiKey || "dodo_placeholder",
       environment,
     });
     configuredKey = apiKey;
@@ -32,14 +32,43 @@ import {
   MAX_SURFACES_PER_COMPETITOR,
 } from "@/lib/constants/quotas";
 
-export const PRO_PLAN_CONFIG = {
+export type BillingInterval = "month" | "year";
+
+/** Monthly plan: $50 list → 15% off = $42/mo */
+export const PRO_PLAN_MONTHLY = {
   productId:
+    process.env.NEXT_PUBLIC_DODO_PRODUCT_ID_MONTHLY ||
+    process.env.DODO_PAYMENTS_PRODUCT_ID_MONTHLY ||
     process.env.NEXT_PUBLIC_DODO_PRODUCT_ID ||
     process.env.DODO_PAYMENTS_PRODUCT_ID ||
-    "pdt_pro_radar_vault",
+    "pdt_0NoIw1FwgmDSydB1jGXpw",
+  name: "Pro Intelligence — Monthly",
+  priceUsd: 42,
+  billingInterval: "month" as BillingInterval,
+  savingsPercent: 0,
+  label: "$42 / month",
+};
+
+/** Yearly plan: $600 list → 15% off = $510/yr = $42.50/mo */
+export const PRO_PLAN_YEARLY = {
+  productId:
+    process.env.NEXT_PUBLIC_DODO_PRODUCT_ID_YEARLY ||
+    process.env.DODO_PAYMENTS_PRODUCT_ID_YEARLY ||
+    "pdt_0NoIw1pjTWlD4YlJqEJFJ",
+  name: "Pro Intelligence — Yearly",
+  priceUsd: 510,
+  pricePerMonthUsd: 42.5,
+  billingInterval: "year" as BillingInterval,
+  savingsPercent: 15,
+  label: "$510 / year",
+};
+
+/** Legacy alias — defaults to monthly for backward compatibility */
+export const PRO_PLAN_CONFIG = {
+  productId: PRO_PLAN_MONTHLY.productId,
   name: "Pro Intelligence",
-  priceUsd: 39,
-  billingInterval: "month",
+  priceUsd: PRO_PLAN_MONTHLY.priceUsd,
+  billingInterval: PRO_PLAN_MONTHLY.billingInterval,
   maxCompetitors: MAX_COMPETITORS_PER_ACCOUNT,
   maxSurfacesPerCompetitor: MAX_SURFACES_PER_COMPETITOR,
 };
@@ -47,7 +76,8 @@ export const PRO_PLAN_CONFIG = {
 export const PRICING_TIERS = {
   pro: {
     name: "Pro Intelligence",
-    priceUsd: 39,
+    priceMonthlyUsd: PRO_PLAN_MONTHLY.priceUsd,
+    priceYearlyUsd: PRO_PLAN_YEARLY.priceUsd,
     maxDomains: MAX_COMPETITORS_PER_ACCOUNT,
     maxSurfacesPerCompetitor: MAX_SURFACES_PER_COMPETITOR,
     frequency: "Hourly automated crawls",
@@ -62,24 +92,27 @@ export interface CreateCheckoutSessionParams {
   userEmail: string;
   userName?: string;
   returnUrl?: string;
+  billingInterval?: BillingInterval;
 }
 
 /**
- * Creates a Dodo Payments Hosted Checkout Session for the Pro Plan.
- * Ported verbatim from legacy/src/lib/payments/dodo.ts
+ * Creates a Dodo Payments Hosted Checkout Session.
+ * Supports monthly ($42/mo) and yearly ($510/yr) billing intervals.
  */
 export async function createProCheckoutSession({
   userId,
   userEmail,
   userName,
   returnUrl,
+  billingInterval = "month",
 }: CreateCheckoutSessionParams) {
   const client = getDodoClient();
-  const productId = PRO_PLAN_CONFIG.productId;
+  const plan = billingInterval === "year" ? PRO_PLAN_YEARLY : PRO_PLAN_MONTHLY;
+  const productId = plan.productId;
 
   if (!productId) {
     throw new Error(
-      "Dodo Payments Product ID is not configured (NEXT_PUBLIC_DODO_PRODUCT_ID)",
+      "Dodo Payments Product ID is not configured (DODO_PAYMENTS_PRODUCT_ID_MONTHLY / YEARLY)",
     );
   }
 
@@ -100,6 +133,7 @@ export async function createProCheckoutSession({
     },
     metadata: {
       userId,
+      billingInterval,
     },
     return_url: defaultReturnUrl,
   });
@@ -112,7 +146,6 @@ export async function createProCheckoutSession({
 
 /**
  * Creates a Customer Portal session for a subscriber to manage cards, invoices, or cancel.
- * Ported verbatim from legacy/src/lib/payments/dodo.ts
  */
 export async function createCustomerPortalSession(customerId: string) {
   if (!customerId) {
@@ -130,7 +163,6 @@ export async function createCustomerPortalSession(customerId: string) {
 
 /**
  * Verifies the authenticity of incoming Dodo Payments webhooks using standardwebhooks.
- * Ported verbatim from legacy/src/lib/payments/dodo.ts
  */
 export function verifyDodoWebhook(
   rawPayload: string,

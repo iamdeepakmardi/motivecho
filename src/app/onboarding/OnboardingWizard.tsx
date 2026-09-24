@@ -1267,7 +1267,7 @@ export function OnboardingWizard({
                     Activate Pro Intelligence
                   </h3>
                   <p className="text-xs text-neutral-500">
-                    One simple plan. $39/month. Cancel anytime.
+                    One simple plan. From $42/month. Cancel anytime.
                   </p>
                 </div>
               </div>
@@ -1340,7 +1340,7 @@ export function OnboardingWizard({
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4 text-purple-400" />
-                    <span>Start Pro Subscription &bull; $39/mo</span>
+                    <span>Start Pro Subscription &bull; $42/mo</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}

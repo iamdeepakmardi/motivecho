@@ -60,8 +60,10 @@ export default function TermsOfServicePage() {
               </p>
               <p className="mt-2">
                 The Service is offered under a single subscription plan (
-                <strong>Pro Intelligence</strong> at{" "}
-                <strong>$39 USD per month</strong>), which grants:
+                <strong>Pro Intelligence</strong>). Available billing options:
+                <strong>$42 USD per month</strong> (monthly billing) or{" "}
+                <strong>$510 USD per year</strong> (annual billing, saving 15%),
+                which grants:
               </p>
               <ul className="list-disc pl-5 space-y-1.5 mt-2">
                 <li>
@@ -100,7 +102,9 @@ export default function TermsOfServicePage() {
               </p>
               <p className="mt-2">
                 <strong className="text-neutral-900">Recurring Billing:</strong>{" "}
-                Subscriptions automatically renew every month at $39 USD unless
+                Subscriptions automatically renew at the end of each billing
+                cycle at the original price ($42 USD/month for monthly
+                subscribers, $510 USD/year for annual subscribers) unless
                 canceled prior to the end of the current billing cycle.
               </p>
               <p className="mt-2">

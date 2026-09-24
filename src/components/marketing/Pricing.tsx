@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import { Check, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import {
   MAX_COMPETITORS_PER_ACCOUNT,
@@ -6,6 +9,12 @@ import {
 } from "@/lib/constants/quotas";
 
 export function Pricing() {
+  const [billing, setBilling] = useState<"monthly" | "yearly">("monthly");
+
+  const monthlyPrice = 42;
+  const yearlyTotal = 510;
+  const yearlyPerMonth = Math.round(yearlyTotal / 12); // $42.50 → $43
+
   return (
     <section
       id="pricing"
@@ -30,6 +39,33 @@ export function Pricing() {
             Continuous competitive intelligence pipeline with hourly autonomous
             crawling, Gemini strategic analysis, and instant sales battlecards.
           </p>
+
+          {/* Billing Toggle */}
+          <div className="mt-8 inline-flex items-center rounded-full bg-white/5 border border-white/10 p-1">
+            <button
+              onClick={() => setBilling("monthly")}
+              className={`relative px-5 py-2 text-sm font-semibold rounded-full transition-all duration-200 cursor-pointer ${
+                billing === "monthly"
+                  ? "bg-[#8655F6] text-white shadow-[0_0_20px_rgba(134,85,246,0.4)]"
+                  : "text-neutral-400 hover:text-white"
+              }`}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setBilling("yearly")}
+              className={`relative px-5 py-2 text-sm font-semibold rounded-full transition-all duration-200 flex items-center gap-2 cursor-pointer ${
+                billing === "yearly"
+                  ? "bg-[#8655F6] text-white shadow-[0_0_20px_rgba(134,85,246,0.4)]"
+                  : "text-neutral-400 hover:text-white"
+              }`}
+            >
+              Yearly
+              <span className="bg-emerald-500/20 text-emerald-400 text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-emerald-500/30">
+                SAVE 15%
+              </span>
+            </button>
+          </div>
         </div>
 
         <div className="max-w-xl mx-auto">
@@ -56,13 +92,38 @@ export function Pricing() {
               </p>
 
               <div className="mt-6 flex items-baseline gap-2">
-                <span className="font-heading text-5xl sm:text-6xl font-extrabold text-white">
-                  $39
-                </span>
-                <span className="text-sm font-medium text-neutral-400">
-                  /month
-                </span>
+                {billing === "monthly" ? (
+                  <>
+                    <span className="font-heading text-5xl sm:text-6xl font-extrabold text-white">
+                      ${monthlyPrice}
+                    </span>
+                    <span className="text-sm font-medium text-neutral-400">
+                      /month
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-heading text-5xl sm:text-6xl font-extrabold text-white">
+                      ${yearlyTotal}
+                    </span>
+                    <div className="flex flex-col">
+                      <span className="text-sm font-medium text-neutral-400">
+                        /year
+                      </span>
+                      <span className="text-xs text-emerald-400 font-semibold">
+                        ${yearlyPerMonth}/mo — 2 months free
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
+
+              {billing === "yearly" && (
+                <div className="mt-3 inline-flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  You save $90/year vs. monthly billing
+                </div>
+              )}
 
               <div className="mt-8 space-y-4">
                 <p className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider">
@@ -94,7 +155,7 @@ export function Pricing() {
 
             <div className="mt-10 pt-6 border-t border-white/10 space-y-3">
               <Link
-                href="/signup"
+                href={`/signup?billing=${billing}`}
                 className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#8655F6] text-white px-6 py-4 text-base font-bold shadow-[0_0_30px_rgba(134,85,246,0.35)] transition-all hover:bg-[#7C3AED] hover:shadow-[0_0_40px_rgba(134,85,246,0.5)] cursor-pointer"
               >
                 <span>Start Tracking Competitors</span>

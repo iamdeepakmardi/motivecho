@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
-import { createProCheckoutSession } from "@/lib/payments/dodo";
+import {
+  createProCheckoutSession,
+  type BillingInterval,
+} from "@/lib/payments/dodo";
 
 export async function POST(request: Request) {
   const user = await getAuthenticatedUser();
@@ -16,6 +19,9 @@ export async function POST(request: Request) {
         ? body.returnUrl.trim()
         : undefined;
 
+    const billingInterval: BillingInterval =
+      body?.billingInterval === "year" ? "year" : "month";
+
     const dbUser = await prisma.user.findUnique({
       where: { id: user.id },
     });
@@ -25,6 +31,7 @@ export async function POST(request: Request) {
       userEmail: user.email || dbUser?.email || "",
       userName: dbUser?.name || undefined,
       returnUrl,
+      billingInterval,
     });
 
     return NextResponse.json({ checkoutUrl: session.checkoutUrl });

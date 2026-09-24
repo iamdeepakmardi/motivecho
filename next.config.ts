@@ -1,4 +1,3 @@
-import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -13,24 +12,29 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig, {
-  org: "pruning-labs",
-  project: "motivecho",
+// Sentry is only applied when building for Node.js (Vercel / local).
+// OpenNext / Cloudflare Workers builds skip Sentry source map uploads
+// because the edge runtime does not support the Sentry webpack plugin.
+const isCloudflareBuild =
+  process.env.NEXT_RUNTIME === "edge" ||
+  process.env.CF_PAGES === "1" ||
+  process.env.CLOUDFLARE_BUILD === "1";
 
-  // Only print logs for uploading source maps in CI
-  silent: !process.env.CI,
-
-  // Upload a larger set of source maps for prettier stack traces (increases build time)
-  widenClientFileUpload: true,
-
-  // Route browser requests to Sentry through a Next.js rewrite to circumvent ad-blockers.
-  tunnelRoute: "/monitoring",
-
-  // Modern Sentry v10 options:
-  webpack: {
-    treeshake: {
-      removeDebugLogging: true,
+if (!isCloudflareBuild) {
+  const { withSentryConfig } = require("@sentry/nextjs/config");
+  module.exports = withSentryConfig(nextConfig, {
+    org: "pruning-labs",
+    project: "motivecho",
+    silent: !process.env.CI,
+    widenClientFileUpload: true,
+    tunnelRoute: "/monitoring",
+    webpack: {
+      treeshake: {
+        removeDebugLogging: true,
+      },
+      automaticVercelMonitors: true,
     },
-    automaticVercelMonitors: true,
-  },
-});
+  });
+} else {
+  module.exports = nextConfig;
+}

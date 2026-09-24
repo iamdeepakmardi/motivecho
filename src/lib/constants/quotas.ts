@@ -1,6 +1,6 @@
 /**
  * Motivecho Plan Quotas & Crawler Priorities
- * Single Paid Plan ($39/mo)
+ * Pro Plan: $42/mo (monthly) | $510/yr (annual, 15% off)
  */
 
 export const MAX_COMPETITORS_PER_ACCOUNT = 20;

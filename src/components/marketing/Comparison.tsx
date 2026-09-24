@@ -42,7 +42,7 @@ export function Comparison() {
       capability: "Pricing & Commitment",
       generic: "$10 – $50/mo for basic page pings",
       enterprise: "$15,000+ / year with mandatory annual contracts",
-      motivecho: "$39 / month &bull; Self-serve in 60s &bull; Cancel anytime",
+      motivecho: "From $42 / month &bull; Yearly at $510 &bull; Cancel anytime",
       highlight: true,
     },
   ];
@@ -70,7 +70,7 @@ export function Comparison() {
           <p className="mt-4 text-base sm:text-lg text-neutral-400 leading-relaxed">
             Generic website watchers overwhelm you with noisy alerts. Enterprise
             platforms cost $15k+/year and require full-time admins. Motivecho
-            gives growing software teams instant strategic clarity for $39/mo.
+            gives growing software teams instant strategic clarity for $42/mo.
           </p>
         </div>
 
