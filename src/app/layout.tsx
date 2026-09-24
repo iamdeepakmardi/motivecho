@@ -22,9 +22,14 @@ export const metadata: Metadata = {
   title: "Motivecho — Autonomous Competitor Intelligence & Radar Vault",
   description:
     "Motivecho turns silent competitor website changes into decoded strategic motives, pricing intelligence, and sales counter-scripts.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com"),
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com",
+  ),
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico" },
+    ],
     shortcut: "/favicon.ico",
     apple: "/apple-touch-icon.png",
   },
