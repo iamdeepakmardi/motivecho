@@ -108,10 +108,16 @@ export async function normalizeHtml(
     .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, "")
     .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, "")
     .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, "")
-    .replace(/<[a-z]+\b[^>]*\brole="(?:navigation|banner|contentinfo|complementary)"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    .replace(
+      /<[a-z]+\b[^>]*\brole="(?:navigation|banner|contentinfo|complementary)"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    )
 
     // Part 1.2: Strip hidden elements (display:none, visibility:hidden, hidden attribute, aria-hidden)
-    .replace(/<[a-z]+\b[^>]*\bstyle="[^"]*(?:display:\s*none|visibility:\s*hidden)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    .replace(
+      /<[a-z]+\b[^>]*\bstyle="[^"]*(?:display:\s*none|visibility:\s*hidden)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    )
     .replace(/<[a-z]+\b[^>]*\bhidden\b[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
     .replace(/<[a-z]+\b[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
 
@@ -126,7 +132,10 @@ export async function normalizeHtml(
       "",
     )
     // Ad slots & A/B testing containers (Google AdSense, GPT, Taboola, Outbrain, Optimizely, VWO)
-    .replace(/<ins\b[^>]*class="[^"]*adsbygoogle[^"]*"[^>]*>[\s\S]*?<\/ins>/gi, "")
+    .replace(
+      /<ins\b[^>]*class="[^"]*adsbygoogle[^"]*"[^>]*>[\s\S]*?<\/ins>/gi,
+      "",
+    )
     .replace(
       /<div\b[^>]*(?:google_ad|div-gpt-ad|ad-container|advertisement|outbrain|taboola|mediavine|optimizely|vwo)[^>]*>[\s\S]*?<\/div>/gi,
       "",
@@ -173,13 +182,19 @@ export async function normalizeHtml(
       /\s+data-(?:hydration|react|session|visitor|nonce|state|build-id|deployment-id|trace-id|request-id|optimizely|v-[a-z0-9]+)[^=]*=['"][^'"]*['"]/gi,
       "",
     )
-    .replace(/\s+id=['"](?:radix-|headlessui-|floating-ui-|__next)[^'"]*['"]/gi, "")
+    .replace(
+      /\s+id=['"](?:radix-|headlessui-|floating-ui-|__next)[^'"]*['"]/gi,
+      "",
+    )
     .replace(
       /\s+style=['"][^'"]*(?:animation|transform|opacity|transition)[^'"]*['"]/gi,
       "",
     )
     // Strip dynamic tracking and analytics URL query parameters (utm_*, gclid, fbclid, msclkid, ref, etc.)
-    .replace(/[?&](?:utm_[a-z]+|gclid|fbclid|msclkid|mc_cid|mc_eid|_ga|_gl|ref|srsltid)=[a-zA-Z0-9_%-]+/gi, "")
+    .replace(
+      /[?&](?:utm_[a-z]+|gclid|fbclid|msclkid|mc_cid|mc_eid|_ga|_gl|ref|srsltid)=[a-zA-Z0-9_%-]+/gi,
+      "",
+    )
     // Strip asset cache-busting query parameters (?v=..., ?ts=...)
     .replace(/\?(?:v|ver|version|t|ts|hash|cb)=[a-zA-Z0-9_\-]+/gi, "");
 
@@ -243,10 +258,7 @@ export async function normalizeHtml(
           /\bupdated?\s+\d+\s+(?:second|minute|hour|day|week|month)s?\s+ago\b/gi,
           "",
         )
-        .replace(
-          /\b(?:just now|moments? ago|\d+\s*(?:s|m|h|d)\s*ago)\b/gi,
-          "",
-        )
+        .replace(/\b(?:just now|moments? ago|\d+\s*(?:s|m|h|d)\s*ago)\b/gi, "")
         .replace(
           /\b(?:today|yesterday)\s+at\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b/gi,
           "",
@@ -272,11 +284,17 @@ export async function normalizeHtml(
         )
         .replace(/\bv\d+\.\d+(?:\.\d+)?\b/g, "") // version strings like "v2.1.0"
         // ISO 8601 timestamps & UTC date strings
-        .replace(/\b\d{4}[-/]\d{2}[-/]\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g, "")
+        .replace(
+          /\b\d{4}[-/]\d{2}[-/]\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g,
+          "",
+        )
         // Unix epochs (seconds or milliseconds)
         .replace(/\b1[678]\d{8,11}\b/g, "")
         // Formatted dates with timezones (e.g. "Sep 19, 2026 5:38 AM UTC")
-        .replace(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}(?:\s+at\s+|\s+)\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]m)?(?:\s+[a-z]{2,4})?\b/gi, "")
+        .replace(
+          /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}(?:\s+at\s+|\s+)\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]m)?(?:\s+[a-z]{2,4})?\b/gi,
+          "",
+        )
         // Standalone hashed CSS / build classes
         .replace(/\b(?:css|sc|jsx|style)[-_][a-zA-Z0-9_-]{5,}\b/g, "")
         .replace(/\b[a-zA-Z0-9_-]+__[a-zA-Z0-9_-]{5,}\b/g, "")

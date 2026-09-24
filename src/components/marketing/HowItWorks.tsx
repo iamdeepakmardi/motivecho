@@ -26,7 +26,10 @@ export function HowItWorks() {
   ];
 
   return (
-    <section id="how-it-works" className="border-t border-neutral-200/80 bg-neutral-50/50 py-24 sm:py-32">
+    <section
+      id="how-it-works"
+      className="border-t border-neutral-200/80 bg-neutral-50/50 py-24 sm:py-32"
+    >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center mb-16">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-neutral-200 text-xs font-mono font-semibold text-neutral-700 mb-3 shadow-2xs">
@@ -37,7 +40,9 @@ export function HowItWorks() {
             From silent webpage edits to instant sales advantage.
           </h2>
           <p className="mt-4 text-base text-neutral-600 sm:text-lg">
-            Stop checking competitor sites manually. Motivecho automates continuous reconnaissance from raw DOM capture to executive battlecards.
+            Stop checking competitor sites manually. Motivecho automates
+            continuous reconnaissance from raw DOM capture to executive
+            battlecards.
           </p>
         </div>
 

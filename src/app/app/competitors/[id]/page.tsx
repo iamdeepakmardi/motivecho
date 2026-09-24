@@ -98,13 +98,17 @@ export default async function CompetitorDetailPage({
 
             <div className="flex items-center gap-4 text-xs text-neutral-500">
               <div className="text-left sm:text-right">
-                <span className="text-neutral-400 block text-[11px]">Vault Profile:</span>
+                <span className="text-neutral-400 block text-[11px]">
+                  Vault Profile:
+                </span>
                 <span className="font-semibold text-neutral-800">
                   Tracked since {formatDate(domain.firstSeenAt)}
                 </span>
               </div>
               <div className="text-left sm:text-right">
-                <span className="text-neutral-400 block text-[11px]">Status:</span>
+                <span className="text-neutral-400 block text-[11px]">
+                  Status:
+                </span>
                 <span className="inline-flex items-center gap-1 font-medium capitalize text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full text-[11px]">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   {domain.crawlStatus}
@@ -141,7 +145,8 @@ export default async function CompetitorDetailPage({
 
           {changes.length === 0 ? (
             <div className="rounded-xl border border-neutral-200 bg-white p-8 text-center text-xs text-neutral-500">
-              No changes detected for this competitor yet. Our crawler is actively scanning.
+              No changes detected for this competitor yet. Our crawler is
+              actively scanning.
             </div>
           ) : (
             <div className="space-y-3">

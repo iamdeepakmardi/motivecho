@@ -39,12 +39,18 @@ export async function POST(request: Request) {
 
       if (!delivered) {
         return NextResponse.json(
-          { error: "Failed to deliver webhook. Please check the URL format (must be Discord or Slack)." },
+          {
+            error:
+              "Failed to deliver webhook. Please check the URL format (must be Discord or Slack).",
+          },
           { status: 400 },
         );
       }
 
-      return NextResponse.json({ success: true, message: "Test alert delivered successfully!" });
+      return NextResponse.json({
+        success: true,
+        message: "Test alert delivered successfully!",
+      });
     }
 
     // Save preferences
@@ -52,7 +58,8 @@ export async function POST(request: Request) {
       where: { id: user.id },
       data: {
         webhookUrl: webhookUrl || null,
-        emailAlertsEnabled: typeof emailAlertsEnabled === "boolean" ? emailAlertsEnabled : true,
+        emailAlertsEnabled:
+          typeof emailAlertsEnabled === "boolean" ? emailAlertsEnabled : true,
       },
     });
 

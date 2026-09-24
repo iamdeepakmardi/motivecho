@@ -3,7 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AppHeader } from "@/components/dashboard/AppHeader";
-import { Globe, Search, ArrowRight, Sparkles, ExternalLink } from "lucide-react";
+import {
+  Globe,
+  Search,
+  ArrowRight,
+  Sparkles,
+  ExternalLink,
+} from "lucide-react";
 import { formatDate } from "@/lib/utils";
 
 interface VaultProps {
@@ -45,7 +51,8 @@ export function VaultClient({ domains }: VaultProps) {
           </h2>
           <p className="text-xs sm:text-sm text-neutral-600 max-w-2xl leading-relaxed">
             Every competitor crawled by any Motivecho radar is indexed here.
-            Adding a domain from the Vault instantly unlocks months of historical changes and snapshots.
+            Adding a domain from the Vault instantly unlocks months of
+            historical changes and snapshots.
           </p>
         </div>
 
@@ -64,7 +71,8 @@ export function VaultClient({ domains }: VaultProps) {
         {/* Directory Grid */}
         {filtered.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-12 text-center text-xs text-neutral-500">
-            No domains found matching &ldquo;{search}&rdquo;. You can add any custom domain from the Competitors tab.
+            No domains found matching &ldquo;{search}&rdquo;. You can add any
+            custom domain from the Competitors tab.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

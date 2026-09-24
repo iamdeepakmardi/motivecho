@@ -25,7 +25,8 @@ export async function POST(
   if (profile?.subscriptionStatus !== "active") {
     return NextResponse.json(
       {
-        error: "Active subscription required. Please subscribe to Pro to monitor surfaces.",
+        error:
+          "Active subscription required. Please subscribe to Pro to monitor surfaces.",
         code: "SUBSCRIPTION_REQUIRED",
       },
       { status: 403 },

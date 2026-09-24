@@ -61,7 +61,10 @@ export function UntrackedChangePrompt({ change }: UntrackedChangePromptProps) {
                 Track {change.domain.name} to Unlock This Change
               </h2>
               <p className="text-xs sm:text-sm text-neutral-500 mt-1">
-                This modification was cataloged on {change.domain.canonicalDomain}. Add this competitor to your active radar to unlock the side-by-side visual diff slider, exact source line changes, and Gemini AI motive decoding.
+                This modification was cataloged on{" "}
+                {change.domain.canonicalDomain}. Add this competitor to your
+                active radar to unlock the side-by-side visual diff slider,
+                exact source line changes, and Gemini AI motive decoding.
               </p>
             </div>
           </div>

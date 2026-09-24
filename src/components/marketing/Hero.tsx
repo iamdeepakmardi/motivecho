@@ -25,8 +25,8 @@ export function Hero() {
           </h1>
           <p className="mt-5 text-base sm:text-lg text-neutral-600 leading-relaxed max-w-2xl mx-auto">
             Motivecho watches competitor pricing, changelogs, and terms 24/7.
-            Every detected update is filtered for noise, decoded for strategic motive,
-            and armed with real-time sales battlecards.
+            Every detected update is filtered for noise, decoded for strategic
+            motive, and armed with real-time sales battlecards.
           </p>
 
           {/* CTAs */}
@@ -75,7 +75,9 @@ export function Hero() {
                 </div>
                 <div className="ml-3 flex items-center gap-1.5 rounded-md bg-white px-2.5 py-1 text-[11px] font-mono font-medium text-neutral-600 border border-neutral-200">
                   <span className="text-neutral-400">target:</span>
-                  <span className="font-semibold text-neutral-900">stripe.com/pricing</span>
+                  <span className="font-semibold text-neutral-900">
+                    stripe.com/pricing
+                  </span>
                 </div>
               </div>
 
@@ -96,11 +98,18 @@ export function Hero() {
                 </div>
                 <div className="flex items-start gap-2 text-red-700 bg-red-50/60 p-2 rounded border border-red-100">
                   <span className="select-none font-bold text-red-400">-</span>
-                  <span>Starter Plan: $0/month + 2.9% + 30¢ per transaction</span>
+                  <span>
+                    Starter Plan: $0/month + 2.9% + 30¢ per transaction
+                  </span>
                 </div>
                 <div className="flex items-start gap-2 text-emerald-800 bg-emerald-50/70 p-2 rounded border border-emerald-200">
-                  <span className="select-none font-bold text-emerald-500">+</span>
-                  <span>Starter Plan: $29/month + 2.4% + 30¢ (Billed annually or $35/mo)</span>
+                  <span className="select-none font-bold text-emerald-500">
+                    +
+                  </span>
+                  <span>
+                    Starter Plan: $29/month + 2.4% + 30¢ (Billed annually or
+                    $35/mo)
+                  </span>
                 </div>
               </div>
 
@@ -113,7 +122,10 @@ export function Hero() {
                     <span>Motive Decoded</span>
                   </div>
                   <p className="text-xs sm:text-sm text-neutral-800 leading-relaxed">
-                    Stripe is moving away from zero-margin micro-merchants to optimize unit economics ahead of IPO. They are forcing a base subscription floor to filter out inactive test accounts.
+                    Stripe is moving away from zero-margin micro-merchants to
+                    optimize unit economics ahead of IPO. They are forcing a
+                    base subscription floor to filter out inactive test
+                    accounts.
                   </p>
                 </div>
 
@@ -124,7 +136,9 @@ export function Hero() {
                     <span>Sales Counter-Script</span>
                   </div>
                   <p className="text-xs sm:text-sm text-neutral-800 leading-relaxed">
-                    &ldquo;When talking to early-stage SaaS prospects, highlight Stripe&apos;s new $348/yr mandatory fee. Emphasize that our pricing preserves true pay-as-you-grow terms.&rdquo;
+                    &ldquo;When talking to early-stage SaaS prospects, highlight
+                    Stripe&apos;s new $348/yr mandatory fee. Emphasize that our
+                    pricing preserves true pay-as-you-grow terms.&rdquo;
                   </p>
                 </div>
               </div>

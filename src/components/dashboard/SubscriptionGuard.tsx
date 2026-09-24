@@ -23,10 +23,7 @@ export function SubscriptionGuard({
 
   if (!isSubscribed && !isSettingsRoute) {
     return (
-      <SubscriptionPaywall
-        userEmail={userEmail}
-        status={subscriptionStatus}
-      />
+      <SubscriptionPaywall userEmail={userEmail} status={subscriptionStatus} />
     );
   }
 

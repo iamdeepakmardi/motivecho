@@ -1,10 +1,16 @@
 import Link from "next/link";
 import { Check, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
-import { MAX_COMPETITORS_PER_ACCOUNT, MAX_SURFACES_PER_COMPETITOR } from "@/lib/constants/quotas";
+import {
+  MAX_COMPETITORS_PER_ACCOUNT,
+  MAX_SURFACES_PER_COMPETITOR,
+} from "@/lib/constants/quotas";
 
 export function Pricing() {
   return (
-    <section id="pricing" className="border-t border-neutral-200/80 bg-white py-24 sm:py-32">
+    <section
+      id="pricing"
+      className="border-t border-neutral-200/80 bg-white py-24 sm:py-32"
+    >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center mb-16">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-xs font-mono font-semibold text-neutral-700 mb-3 shadow-2xs">
@@ -15,7 +21,8 @@ export function Pricing() {
             One powerful plan. Zero hidden fees.
           </h2>
           <p className="mt-4 text-base text-neutral-600 sm:text-lg">
-            Complete competitive intelligence pipeline with hourly autonomous crawling and instant sales battlecards.
+            Complete competitive intelligence pipeline with hourly autonomous
+            crawling and instant sales battlecards.
           </p>
         </div>
 
@@ -36,14 +43,17 @@ export function Pricing() {
                 </span>
               </div>
               <p className="mt-2 text-sm text-neutral-600 leading-relaxed">
-                Autonomous motive decoding, hourly headless captures, and objection counter-scripts for product & sales teams.
+                Autonomous motive decoding, hourly headless captures, and
+                objection counter-scripts for product & sales teams.
               </p>
 
               <div className="mt-6 flex items-baseline gap-1.5">
                 <span className="font-display text-5xl font-extrabold text-neutral-900">
                   $39
                 </span>
-                <span className="text-sm font-medium text-neutral-500">/month</span>
+                <span className="text-sm font-medium text-neutral-500">
+                  /month
+                </span>
               </div>
 
               <div className="mt-8 space-y-3">
@@ -62,7 +72,10 @@ export function Pricing() {
                     "Slack, Discord & outgoing webhook dispatch",
                     "Complete historical snapshot archive in Radar Vault",
                   ].map((feature) => (
-                    <li key={feature} className="flex items-start gap-2.5 text-sm text-neutral-700">
+                    <li
+                      key={feature}
+                      className="flex items-start gap-2.5 text-sm text-neutral-700"
+                    >
                       <Check className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
                       <span>{feature}</span>
                     </li>
@@ -81,7 +94,10 @@ export function Pricing() {
               </Link>
               <div className="flex items-center justify-center gap-2 text-xs text-neutral-500">
                 <ShieldCheck className="h-3.5 w-3.5 text-neutral-400" />
-                <span>Cancel anytime &bull; Instant activation &bull; Dedicated support</span>
+                <span>
+                  Cancel anytime &bull; Instant activation &bull; Dedicated
+                  support
+                </span>
               </div>
             </div>
           </div>

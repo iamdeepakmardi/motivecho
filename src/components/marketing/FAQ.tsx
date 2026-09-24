@@ -23,7 +23,10 @@ export function FAQ() {
   ];
 
   return (
-    <section id="faq" className="border-t border-neutral-200/80 bg-neutral-50/50 py-24 sm:py-32">
+    <section
+      id="faq"
+      className="border-t border-neutral-200/80 bg-neutral-50/50 py-24 sm:py-32"
+    >
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
         <div className="text-center mb-16">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-neutral-200 text-xs font-mono font-semibold text-neutral-700 mb-3 shadow-2xs">

@@ -16,8 +16,7 @@ export async function GET(request: Request) {
   // Determine redirect origin safely:
   // If running locally (localhost / 127.0.0.1), ALWAYS use requestUrl.origin so we don't redirect away to production!
   const isLocal =
-    requestUrl.hostname === "localhost" ||
-    requestUrl.hostname === "127.0.0.1";
+    requestUrl.hostname === "localhost" || requestUrl.hostname === "127.0.0.1";
 
   const forwardedHost = request.headers.get("x-forwarded-host");
   const forwardedProto = request.headers.get("x-forwarded-proto") || "https";
@@ -33,29 +32,36 @@ export async function GET(request: Request) {
   if (authError) {
     const message = errorDescription || authError;
     return NextResponse.redirect(
-      `${redirectOrigin}/login?error=${encodeURIComponent(message)}`
+      `${redirectOrigin}/login?error=${encodeURIComponent(message)}`,
     );
   }
 
   if (code || (token_hash && type)) {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+    const url =
+      process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
     if (!url || !key) {
       return NextResponse.redirect(
-        `${redirectOrigin}/login?error=missing_supabase_keys`
+        `${redirectOrigin}/login?error=missing_supabase_keys`,
       );
     }
 
     const cookieStore = await cookies();
-    const cookiesToForward: Array<{ name: string; value: string; options?: any }> = [];
+    const cookiesToForward: Array<{
+      name: string;
+      value: string;
+      options?: any;
+    }> = [];
 
     const supabase = createServerClient(url, key, {
       cookies: {
         getAll() {
           return cookieStore.getAll();
         },
-        setAll(cookiesToSet: Array<{ name: string; value: string; options?: any }>) {
+        setAll(
+          cookiesToSet: Array<{ name: string; value: string; options?: any }>,
+        ) {
           cookiesToSet.forEach((cookie) => {
             try {
               cookieStore.set(cookie.name, cookie.value, cookie.options);
@@ -76,7 +82,10 @@ export async function GET(request: Request) {
       authResultUser = data?.user ?? null;
       authResultError = error;
     } else if (token_hash && type) {
-      const { data, error } = await supabase.auth.verifyOtp({ token_hash, type });
+      const { data, error } = await supabase.auth.verifyOtp({
+        token_hash,
+        type,
+      });
       authResultUser = data?.user ?? null;
       authResultError = error;
     }
@@ -84,7 +93,7 @@ export async function GET(request: Request) {
     if (authResultError) {
       console.error("[Auth Callback] Authentication error:", authResultError);
       return NextResponse.redirect(
-        `${redirectOrigin}/login?error=${encodeURIComponent(authResultError.message)}`
+        `${redirectOrigin}/login?error=${encodeURIComponent(authResultError.message)}`,
       );
     }
 
@@ -130,7 +139,10 @@ export async function GET(request: Request) {
           });
         }
       } catch (dbError) {
-        console.error("[Auth Callback] Failed to upsert user profile in Prisma:", dbError);
+        console.error(
+          "[Auth Callback] Failed to upsert user profile in Prisma:",
+          dbError,
+        );
       }
 
       // Check if user has ever tracked any domains
@@ -140,7 +152,10 @@ export async function GET(request: Request) {
           where: { userId: user.id },
         });
       } catch (countErr) {
-        console.error("[Auth Callback] Error checking tracked domains:", countErr);
+        console.error(
+          "[Auth Callback] Error checking tracked domains:",
+          countErr,
+        );
       }
 
       // If first time login (0 domains tracked ever), show onboarding. Else show dashboard (/app/overview).
@@ -158,7 +173,9 @@ export async function GET(request: Request) {
       }
 
       // Construct redirect response and explicitly forward all session cookies
-      const response = NextResponse.redirect(`${redirectOrigin}${safeDestination}`);
+      const response = NextResponse.redirect(
+        `${redirectOrigin}${safeDestination}`,
+      );
       cookiesToForward.forEach(({ name, value, options }) => {
         response.cookies.set(name, value, options);
       });
@@ -168,5 +185,7 @@ export async function GET(request: Request) {
   }
 
   // Return user to login if code or verification parameter is missing
-  return NextResponse.redirect(`${redirectOrigin}/login?error=auth_callback_failed`);
+  return NextResponse.redirect(
+    `${redirectOrigin}/login?error=auth_callback_failed`,
+  );
 }

@@ -99,7 +99,8 @@ export function OverviewClient({
           if (toastId) toast.dismiss(toastId);
           const data = await res.json().catch(() => ({}));
           toast.success(
-            data.message || "Competitor radar activated! Autonomous crawling initiated.",
+            data.message ||
+              "Competitor radar activated! Autonomous crawling initiated.",
             {
               icon: <Sparkles className="h-4 w-4 text-purple-600" />,
               duration: 6000,
@@ -116,9 +117,12 @@ export function OverviewClient({
           retriesLeft > 0
         ) {
           if (!toastId) {
-            toastId = toast.loading("Confirming Pro subscription and activating radar...", {
-              duration: 12000,
-            });
+            toastId = toast.loading(
+              "Confirming Pro subscription and activating radar...",
+              {
+                duration: 12000,
+              },
+            );
           }
           setTimeout(() => {
             if (!isCancelled) {
@@ -249,7 +253,8 @@ export function OverviewClient({
               No competitors tracked yet
             </h3>
             <p className="mt-2 text-xs sm:text-sm text-neutral-600 max-w-sm mx-auto">
-              Add your first competitor domain. We&apos;ll automatically crawl their pricing, changelogs, and key surfaces.
+              Add your first competitor domain. We&apos;ll automatically crawl
+              their pricing, changelogs, and key surfaces.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <Link
@@ -350,7 +355,8 @@ export function OverviewClient({
 
           {recentChanges.length === 0 ? (
             <div className="rounded-2xl border border-neutral-200/80 bg-white p-8 text-center text-neutral-500 text-xs">
-              No changes detected recently across your tracked competitors. The autonomous crawler is actively monitoring.
+              No changes detected recently across your tracked competitors. The
+              autonomous crawler is actively monitoring.
             </div>
           ) : (
             <div className="space-y-3">
@@ -403,7 +409,8 @@ export function OverviewClient({
                         {change.title}
                       </h4>
                       <p className="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
-                        {change.diffSummary || "Modified webpage content detected."}
+                        {change.diffSummary ||
+                          "Modified webpage content detected."}
                       </p>
                     </div>
 

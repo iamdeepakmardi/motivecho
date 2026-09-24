@@ -156,19 +156,25 @@ export function ChangeDetailClient({ change }: ChangeDetailProps) {
                 </span>
                 <span className="text-neutral-500">
                   Logged in historical Vault without firing notification alerts
-                  {change.relevanceScore !== undefined && change.relevanceScore !== null
+                  {change.relevanceScore !== undefined &&
+                  change.relevanceScore !== null
                     ? ` (Relevance: ${change.relevanceScore}/100)`
                     : ""}
-                  {change.relevanceReason ? ` — ${change.relevanceReason}` : "."}
+                  {change.relevanceReason
+                    ? ` — ${change.relevanceReason}`
+                    : "."}
                 </span>
               </div>
-            ) : change.relevanceScore !== undefined && change.relevanceScore !== null ? (
+            ) : change.relevanceScore !== undefined &&
+              change.relevanceScore !== null ? (
               <div className="mt-3 flex items-center gap-2 text-xs">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
                   High Relevance ({change.relevanceScore}/100)
                 </span>
                 {change.relevanceReason && (
-                  <span className="text-neutral-500">{change.relevanceReason}</span>
+                  <span className="text-neutral-500">
+                    {change.relevanceReason}
+                  </span>
                 )}
               </div>
             ) : null}
@@ -192,7 +198,9 @@ export function ChangeDetailClient({ change }: ChangeDetailProps) {
               Decode Strategic Motive & Executive Summary
             </h3>
             <p className="text-xs text-neutral-600 max-w-md mx-auto">
-              Run Google Gemini 2.0 Flash to generate a concise executive summary of what changed on {change.domain.name}, why this move matters, and talking points for your sales team.
+              Run Google Gemini 2.0 Flash to generate a concise executive
+              summary of what changed on {change.domain.name}, why this move
+              matters, and talking points for your sales team.
             </p>
             <button
               onClick={handleGenerateAnalysis}

@@ -21,7 +21,7 @@ export default async function OnboardingPage() {
   const user = await getUserProfile(
     authUser.id,
     authUser.email || undefined,
-    fullName
+    fullName,
   );
   const plan = user?.plan || "free";
   const maxAllowed = MAX_COMPETITORS_PER_ACCOUNT;

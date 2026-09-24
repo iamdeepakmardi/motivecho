@@ -26,7 +26,10 @@ export async function sendDiscordWebhook(
   webhookUrl: string,
   payload: WebhookChangePayload,
 ): Promise<boolean> {
-  if (!webhookUrl || !webhookUrl.startsWith("https://discord.com/api/webhooks/")) {
+  if (
+    !webhookUrl ||
+    !webhookUrl.startsWith("https://discord.com/api/webhooks/")
+  ) {
     return false;
   }
 
@@ -38,7 +41,8 @@ export async function sendDiscordWebhook(
     title: `🚨 ${threatLabel} ${payload.competitorName}: ${payload.changeTitle}`,
     url: payload.changeUrl,
     color:
-      (payload.threatScore && payload.threatScore > 75) || payload.impact === "high"
+      (payload.threatScore && payload.threatScore > 75) ||
+      payload.impact === "high"
         ? 0xef4444
         : 0x6366f1,
     description: payload.aiExplanation || "New competitor change detected.",

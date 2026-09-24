@@ -33,8 +33,13 @@ export async function captureScreenshot(
   try {
     browser = await puppeteer.launch(env.BROWSER);
   } catch (launchErr: any) {
-    if (launchErr?.message?.includes("429") || launchErr?.message?.includes("Rate limit")) {
-      console.warn("[Crawler] Browser 429 rate limit encountered. Backing off 3.5s...");
+    if (
+      launchErr?.message?.includes("429") ||
+      launchErr?.message?.includes("Rate limit")
+    ) {
+      console.warn(
+        "[Crawler] Browser 429 rate limit encountered. Backing off 3.5s...",
+      );
       await new Promise((r) => setTimeout(r, 3500));
       browser = await puppeteer.launch(env.BROWSER);
     } else {
@@ -217,8 +222,8 @@ export async function executeCrawl(
   // or if page is detected as a client-rendered SPA needing JavaScript execution.
   let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
   let visualDiff:
-    | { visualDiffPercentage: number; isVisuallyChanged: boolean }
-    | undefined = undefined;
+    { visualDiffPercentage: number; isVisuallyChanged: boolean } | undefined =
+    undefined;
   let usedBrowser = false;
 
   const isChangedOrInitial =

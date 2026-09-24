@@ -84,7 +84,10 @@ export async function POST(
       relevancePrompt: tracker?.relevancePrompt || undefined,
     });
 
-    if (aiResult.relevanceScore !== undefined && change.relevanceScore === null) {
+    if (
+      aiResult.relevanceScore !== undefined &&
+      change.relevanceScore === null
+    ) {
       await prisma.change.update({
         where: { id: change.id },
         data: {

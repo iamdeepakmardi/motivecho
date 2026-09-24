@@ -14,10 +14,15 @@ export async function POST(request: Request) {
 
     // Handle batch discovery for multiple domains (e.g. onboarding)
     if (Array.isArray(urls) && urls.length > 0) {
-      const validUrls = urls.filter((u) => typeof u === "string" && u.trim().length > 0);
+      const validUrls = urls.filter(
+        (u) => typeof u === "string" && u.trim().length > 0,
+      );
       if (validUrls.length === 0) {
         return NextResponse.json(
-          { error: "Please provide at least one valid website URL or company domain" },
+          {
+            error:
+              "Please provide at least one valid website URL or company domain",
+          },
           { status: 400 },
         );
       }

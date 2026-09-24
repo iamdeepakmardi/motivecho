@@ -178,7 +178,8 @@ export function ImageDiffSlider({
           />
         </div>
         <p className="text-[11px] text-neutral-400 italic text-center">
-          Interactive Before/After visual comparison slider unlocks when the next change is detected.
+          Interactive Before/After visual comparison slider unlocks when the
+          next change is detected.
         </p>
       </div>
     );
@@ -217,7 +218,8 @@ export function ImageDiffSlider({
               isFullscreen ? "text-neutral-400" : "text-neutral-500"
             }`}
           >
-            Drag the slider, view side-by-side, or run the pixel diff heatmap to spot altered elements.
+            Drag the slider, view side-by-side, or run the pixel diff heatmap to
+            spot altered elements.
           </p>
         </div>
 
@@ -407,7 +409,10 @@ export function ImageDiffSlider({
               <div className="absolute bottom-3 left-3 z-10 pointer-events-none">
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/75 backdrop-blur-xs text-white text-[10px] font-mono font-semibold">
                   <Clock className="h-3 w-3 text-red-400" />
-                  BEFORE: {beforeSnapshot?.createdAt ? formatDate(new Date(beforeSnapshot.createdAt)) : "BASELINE"}
+                  BEFORE:{" "}
+                  {beforeSnapshot?.createdAt
+                    ? formatDate(new Date(beforeSnapshot.createdAt))
+                    : "BASELINE"}
                 </span>
               </div>
               <div className="absolute bottom-3 right-3 z-10 pointer-events-none">
@@ -429,7 +434,9 @@ export function ImageDiffSlider({
                   BEFORE (Baseline)
                 </span>
                 <span className="text-[11px] font-mono text-neutral-400">
-                  {beforeSnapshot?.createdAt ? formatDate(new Date(beforeSnapshot.createdAt)) : ""}
+                  {beforeSnapshot?.createdAt
+                    ? formatDate(new Date(beforeSnapshot.createdAt))
+                    : ""}
                 </span>
               </div>
               <div className="rounded-xl border border-neutral-200 overflow-hidden max-h-[580px] overflow-y-auto bg-neutral-50">
@@ -474,7 +481,10 @@ export function ImageDiffSlider({
                     : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
                 }`}
               >
-                Show Before {beforeSnapshot?.createdAt ? `(${formatDate(new Date(beforeSnapshot.createdAt))})` : ""}
+                Show Before{" "}
+                {beforeSnapshot?.createdAt
+                  ? `(${formatDate(new Date(beforeSnapshot.createdAt))})`
+                  : ""}
               </button>
               <button
                 type="button"
@@ -514,7 +524,9 @@ export function ImageDiffSlider({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 shrink-0 text-red-500" />
                 <span>
-                  <strong>Pixelmatch Heatmap Engine:</strong> Client-side HTML5 canvas compares both screenshots pixel-by-pixel. Altered regions are illuminated in vivid red.
+                  <strong>Pixelmatch Heatmap Engine:</strong> Client-side HTML5
+                  canvas compares both screenshots pixel-by-pixel. Altered
+                  regions are illuminated in vivid red.
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -540,7 +552,8 @@ export function ImageDiffSlider({
                     Computing Visual Pixel Heatmap...
                   </p>
                   <p className="text-xs text-neutral-400 mt-1 max-w-sm">
-                    Analyzing raw pixel buffers in offscreen HTML5 canvas and filtering anti-aliasing artifacts.
+                    Analyzing raw pixel buffers in offscreen HTML5 canvas and
+                    filtering anti-aliasing artifacts.
                   </p>
                 </div>
               ) : heatmapError ? (
@@ -580,7 +593,8 @@ export function ImageDiffSlider({
                     Visual Heatmap Ready to Compute
                   </p>
                   <p className="text-xs text-neutral-400 max-w-sm">
-                    Compares before & after screenshots pixel-by-pixel with color luminance delta calculation.
+                    Compares before & after screenshots pixel-by-pixel with
+                    color luminance delta calculation.
                   </p>
                   <button
                     type="button"

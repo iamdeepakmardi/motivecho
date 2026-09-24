@@ -59,7 +59,7 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
 
   // Password & Authentication Management
   const [hasPasswordAuth, setHasPasswordAuth] = useState(
-    authInfo?.hasPassword ?? false
+    authInfo?.hasPassword ?? false,
   );
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -92,7 +92,7 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
       toast.success(
         hasPasswordAuth
           ? "Password updated successfully!"
-          : "Password created successfully! You can now log in using your email and password."
+          : "Password created successfully! You can now log in using your email and password.",
       );
       setHasPasswordAuth(true);
       setNewPassword("");
@@ -186,11 +186,17 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-neutral-600">
             <div>
-              <span className="text-neutral-400 block text-[11px]">Email Address</span>
-              <span className="font-semibold text-neutral-900">{user.email}</span>
+              <span className="text-neutral-400 block text-[11px]">
+                Email Address
+              </span>
+              <span className="font-semibold text-neutral-900">
+                {user.email}
+              </span>
             </div>
             <div>
-              <span className="text-neutral-400 block text-[11px]">User ID</span>
+              <span className="text-neutral-400 block text-[11px]">
+                User ID
+              </span>
               <span className="font-mono text-neutral-600">{user.id}</span>
             </div>
           </div>
@@ -239,23 +245,33 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
           <div className="rounded-xl border border-neutral-100 bg-neutral-50/70 p-4 text-xs text-neutral-600 leading-relaxed">
             {!hasPasswordAuth ? (
               <p>
-                You currently sign in using Google. You can set an account password below to also enable logging in with your work email (<strong className="text-neutral-900">{user.email}</strong>) and password.
+                You currently sign in using Google. You can set an account
+                password below to also enable logging in with your work email (
+                <strong className="text-neutral-900">{user.email}</strong>) and
+                password.
               </p>
             ) : (
               <p>
-                You have password authentication configured. You can update your password below. If you also use Google Sign-in, both methods will continue to work seamlessly.
+                You have password authentication configured. You can update your
+                password below. If you also use Google Sign-in, both methods
+                will continue to work seamlessly.
               </p>
             )}
           </div>
 
           {/* Set / Change Password Form */}
-          <form onSubmit={handleSetOrUpdatePassword} className="space-y-4 max-w-md">
+          <form
+            onSubmit={handleSetOrUpdatePassword}
+            className="space-y-4 max-w-md"
+          >
             <div>
               <label
                 htmlFor="newPassword"
                 className="block text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-1.5"
               >
-                {hasPasswordAuth ? "New Password" : "Create Password (min 6 characters)"}
+                {hasPasswordAuth
+                  ? "New Password"
+                  : "Create Password (min 6 characters)"}
               </label>
               <div className="relative">
                 <input
@@ -312,12 +328,16 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     <span>
-                      {hasPasswordAuth ? "Updating Password..." : "Setting Password..."}
+                      {hasPasswordAuth
+                        ? "Updating Password..."
+                        : "Setting Password..."}
                     </span>
                   </>
                 ) : (
                   <span>
-                    {hasPasswordAuth ? "Update Password" : "Set Account Password"}
+                    {hasPasswordAuth
+                      ? "Update Password"
+                      : "Set Account Password"}
                   </span>
                 )}
               </button>
@@ -361,14 +381,16 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                   $39 / month
                 </p>
                 <p className="text-xs text-neutral-600 mt-0.5">
-                  Up to 20 competitors, 10 active surfaces per competitor, and hourly automated crawls.
+                  Up to 20 competitors, 10 active surfaces per competitor, and
+                  hourly automated crawls.
                 </p>
               </div>
-              {user.currentPeriodEnd && user.subscriptionStatus === "active" && (
-                <span className="text-[11px] text-neutral-500 font-mono">
-                  Renews: {formatDate(user.currentPeriodEnd)}
-                </span>
-              )}
+              {user.currentPeriodEnd &&
+                user.subscriptionStatus === "active" && (
+                  <span className="text-[11px] text-neutral-500 font-mono">
+                    Renews: {formatDate(user.currentPeriodEnd)}
+                  </span>
+                )}
             </div>
 
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-neutral-700 pt-3 border-t border-neutral-200/60">
@@ -402,7 +424,8 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>Connecting to Billing...</span>
                 </>
-              ) : user.subscriptionStatus === "active" && user.dodoCustomerId ? (
+              ) : user.subscriptionStatus === "active" &&
+                user.dodoCustomerId ? (
                 <>
                   <span>Manage Billing & Invoices</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -428,7 +451,8 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                 Alert Preferences & Team Webhooks
               </h3>
               <p className="text-xs text-neutral-500">
-                Receive real-time alerts when competitors update pricing or messaging.
+                Receive real-time alerts when competitors update pricing or
+                messaging.
               </p>
             </div>
           </div>
@@ -461,7 +485,8 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                 </button>
               </div>
               <p className="mt-1.5 text-xs text-neutral-500">
-                When high-impact changes are detected, Motivecho dispatches structured cards with threat scores and sales counter-scripts.
+                When high-impact changes are detected, Motivecho dispatches
+                structured cards with threat scores and sales counter-scripts.
               </p>
             </div>
 
@@ -473,7 +498,10 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                 onChange={(e) => setEmailAlerts(e.target.checked)}
                 className="h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
               />
-              <label htmlFor="emailAlerts" className="text-xs font-medium text-neutral-700">
+              <label
+                htmlFor="emailAlerts"
+                className="text-xs font-medium text-neutral-700"
+              >
                 Send high-impact alerts to my work email ({user.email})
               </label>
             </div>

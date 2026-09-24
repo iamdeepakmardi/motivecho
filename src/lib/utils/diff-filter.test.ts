@@ -27,7 +27,9 @@ describe("diff-filter noise suppression", () => {
   });
 
   it("suppresses high Jaccard similarity flux without high-intent keywords", () => {
-    const baseWords = Array.from({ length: 80 }, (_, i) => `item${i}`).join(" ");
+    const baseWords = Array.from({ length: 80 }, (_, i) => `item${i}`).join(
+      " ",
+    );
     const prev = `${baseWords} alpha`;
     const curr = `${baseWords} beta`;
     const result = computeFilteredDiff(prev, curr);
@@ -49,7 +51,9 @@ describe("diff-filter noise suppression", () => {
     const resultUndefined = computeFilteredDiff(undefined, curr);
     expect(resultUndefined.hasMeaningfulChange).toBe(false);
     expect(resultUndefined.addedLines).toHaveLength(0);
-    expect(resultUndefined.suppressionReason).toContain("Initial baseline crawl");
+    expect(resultUndefined.suppressionReason).toContain(
+      "Initial baseline crawl",
+    );
 
     // With null previousText
     const resultNull = computeFilteredDiff(null, curr);
@@ -71,15 +75,19 @@ describe("diff-filter noise suppression", () => {
   });
 
   it("suppresses ISO 8601 timestamps and rotating date tokens", () => {
-    const prev = "2026-09-18T12:00:00Z\nConsistent service offerings for enterprise clients.";
-    const curr = "2026-09-19T05:38:05Z\nConsistent service offerings for enterprise clients.";
+    const prev =
+      "2026-09-18T12:00:00Z\nConsistent service offerings for enterprise clients.";
+    const curr =
+      "2026-09-19T05:38:05Z\nConsistent service offerings for enterprise clients.";
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(false);
   });
 
   it("suppresses copyright year shifts in footers", () => {
-    const prev = "© 2024 Acme Corporation. All rights reserved.\nCore platform features remain solid.";
-    const curr = "© 2025 Acme Corporation. All rights reserved.\nCore platform features remain solid.";
+    const prev =
+      "© 2024 Acme Corporation. All rights reserved.\nCore platform features remain solid.";
+    const curr =
+      "© 2025 Acme Corporation. All rights reserved.\nCore platform features remain solid.";
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(false);
   });
@@ -92,22 +100,28 @@ describe("diff-filter noise suppression", () => {
   });
 
   it("suppresses leaked cookie consent and GDPR boilerplate lines", () => {
-    const prev = "We use cookies to improve your browsing experience. By continuing to browse you accept our cookie policy.\nPlatform description remains unchanged.";
-    const curr = "By continuing to browse this site you consent to our use of cookies and privacy policy.\nPlatform description remains unchanged.";
+    const prev =
+      "We use cookies to improve your browsing experience. By continuing to browse you accept our cookie policy.\nPlatform description remains unchanged.";
+    const curr =
+      "By continuing to browse this site you consent to our use of cookies and privacy policy.\nPlatform description remains unchanged.";
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(false);
   });
 
   it("suppresses raw session UUIDs and nonce strings", () => {
-    const prev = "4a8b7f20-91c3-4d62-8b43-982348572019\nVerified developer infrastructure.";
-    const curr = "e5192bc8-0428-4033-91f9-90d1f3bce72a\nVerified developer infrastructure.";
+    const prev =
+      "4a8b7f20-91c3-4d62-8b43-982348572019\nVerified developer infrastructure.";
+    const curr =
+      "e5192bc8-0428-4033-91f9-90d1f3bce72a\nVerified developer infrastructure.";
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(false);
   });
 
   it("preserves high-intent pricing changes even when accompanied by copyright or timestamp lines", () => {
-    const prev = "© 2025 Acme Corporation.\nOur starter tier starts at $29/month.";
-    const curr = "© 2026 Acme Corporation.\nOur starter tier starts at $49/month.";
+    const prev =
+      "© 2025 Acme Corporation.\nOur starter tier starts at $29/month.";
+    const curr =
+      "© 2026 Acme Corporation.\nOur starter tier starts at $49/month.";
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(true);
     expect(result.isHighIntent).toBe(true);
@@ -115,18 +129,24 @@ describe("diff-filter noise suppression", () => {
   });
 
   it("triggers meaningful change on feature launches and integration additions even if text is 99% identical", () => {
-    const baseWords = Array.from({ length: 90 }, (_, i) => `section${i}`).join(" ");
+    const baseWords = Array.from({ length: 90 }, (_, i) => `section${i}`).join(
+      " ",
+    );
     const prev = `${baseWords}\nStandard data pipeline platform.`;
     const curr = `${baseWords}\nAnnouncing our new native Snowflake integration and real-time streaming capability.`;
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(true);
     expect(result.isHighIntent).toBe(true);
-    expect(result.addedLines.some((l) => l.includes("Snowflake integration"))).toBe(true);
+    expect(
+      result.addedLines.some((l) => l.includes("Snowflake integration")),
+    ).toBe(true);
   });
 
   it("triggers meaningful change on enterprise security gates like SSO, SCIM, and SOC2", () => {
-    const prev = "Built for modern organizations of all sizes.\nContact sales for details.";
-    const curr = "Built for modern organizations of all sizes.\nNow introducing enterprise SSO, SCIM provisioning, and SOC2 compliance.";
+    const prev =
+      "Built for modern organizations of all sizes.\nContact sales for details.";
+    const curr =
+      "Built for modern organizations of all sizes.\nNow introducing enterprise SSO, SCIM provisioning, and SOC2 compliance.";
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(true);
     expect(result.isHighIntent).toBe(true);

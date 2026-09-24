@@ -23,7 +23,7 @@ export default async function AppLayout({
   const user = await getUserProfile(
     authUser.id,
     authUser.email || undefined,
-    fullName
+    fullName,
   );
 
   const headerList = await headers();
@@ -57,4 +57,3 @@ export default async function AppLayout({
     </div>
   );
 }
-

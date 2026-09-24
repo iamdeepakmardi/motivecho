@@ -37,7 +37,11 @@ describe("getUserProfile Pre-Launch Hardening", () => {
       updatedAt: new Date(),
     } as any);
 
-    const profile = await getUserProfile("user-new", "new@example.com", "New User");
+    const profile = await getUserProfile(
+      "user-new",
+      "new@example.com",
+      "New User",
+    );
 
     expect(profile.plan).toBe("free");
     expect(profile.subscriptionStatus).toBe("none");
@@ -56,8 +60,8 @@ describe("getUserProfile Pre-Launch Hardening", () => {
       new Error("FATAL: Connection pool exhausted (max connections reached)"),
     );
 
-    await expect(
-      getUserProfile("user-err", "err@example.com"),
-    ).rejects.toThrow("Database connectivity error: Unable to load user profile");
+    await expect(getUserProfile("user-err", "err@example.com")).rejects.toThrow(
+      "Database connectivity error: Unable to load user profile",
+    );
   });
 });

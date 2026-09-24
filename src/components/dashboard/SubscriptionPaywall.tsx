@@ -45,7 +45,9 @@ export function SubscriptionPaywall({
       }
     } catch (err: any) {
       console.error("[SubscriptionPaywall] Checkout error:", err);
-      toast.error(err.message || "Could not launch checkout. Please try again.");
+      toast.error(
+        err.message || "Could not launch checkout. Please try again.",
+      );
       setIsLoading(false);
     }
   };
@@ -72,7 +74,9 @@ export function SubscriptionPaywall({
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200/60 mb-1">
               <Sparkles className="h-3 w-3" />
               <span>
-                {isPastDue ? "Subscription Action Required" : "Pro Intelligence Access"}
+                {isPastDue
+                  ? "Subscription Action Required"
+                  : "Pro Intelligence Access"}
               </span>
             </div>
             <h2 className="text-xl md:text-2xl font-bold font-display text-neutral-900 tracking-tight">
@@ -98,19 +102,27 @@ export function SubscriptionPaywall({
           <div className="grid sm:grid-cols-2 gap-3 text-xs text-neutral-700">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span>Track up to <strong>20 competitors</strong></span>
+              <span>
+                Track up to <strong>20 competitors</strong>
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span>Monitor up to <strong>10 surfaces</strong> per domain</span>
+              <span>
+                Monitor up to <strong>10 surfaces</strong> per domain
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span><strong>Hourly</strong> automated crawler checks</span>
+              <span>
+                <strong>Hourly</strong> automated crawler checks
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span><strong>Gemini 3.6</strong> strategic motive analysis</span>
+              <span>
+                <strong>Gemini 3.6</strong> strategic motive analysis
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -139,7 +151,9 @@ export function SubscriptionPaywall({
               <>
                 <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
                 <span>
-                  {isPastDue ? "Reactivate Pro ($39/mo)" : "Activate Pro Subscription ($39/mo)"}
+                  {isPastDue
+                    ? "Reactivate Pro ($39/mo)"
+                    : "Activate Pro Subscription ($39/mo)"}
                 </span>
                 <ArrowRight className="h-4 w-4 ml-1" />
               </>
@@ -157,7 +171,8 @@ export function SubscriptionPaywall({
 
         {userEmail && (
           <p className="mt-4 text-center text-xs text-neutral-500">
-            Logged in as <span className="font-medium text-neutral-700">{userEmail}</span>
+            Logged in as{" "}
+            <span className="font-medium text-neutral-700">{userEmail}</span>
           </p>
         )}
       </div>

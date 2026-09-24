@@ -40,7 +40,10 @@ export function formatDomainName(canonicalDomain: string): string {
 /**
  * Standardizes common page URLs based on canonical domain.
  */
-export function getStandardPageUrl(canonicalDomain: string, pageType: string): string {
+export function getStandardPageUrl(
+  canonicalDomain: string,
+  pageType: string,
+): string {
   const base = `https://${canonicalDomain}`;
   switch (pageType) {
     case "pricing":

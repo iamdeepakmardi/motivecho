@@ -181,8 +181,7 @@ export async function prepareAndCaptureScreenshot(
             const scrollEl =
               doc?.scrollingElement || doc?.documentElement || doc?.body;
             const scrollHeight = scrollEl?.scrollHeight || 1000;
-            const currentScroll =
-              (win.scrollY || 0) + (win.innerHeight || 900);
+            const currentScroll = (win.scrollY || 0) + (win.innerHeight || 900);
 
             if (
               currentScroll >= scrollHeight - 30 ||
@@ -220,10 +219,21 @@ export async function prepareAndCaptureScreenshot(
             : Promise.resolve();
 
         const images = doc ? Array.from(doc.querySelectorAll("img")) : [];
-        const pendingImages = (images as { complete?: boolean; src?: string; decode?: () => Promise<void> }[])
-          .filter((img) => !img.complete && img.src && typeof img.decode === "function")
+        const pendingImages = (
+          images as {
+            complete?: boolean;
+            src?: string;
+            decode?: () => Promise<void>;
+          }[]
+        )
+          .filter(
+            (img) =>
+              !img.complete && img.src && typeof img.decode === "function",
+          )
           .slice(0, 25)
-          .map((img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()));
+          .map((img) =>
+            img.decode ? img.decode().catch(() => {}) : Promise.resolve(),
+          );
 
         await Promise.race([
           Promise.all([fontPromise, ...pendingImages]),
@@ -336,7 +346,9 @@ export async function prepareAndCaptureScreenshot(
   }
 
   // Part 1.3: Visual confirmation gate via browser-rendered offscreen canvas diff
-  let visualDiff: { visualDiffPercentage: number; isVisuallyChanged: boolean } | undefined = undefined;
+  let visualDiff:
+    { visualDiffPercentage: number; isVisuallyChanged: boolean } | undefined =
+    undefined;
   if (options?.previousScreenshotUrl) {
     try {
       const currentBase64 = bufferToBase64(screenshot);

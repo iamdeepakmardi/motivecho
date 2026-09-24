@@ -51,7 +51,9 @@ describe("extractUrlsFromXml", () => {
 
   it("returns empty array for empty or invalid XML", () => {
     expect(extractUrlsFromXml("")).toEqual([]);
-    expect(extractUrlsFromXml("<html><body>No sitemap here</body></html>")).toEqual([]);
+    expect(
+      extractUrlsFromXml("<html><body>No sitemap here</body></html>"),
+    ).toEqual([]);
   });
 });
 
@@ -119,7 +121,9 @@ describe("inferPageCategory", () => {
     expect(leafRes.priority).toBe(35);
     expect(leafRes.isRecommended).toBe(false);
 
-    expect(inferPageCategory("/releases/2025-12").pageType).toBe("changelog_leaf");
+    expect(inferPageCategory("/releases/2025-12").pageType).toBe(
+      "changelog_leaf",
+    );
   });
 
   it("categorizes homepage", () => {
@@ -135,7 +139,9 @@ describe("inferPageCategory", () => {
     expect(res.priority).toBe(82);
     expect(res.isRecommended).toBe(false);
 
-    expect(inferPageCategory("/solutions/enterprise").pageType).toBe("features");
+    expect(inferPageCategory("/solutions/enterprise").pageType).toBe(
+      "features",
+    );
   });
 
   it("categorizes compare pages", () => {
@@ -161,8 +167,12 @@ describe("inferPageCategory", () => {
 
 describe("discoverSitemapAndPages", () => {
   it("throws error for invalid domain inputs", async () => {
-    await expect(discoverSitemapAndPages("")).rejects.toThrow("Please enter a valid website URL");
-    await expect(discoverSitemapAndPages("nodotdomain")).rejects.toThrow("Please enter a valid website URL");
+    await expect(discoverSitemapAndPages("")).rejects.toThrow(
+      "Please enter a valid website URL",
+    );
+    await expect(discoverSitemapAndPages("nodotdomain")).rejects.toThrow(
+      "Please enter a valid website URL",
+    );
   });
 
   it("handles discovery and attaches canonical domain and default pages", async () => {

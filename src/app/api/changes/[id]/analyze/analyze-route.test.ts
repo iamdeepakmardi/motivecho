@@ -84,10 +84,15 @@ describe("POST /api/changes/[id]/analyze (Subscription & Multi-Tenant IDOR Gatin
 
     vi.mocked(prisma.change.findUnique).mockResolvedValue(null);
 
-    const req = new Request("http://localhost:3000/api/changes/c-unknown/analyze", {
-      method: "POST",
+    const req = new Request(
+      "http://localhost:3000/api/changes/c-unknown/analyze",
+      {
+        method: "POST",
+      },
+    );
+    const res = await POST(req, {
+      params: Promise.resolve({ id: "c-unknown" }),
     });
-    const res = await POST(req, { params: Promise.resolve({ id: "c-unknown" }) });
 
     expect(res.status).toBe(404);
   });
@@ -170,7 +175,8 @@ describe("POST /api/changes/[id]/analyze (Subscription & Multi-Tenant IDOR Gatin
       type: "pricing",
       impact: "high",
       threatScore: 85,
-      motiveDecoded: "Monetize mid-market teams previously requiring custom sales contracts.",
+      motiveDecoded:
+        "Monetize mid-market teams previously requiring custom sales contracts.",
       salesCounterScript: "Showcase transparent unlimited seat predictability.",
       counterMove: "Publish comparison landing page.",
       aiExplanation: "Linear introduced self-serve enterprise pricing.",

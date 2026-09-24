@@ -137,32 +137,41 @@ export function CompetitorsClient({ trackedDomains }: CompetitorsProps) {
                         </p>
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           {(() => {
-                            const typeCounts = domain.pages.reduce((acc: Record<string, number>, p) => {
-                              const label = p.pageType
-                                .replace("_hub", "")
-                                .replace("_leaf", "");
-                              acc[label] = (acc[label] || 0) + 1;
-                              return acc;
-                            }, {});
+                            const typeCounts = domain.pages.reduce(
+                              (acc: Record<string, number>, p) => {
+                                const label = p.pageType
+                                  .replace("_hub", "")
+                                  .replace("_leaf", "");
+                                acc[label] = (acc[label] || 0) + 1;
+                                return acc;
+                              },
+                              {},
+                            );
 
                             return (
                               <>
                                 <span className="text-[11px] font-semibold text-neutral-400 mr-1">
-                                  {domain.pages.length} {domain.pages.length === 1 ? "surface" : "surfaces"}:
+                                  {domain.pages.length}{" "}
+                                  {domain.pages.length === 1
+                                    ? "surface"
+                                    : "surfaces"}
+                                  :
                                 </span>
-                                {Object.entries(typeCounts).map(([type, count]) => (
-                                  <span
-                                    key={type}
-                                    className="inline-flex items-center gap-1 text-[11px] font-medium bg-neutral-100 text-neutral-800 px-2 py-0.5 rounded-md border border-neutral-200/60 capitalize"
-                                  >
-                                    <span>{type}</span>
-                                    {count > 1 && (
-                                      <span className="text-[10px] font-mono text-neutral-500 font-bold">
-                                        ({count})
-                                      </span>
-                                    )}
-                                  </span>
-                                ))}
+                                {Object.entries(typeCounts).map(
+                                  ([type, count]) => (
+                                    <span
+                                      key={type}
+                                      className="inline-flex items-center gap-1 text-[11px] font-medium bg-neutral-100 text-neutral-800 px-2 py-0.5 rounded-md border border-neutral-200/60 capitalize"
+                                    >
+                                      <span>{type}</span>
+                                      {count > 1 && (
+                                        <span className="text-[10px] font-mono text-neutral-500 font-bold">
+                                          ({count})
+                                        </span>
+                                      )}
+                                    </span>
+                                  ),
+                                )}
                               </>
                             );
                           })()}

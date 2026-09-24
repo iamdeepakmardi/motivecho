@@ -12,7 +12,8 @@ export async function injectStealthScripts(page: Page): Promise<void> {
     // 1. Pass the Webdriver Test
     try {
       if (nav && Object.getPrototypeOf(nav)) {
-        delete (Object.getPrototypeOf(nav) as { webdriver?: unknown }).webdriver;
+        delete (Object.getPrototypeOf(nav) as { webdriver?: unknown })
+          .webdriver;
       }
       if (nav) {
         Object.defineProperty(nav, "webdriver", {

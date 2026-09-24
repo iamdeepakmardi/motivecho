@@ -76,7 +76,11 @@ export function isUsefulRoute(pathname: string): boolean {
   if (p === "/" || p === "") return true;
 
   // Filter out static asset extensions
-  if (/\.(png|jpg|jpeg|svg|gif|webp|ico|pdf|zip|xml|json|txt|css|js|woff|woff2|ttf|eot)$/i.test(p)) {
+  if (
+    /\.(png|jpg|jpeg|svg|gif|webp|ico|pdf|zip|xml|json|txt|css|js|woff|woff2|ttf|eot)$/i.test(
+      p,
+    )
+  ) {
     return false;
   }
 
@@ -287,7 +291,9 @@ export async function discoverSitemapAndPages(
 ): Promise<DiscoveryResult> {
   const canonicalDomain = canonicalizeDomain(rawInput);
   if (!canonicalDomain || !canonicalDomain.includes(".")) {
-    throw new Error("Please enter a valid website URL or company domain (e.g. stripe.com or notion.so)");
+    throw new Error(
+      "Please enter a valid website URL or company domain (e.g. stripe.com or notion.so)",
+    );
   }
 
   const domainName = formatDomainName(canonicalDomain);
@@ -333,7 +339,8 @@ export async function discoverSitemapAndPages(
           priority: cat.priority,
           isRecommended: cat.isRecommended,
           latestScreenshotUrl: latestScreenshot?.screenshotUrl || null,
-          lastCrawledAt: latestScreenshot?.createdAt || page.lastCrawledAt || null,
+          lastCrawledAt:
+            latestScreenshot?.createdAt || page.lastCrawledAt || null,
         });
       } catch {
         // ignore malformed URLs
@@ -381,7 +388,8 @@ export async function discoverSitemapAndPages(
       const res = await fetch(sitemapUrl, {
         headers: {
           "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)",
-          Accept: "text/xml,application/xml,application/xhtml+xml,text/html;q=0.9",
+          Accept:
+            "text/xml,application/xml,application/xhtml+xml,text/html;q=0.9",
         },
         signal: AbortSignal.timeout(6000),
       });
@@ -406,7 +414,10 @@ export async function discoverSitemapAndPages(
         try {
           const parsed = new URL(pUrl);
           const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-          if (host === canonicalDomain || host.endsWith(`.${canonicalDomain}`)) {
+          if (
+            host === canonicalDomain ||
+            host.endsWith(`.${canonicalDomain}`)
+          ) {
             const path = parsed.pathname.replace(/\/$/, "") || "/";
             if (isUsefulRoute(path) && !discoveredMap.has(path)) {
               const cat = inferPageCategory(path);
@@ -427,13 +438,17 @@ export async function discoverSitemapAndPages(
 
       // Follow up to 2 sub-sitemaps (prioritizing pages/main sitemaps, excluding docs/blog)
       const targetSubSitemaps = subSitemaps
-        .filter((s) => !/post|blog|image|tag|category|docs|api|developer/i.test(s))
+        .filter(
+          (s) => !/post|blog|image|tag|category|docs|api|developer/i.test(s),
+        )
         .slice(0, 2);
 
       for (const subUrl of targetSubSitemaps) {
         try {
           const subRes = await fetch(subUrl, {
-            headers: { "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)" },
+            headers: {
+              "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)",
+            },
             signal: AbortSignal.timeout(5000),
           });
           if (subRes.ok) {
@@ -442,7 +457,10 @@ export async function discoverSitemapAndPages(
             for (const spUrl of subPageUrls) {
               const parsed = new URL(spUrl);
               const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-              if (host === canonicalDomain || host.endsWith(`.${canonicalDomain}`)) {
+              if (
+                host === canonicalDomain ||
+                host.endsWith(`.${canonicalDomain}`)
+              ) {
                 const path = parsed.pathname.replace(/\/$/, "") || "/";
                 if (isUsefulRoute(path) && !discoveredMap.has(path)) {
                   const cat = inferPageCategory(path);
@@ -491,7 +509,10 @@ export async function discoverSitemapAndPages(
             if (isUsefulRoute(path) && !discoveredMap.has(path)) {
               const cat = inferPageCategory(path);
               // Only add relevant high-value pages
-              if (cat.priority >= 70 || HIGH_VALUE_PATTERNS.some((re) => re.test(path))) {
+              if (
+                cat.priority >= 70 ||
+                HIGH_VALUE_PATTERNS.some((re) => re.test(path))
+              ) {
                 discoveredMap.set(path, {
                   url: `${parsed.protocol}//${parsed.hostname}${path}`,
                   path,
@@ -514,8 +535,18 @@ export async function discoverSitemapAndPages(
 
   // Ensure standard high-intent routes are suggested if missing
   const commonSurfaces = [
-    { path: "/pricing", type: "pricing", label: "Pricing & Plans", priority: 98 },
-    { path: "/changelog", type: "changelog_hub", label: "Product Changelog", priority: 95 },
+    {
+      path: "/pricing",
+      type: "pricing",
+      label: "Pricing & Plans",
+      priority: 98,
+    },
+    {
+      path: "/changelog",
+      type: "changelog_hub",
+      label: "Product Changelog",
+      priority: 95,
+    },
   ];
 
   for (const surface of commonSurfaces) {
@@ -533,7 +564,10 @@ export async function discoverSitemapAndPages(
 
   // If existingDomain was found, make sure all matching discovered pages also get the latest screenshot URL
   if (existingDomain && existingDomain.pages?.length > 0) {
-    const screenshotByPath = new Map<string, { screenshotUrl: string; createdAt: Date }>();
+    const screenshotByPath = new Map<
+      string,
+      { screenshotUrl: string; createdAt: Date }
+    >();
     for (const p of existingDomain.pages) {
       try {
         const path = new URL(p.url).pathname.replace(/\/$/, "") || "/";
@@ -561,7 +595,9 @@ export async function discoverSitemapAndPages(
     (a, b) => b.priority - a.priority,
   );
   const sortedPages = allDiscovered.slice(0, maxPages);
-  const hasScreenshots = allDiscovered.some((p) => Boolean(p.latestScreenshotUrl));
+  const hasScreenshots = allDiscovered.some((p) =>
+    Boolean(p.latestScreenshotUrl),
+  );
 
   return {
     canonicalDomain,
@@ -616,7 +652,10 @@ export async function syncDomainSitemap(domainId: string): Promise<{
     // 1. Fetch current sitemap
     let sitemapUrl = domain.sitemapUrl;
     if (!sitemapUrl) {
-      const discovery = await discoverSitemapAndPages(domain.canonicalDomain, 10);
+      const discovery = await discoverSitemapAndPages(
+        domain.canonicalDomain,
+        10,
+      );
       sitemapUrl = discovery.sitemapUrl;
       if (sitemapUrl) {
         await prisma.domain.update({
@@ -684,7 +723,10 @@ export async function syncDomainSitemap(domainId: string): Promise<{
       try {
         const parsed = new URL(rawUrl);
         const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-        if (host === domain.canonicalDomain || host.endsWith(`.${domain.canonicalDomain}`)) {
+        if (
+          host === domain.canonicalDomain ||
+          host.endsWith(`.${domain.canonicalDomain}`)
+        ) {
           const path = parsed.pathname.replace(/\/$/, "") || "/";
           if (isUsefulRoute(path)) {
             const normalizedUrl = `${parsed.protocol}//${parsed.hostname}${path}`;
@@ -723,7 +765,10 @@ export async function syncDomainSitemap(domainId: string): Promise<{
     // Active monitored surfaces (isDiscovered: false) and surfaces with snapshots are permanently preserved.
     if (liveNormalizedSet.size > 0) {
       const deadPages = domain.pages.filter(
-        (p) => p.isDiscovered && p._count.snapshots === 0 && !liveNormalizedSet.has(p.url),
+        (p) =>
+          p.isDiscovered &&
+          p._count.snapshots === 0 &&
+          !liveNormalizedSet.has(p.url),
       );
 
       if (deadPages.length > 0) {
@@ -736,7 +781,10 @@ export async function syncDomainSitemap(domainId: string): Promise<{
       }
     }
   } catch (err) {
-    console.error(`[Sitemap Sync Error] Failed for domain ${domain.canonicalDomain}:`, err);
+    console.error(
+      `[Sitemap Sync Error] Failed for domain ${domain.canonicalDomain}:`,
+      err,
+    );
   } finally {
     // Update lastSitemapSyncAt
     await prisma.domain.update({

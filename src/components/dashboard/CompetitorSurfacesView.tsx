@@ -61,12 +61,15 @@ export function CompetitorSurfacesView({
 
   // Local state for immediate optimistic updates
   const [activeList, setActiveList] = useState<PageSurfaceData[]>(activePages);
-  const [catalogList, setCatalogList] = useState<PageSurfaceData[]>(catalogPages);
+  const [catalogList, setCatalogList] =
+    useState<PageSurfaceData[]>(catalogPages);
   const [vaultCount, setVaultCount] = useState<number>(catalogCount);
 
   // Modals & Drawers
   const [isVaultOpen, setIsVaultOpen] = useState(false);
-  const [selectedPage, setSelectedPage] = useState<PageSurfaceData | null>(null);
+  const [selectedPage, setSelectedPage] = useState<PageSurfaceData | null>(
+    null,
+  );
 
   // Action progress states
   const [demotingId, setDemotingId] = useState<string | null>(null);

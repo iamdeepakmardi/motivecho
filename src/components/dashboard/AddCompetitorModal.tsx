@@ -49,7 +49,9 @@ export function AddCompetitorModal({
   const [enrolling, setEnrolling] = useState(false);
 
   // Discovered data
-  const [discoveryData, setDiscoveryData] = useState<DiscoveryData | null>(null);
+  const [discoveryData, setDiscoveryData] = useState<DiscoveryData | null>(
+    null,
+  );
   const [selectedUrls, setSelectedUrls] = useState<Set<string>>(new Set());
 
   // Custom URL entry
@@ -101,7 +103,9 @@ export function AddCompetitorModal({
 
       // If none was recommended, select at least the first 3
       if (defaultSelected.size === 0 && data.pages.length > 0) {
-        data.pages.slice(0, 3).forEach((p: DiscoveredPage) => defaultSelected.add(p.url));
+        data.pages
+          .slice(0, 3)
+          .forEach((p: DiscoveredPage) => defaultSelected.add(p.url));
       }
 
       setSelectedUrls(defaultSelected);
@@ -302,8 +306,12 @@ export function AddCompetitorModal({
                 />
               </div>
               <p className="mt-2 text-xs text-neutral-500 leading-relaxed">
-                Just provide the website URL. Our autonomous crawler automatically scans{" "}
-                <span className="font-mono text-neutral-700 font-semibold">sitemap.xml</span> and discovers all relevant surfaces to monitor.
+                Just provide the website URL. Our autonomous crawler
+                automatically scans{" "}
+                <span className="font-mono text-neutral-700 font-semibold">
+                  sitemap.xml
+                </span>{" "}
+                and discovers all relevant surfaces to monitor.
               </p>
             </div>
 
@@ -313,7 +321,8 @@ export function AddCompetitorModal({
                 <span className="font-semibold text-neutral-900 block mb-0.5">
                   Autonomous Daily Sitemap Monitoring
                 </span>
-                We sync sitemaps every 24 hours to alert you the instant a competitor launches a new product, changelog, or pricing tier.
+                We sync sitemaps every 24 hours to alert you the instant a
+                competitor launches a new product, changelog, or pricing tier.
               </div>
             </div>
 
@@ -378,7 +387,8 @@ export function AddCompetitorModal({
             {/* Checklist Controls */}
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-neutral-800 uppercase tracking-wider">
-                Select Pages to Monitor ({selectedUrls.size}/{discoveryData.pages.length})
+                Select Pages to Monitor ({selectedUrls.size}/
+                {discoveryData.pages.length})
               </span>
               <div className="flex items-center gap-2 text-xs font-medium text-neutral-500">
                 <button
@@ -465,7 +475,10 @@ export function AddCompetitorModal({
                 <span>Add unlisted custom page URL</span>
               </button>
             ) : (
-              <form onSubmit={handleAddCustomPage} className="flex items-center gap-2">
+              <form
+                onSubmit={handleAddCustomPage}
+                className="flex items-center gap-2"
+              >
                 <input
                   type="text"
                   value={customPath}

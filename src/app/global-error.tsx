@@ -33,9 +33,12 @@ export default function GlobalError({
               />
             </svg>
           </div>
-          <h2 className="text-xl font-semibold tracking-tight">Something went wrong</h2>
+          <h2 className="text-xl font-semibold tracking-tight">
+            Something went wrong
+          </h2>
           <p className="text-sm text-neutral-400">
-            An unexpected error occurred. Our engineering team has been notified via Sentry.
+            An unexpected error occurred. Our engineering team has been notified
+            via Sentry.
           </p>
           <button
             onClick={() => reset()}

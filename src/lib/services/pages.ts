@@ -141,14 +141,18 @@ export async function getActivePagesForCrawling({
 
   for (const [, pages] of pagesByDomain.entries()) {
     pages.sort((a, b) => {
-      const priorityDiff = getPagePriority(b.pageType) - getPagePriority(a.pageType);
+      const priorityDiff =
+        getPagePriority(b.pageType) - getPagePriority(a.pageType);
       if (priorityDiff !== 0) return priorityDiff;
 
       // Tie-breaker: lastCrawledAt ascending (nulls first so newly added pages crawl immediately)
       if (!a.lastCrawledAt && b.lastCrawledAt) return -1;
       if (a.lastCrawledAt && !b.lastCrawledAt) return 1;
       if (!a.lastCrawledAt && !b.lastCrawledAt) return 0;
-      return new Date(a.lastCrawledAt!).getTime() - new Date(b.lastCrawledAt!).getTime();
+      return (
+        new Date(a.lastCrawledAt!).getTime() -
+        new Date(b.lastCrawledAt!).getTime()
+      );
     });
 
     selectedPages.push(...pages.slice(0, maxPerDomain));
@@ -156,7 +160,8 @@ export async function getActivePagesForCrawling({
 
   // Global sort: prioritize highest value jobs across all domains if overall batch exceeds batchLimit
   selectedPages.sort((a, b) => {
-    const priorityDiff = getPagePriority(b.pageType) - getPagePriority(a.pageType);
+    const priorityDiff =
+      getPagePriority(b.pageType) - getPagePriority(a.pageType);
     if (priorityDiff !== 0) return priorityDiff;
     if (!a.lastCrawledAt && b.lastCrawledAt) return -1;
     if (a.lastCrawledAt && !b.lastCrawledAt) return 1;
@@ -185,7 +190,10 @@ export async function getActivePagesForCrawling({
  * to an active monitored surface (isDiscovered: false).
  * Enforces MAX_SURFACES_PER_COMPETITOR server-side.
  */
-export async function promoteVaultPageToMonitored(pageId: string, userId: string) {
+export async function promoteVaultPageToMonitored(
+  pageId: string,
+  userId: string,
+) {
   const page = await prisma.page.findUnique({
     where: { id: pageId },
     include: {
@@ -209,7 +217,11 @@ export async function promoteVaultPageToMonitored(pageId: string, userId: string
 
   // If already active, return early
   if (!page.isDiscovered) {
-    return { success: true, page, message: "Page is already being actively monitored" };
+    return {
+      success: true,
+      page,
+      message: "Page is already being actively monitored",
+    };
   }
 
   // Check competitor surface quota server-side
@@ -260,7 +272,10 @@ export async function promoteVaultPageToMonitored(pageId: string, userId: string
  * back to the unmetered Radar Vault Catalog (isDiscovered: true).
  * Preserves all historical snapshots and diffs.
  */
-export async function demoteMonitoredPageToVault(pageId: string, userId: string) {
+export async function demoteMonitoredPageToVault(
+  pageId: string,
+  userId: string,
+) {
   const page = await prisma.page.findUnique({
     where: { id: pageId },
     include: {
@@ -284,7 +299,11 @@ export async function demoteMonitoredPageToVault(pageId: string, userId: string)
 
   // If already in catalog, return early
   if (page.isDiscovered) {
-    return { success: true, page, message: "Page is already in the Radar Vault catalog" };
+    return {
+      success: true,
+      page,
+      message: "Page is already in the Radar Vault catalog",
+    };
   }
 
   // Revert page to discovered catalog status while preserving snapshots
@@ -346,7 +365,10 @@ export async function getUserMonitoredDomains(userId: string) {
  * Retrieves detail view for a competitor, returning active monitored surfaces
  * with snapshots, plus the unmetered Radar Vault Catalog pages.
  */
-export async function getCompetitorSurfacesDetail(domainId: string, userId: string) {
+export async function getCompetitorSurfacesDetail(
+  domainId: string,
+  userId: string,
+) {
   const tracking = await prisma.trackedDomain.findUnique({
     where: {
       userId_domainId: {
@@ -415,8 +437,12 @@ export async function getCompetitorSurfacesDetail(domainId: string, userId: stri
   }
 
   // Priority-sort active and catalog pages
-  activePages.sort((a, b) => getPagePriority(b.pageType) - getPagePriority(a.pageType));
-  catalogPages.sort((a, b) => getPagePriority(b.pageType) - getPagePriority(a.pageType));
+  activePages.sort(
+    (a, b) => getPagePriority(b.pageType) - getPagePriority(a.pageType),
+  );
+  catalogPages.sort(
+    (a, b) => getPagePriority(b.pageType) - getPagePriority(a.pageType),
+  );
 
   return {
     domain,

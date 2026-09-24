@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
-import { enrollDomainForUser, enrollMultipleDomainsForUser } from "@/lib/services/domain";
+import {
+  enrollDomainForUser,
+  enrollMultipleDomainsForUser,
+} from "@/lib/services/domain";
 
 export async function POST(request: Request) {
   const user = await getAuthenticatedUser();
@@ -12,7 +15,8 @@ export async function POST(request: Request) {
   if (profile?.subscriptionStatus !== "active") {
     return NextResponse.json(
       {
-        error: "Active subscription required. Please subscribe to Pro to track competitors.",
+        error:
+          "Active subscription required. Please subscribe to Pro to track competitors.",
         code: "SUBSCRIPTION_REQUIRED",
       },
       { status: 403 },
@@ -21,16 +25,34 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { domain, domains, pageTypes, pages, selectedPages, allDiscoveredPages, sitemapUrl } = body;
+    const {
+      domain,
+      domains,
+      pageTypes,
+      pages,
+      selectedPages,
+      allDiscoveredPages,
+      sitemapUrl,
+    } = body;
 
     // Handle batch enrollment (e.g. from onboarding wizard)
     if (Array.isArray(domains) && domains.length > 0) {
       const items = domains.map((d: any) => ({
         rawDomain: d.domain || d.rawDomain,
-        pageTypes: Array.isArray(d.pageTypes) && d.pageTypes.length > 0 ? d.pageTypes : undefined,
-        pages: Array.isArray(d.pages) && d.pages.length > 0 ? d.pages : undefined,
-        selectedPages: Array.isArray(d.selectedPages) && d.selectedPages.length > 0 ? d.selectedPages : undefined,
-        allDiscoveredPages: Array.isArray(d.allDiscoveredPages) && d.allDiscoveredPages.length > 0 ? d.allDiscoveredPages : undefined,
+        pageTypes:
+          Array.isArray(d.pageTypes) && d.pageTypes.length > 0
+            ? d.pageTypes
+            : undefined,
+        pages:
+          Array.isArray(d.pages) && d.pages.length > 0 ? d.pages : undefined,
+        selectedPages:
+          Array.isArray(d.selectedPages) && d.selectedPages.length > 0
+            ? d.selectedPages
+            : undefined,
+        allDiscoveredPages:
+          Array.isArray(d.allDiscoveredPages) && d.allDiscoveredPages.length > 0
+            ? d.allDiscoveredPages
+            : undefined,
         sitemapUrl: typeof d.sitemapUrl === "string" ? d.sitemapUrl : undefined,
       }));
 
@@ -43,16 +65,28 @@ export async function POST(request: Request) {
     }
 
     if (!domain) {
-      return NextResponse.json({ error: "Domain or URL is required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Domain or URL is required" },
+        { status: 400 },
+      );
     }
 
     const result = await enrollDomainForUser({
       userId: user.id,
       rawDomain: domain,
-      pageTypes: Array.isArray(pageTypes) && pageTypes.length > 0 ? pageTypes : undefined,
+      pageTypes:
+        Array.isArray(pageTypes) && pageTypes.length > 0
+          ? pageTypes
+          : undefined,
       pages: Array.isArray(pages) && pages.length > 0 ? pages : undefined,
-      selectedPages: Array.isArray(selectedPages) && selectedPages.length > 0 ? selectedPages : undefined,
-      allDiscoveredPages: Array.isArray(allDiscoveredPages) && allDiscoveredPages.length > 0 ? allDiscoveredPages : undefined,
+      selectedPages:
+        Array.isArray(selectedPages) && selectedPages.length > 0
+          ? selectedPages
+          : undefined,
+      allDiscoveredPages:
+        Array.isArray(allDiscoveredPages) && allDiscoveredPages.length > 0
+          ? allDiscoveredPages
+          : undefined,
       sitemapUrl: typeof sitemapUrl === "string" ? sitemapUrl : undefined,
     });
 

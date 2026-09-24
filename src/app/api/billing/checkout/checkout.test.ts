@@ -53,7 +53,8 @@ describe("POST /api/billing/checkout (Return URL & Checkout Routing)", () => {
       sessionId: "session_123",
     });
 
-    const expectedReturnUrl = "http://localhost:3000/app/overview?billing_success=true";
+    const expectedReturnUrl =
+      "http://localhost:3000/app/overview?billing_success=true";
 
     const req = new Request("http://localhost:3000/api/billing/checkout", {
       method: "POST",
@@ -65,7 +66,9 @@ describe("POST /api/billing/checkout (Return URL & Checkout Routing)", () => {
     expect(res.status).toBe(200);
 
     const json = await res.json();
-    expect(json.checkoutUrl).toBe("https://test.dodopayments.com/buy/session_123");
+    expect(json.checkoutUrl).toBe(
+      "https://test.dodopayments.com/buy/session_123",
+    );
 
     expect(createProCheckoutSession).toHaveBeenCalledWith({
       userId: "usr-123",

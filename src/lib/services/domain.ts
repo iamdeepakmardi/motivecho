@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { canonicalizeDomain, formatDomainName, getStandardPageUrl } from "@/lib/utils/canonicalize";
+import {
+  canonicalizeDomain,
+  formatDomainName,
+  getStandardPageUrl,
+} from "@/lib/utils/canonicalize";
 import {
   MAX_COMPETITORS_PER_ACCOUNT,
   MAX_SURFACES_PER_COMPETITOR,
@@ -60,7 +64,9 @@ export async function enrollDomainForUser({
 }: EnrollDomainParams): Promise<EnrollResult> {
   const canonical = canonicalizeDomain(rawDomain);
   if (!canonical || !canonical.includes(".")) {
-    throw new Error("Please enter a valid company domain name (e.g. stripe.com or notion.so)");
+    throw new Error(
+      "Please enter a valid company domain name (e.g. stripe.com or notion.so)",
+    );
   }
 
   // 1. Determine user's active monitoring pages vs. full Vault sitemap catalog
@@ -69,12 +75,16 @@ export async function enrollDomainForUser({
       ? selectedPages
       : pages && pages.length > 0
         ? pages
-        : (pageTypes && pageTypes.length > 0 ? pageTypes : ["pricing", "changelog_hub", "homepage"]).map(
-            (type) => ({
-              url: getStandardPageUrl(canonical, type === "changelog_hub" ? "changelog" : type),
-              pageType: type,
-            }),
-          );
+        : (pageTypes && pageTypes.length > 0
+            ? pageTypes
+            : ["pricing", "changelog_hub", "homepage"]
+          ).map((type) => ({
+            url: getStandardPageUrl(
+              canonical,
+              type === "changelog_hub" ? "changelog" : type,
+            ),
+            pageType: type,
+          }));
 
   // Enforce surface quota at add time (cap active surfaces at MAX_SURFACES_PER_COMPETITOR)
   const userActivePages = rawActivePages.slice(0, MAX_SURFACES_PER_COMPETITOR);
@@ -96,7 +106,9 @@ export async function enrollDomainForUser({
 
   const fullVaultPages = Array.from(catalogMap.values());
   const activeUrlsSet = new Set(userActivePages.map((p) => p.url));
-  const userActivePageTypes = Array.from(new Set(userActivePages.map((p) => p.pageType)));
+  const userActivePageTypes = Array.from(
+    new Set(userActivePages.map((p) => p.pageType)),
+  );
 
   // 2. Quota Enforcement: Check account competitor limits
   const activeTrackedCount = await prisma.trackedDomain.count({
@@ -190,7 +202,9 @@ export async function enrollDomainForUser({
             domainId: domain.id,
             url: pageItem.url,
             pageType: pageItem.pageType,
-            crawlFrequency: isActive ? getActiveSurfaceCrawlFrequency(pageItem.pageType) : CRAWL_FREQUENCY.DAILY,
+            crawlFrequency: isActive
+              ? getActiveSurfaceCrawlFrequency(pageItem.pageType)
+              : CRAWL_FREQUENCY.DAILY,
             isDiscovered: !isActive,
           },
         });
@@ -229,7 +243,9 @@ export async function enrollDomainForUser({
             return {
               url: item.url,
               pageType: item.pageType,
-              crawlFrequency: isActive ? getActiveSurfaceCrawlFrequency(item.pageType) : CRAWL_FREQUENCY.DAILY,
+              crawlFrequency: isActive
+                ? getActiveSurfaceCrawlFrequency(item.pageType)
+                : CRAWL_FREQUENCY.DAILY,
               isDiscovered: !isActive,
             };
           }),

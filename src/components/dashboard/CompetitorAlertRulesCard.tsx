@@ -1,7 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, Sliders, CheckCircle2, ShieldCheck, Zap, Info, Loader2 } from "lucide-react";
+import {
+  Sparkles,
+  Sliders,
+  CheckCircle2,
+  ShieldCheck,
+  Zap,
+  Info,
+  Loader2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 interface CompetitorAlertRulesCardProps {
@@ -54,7 +62,8 @@ export function CompetitorAlertRulesCard({
   const [threshold, setThreshold] = useState<number>(initialThreshold);
   const [saving, setSaving] = useState<boolean>(false);
   const [activePreset, setActivePreset] = useState<string | null>(
-    FEATURE_PRESETS.find((p) => p.prompt === initialPrompt)?.id || (initialPrompt ? null : "features"),
+    FEATURE_PRESETS.find((p) => p.prompt === initialPrompt)?.id ||
+      (initialPrompt ? null : "features"),
   );
 
   const handleSelectPreset = (presetId: string, presetPrompt: string) => {
@@ -90,9 +99,20 @@ export function CompetitorAlertRulesCard({
   };
 
   const getThresholdLabel = (val: number) => {
-    if (val >= 85) return { text: "Strict (Flagship launches & major moves only)", color: "text-red-700 bg-red-50 border-red-200" };
-    if (val >= 70) return { text: "Balanced (Recommended — all new features & gates)", color: "text-emerald-700 bg-emerald-50 border-emerald-200" };
-    return { text: "Comprehensive (All product copy & minor phrasing)", color: "text-blue-700 bg-blue-50 border-blue-200" };
+    if (val >= 85)
+      return {
+        text: "Strict (Flagship launches & major moves only)",
+        color: "text-red-700 bg-red-50 border-red-200",
+      };
+    if (val >= 70)
+      return {
+        text: "Balanced (Recommended — all new features & gates)",
+        color: "text-emerald-700 bg-emerald-50 border-emerald-200",
+      };
+    return {
+      text: "Comprehensive (All product copy & minor phrasing)",
+      color: "text-blue-700 bg-blue-50 border-blue-200",
+    };
   };
 
   const currentThresholdStatus = getThresholdLabel(threshold);
@@ -110,12 +130,15 @@ export function CompetitorAlertRulesCard({
             </h3>
           </div>
           <p className="text-xs text-neutral-500 mt-1">
-            Define what feature launches, integrations, or capability shifts trigger high-priority alerts vs quiet Vault logs.
+            Define what feature launches, integrations, or capability shifts
+            trigger high-priority alerts vs quiet Vault logs.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-md border ${currentThresholdStatus.color}`}>
+          <span
+            className={`text-[11px] font-semibold px-2.5 py-1 rounded-md border ${currentThresholdStatus.color}`}
+          >
             Sensitivity: {threshold}%
           </span>
         </div>
@@ -218,7 +241,12 @@ export function CompetitorAlertRulesCard({
         <p className="text-[11px] text-neutral-500 leading-relaxed flex items-center gap-1.5 pt-1">
           <Info className="h-3.5 w-3.5 text-neutral-400 shrink-0" />
           <span>
-            Changes scoring <strong className="text-neutral-700">&ge; {threshold}%</strong> fire active Email & Slack notifications. Changes scoring <strong className="text-neutral-700">&lt; {threshold}%</strong> are stored quietly in the Radar Vault changelog without disturbing your team.
+            Changes scoring{" "}
+            <strong className="text-neutral-700">&ge; {threshold}%</strong> fire
+            active Email & Slack notifications. Changes scoring{" "}
+            <strong className="text-neutral-700">&lt; {threshold}%</strong> are
+            stored quietly in the Radar Vault changelog without disturbing your
+            team.
           </span>
         </p>
       </div>

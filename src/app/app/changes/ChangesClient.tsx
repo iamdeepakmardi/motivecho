@@ -154,7 +154,8 @@ export function ChangesClient({ changes }: ChangesProps) {
                       {change.title}
                     </h4>
                     <p className="text-xs sm:text-sm text-neutral-600 line-clamp-2 leading-relaxed">
-                      {change.diffSummary || "Modified competitor page content detected."}
+                      {change.diffSummary ||
+                        "Modified competitor page content detected."}
                     </p>
                   </div>
 

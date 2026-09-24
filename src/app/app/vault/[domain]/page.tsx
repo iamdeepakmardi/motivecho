@@ -185,7 +185,8 @@ export default async function VaultDomainProfilePage({
                     ) : (
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 w-full">
                         <span className="text-[11px] text-neutral-500">
-                          Track {domain.name} to inspect full diff & AI motive decoding
+                          Track {domain.name} to inspect full diff & AI motive
+                          decoding
                         </span>
                         <Link
                           href="/app/competitors"

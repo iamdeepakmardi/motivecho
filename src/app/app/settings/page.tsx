@@ -17,7 +17,9 @@ export default async function SettingsPage() {
   // Extract authentication providers
   const providers: string[] =
     (authUser.app_metadata?.providers as string[]) ||
-    (authUser.app_metadata?.provider ? [authUser.app_metadata.provider as string] : []);
+    (authUser.app_metadata?.provider
+      ? [authUser.app_metadata.provider as string]
+      : []);
 
   // Cross-reference with identities array if available
   if (authUser.identities && Array.isArray(authUser.identities)) {

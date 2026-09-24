@@ -64,7 +64,8 @@ export function isVolatileLine(line: string): boolean {
   const trimmed = line.trim();
   if (VOLATILE_LINE_RE.test(trimmed)) return true;
   if (UUID_RE.test(trimmed)) return true;
-  if (RELATIVE_TIME_RE.test(trimmed) || RELATIVE_TIME_SHORT_RE.test(trimmed)) return true;
+  if (RELATIVE_TIME_RE.test(trimmed) || RELATIVE_TIME_SHORT_RE.test(trimmed))
+    return true;
   if (COPYRIGHT_RE.test(trimmed)) return true;
   if (COOKIE_DISCLAIMER_RE.test(trimmed)) return true;
   if (
@@ -191,7 +192,10 @@ export function computeFilteredDiff(
   if (isOnlyCounterChange) {
     const prevCounters = extractCounters(removedLines.join(" "));
     const currCounters = extractCounters(addedLines.join(" "));
-    if (prevCounters.length === currCounters.length && prevCounters.length > 0) {
+    if (
+      prevCounters.length === currCounters.length &&
+      prevCounters.length > 0
+    ) {
       const allSmall = prevCounters.every(
         (p, i) => Math.abs(currCounters[i] - p) / (p || 1) < 0.2,
       );

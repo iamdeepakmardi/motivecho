@@ -55,7 +55,9 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
       } as any);
 
       // Competitor already has 10 active surfaces (limit is 10)
-      vi.mocked(prisma.page.count).mockResolvedValue(MAX_SURFACES_PER_COMPETITOR);
+      vi.mocked(prisma.page.count).mockResolvedValue(
+        MAX_SURFACES_PER_COMPETITOR,
+      );
 
       await expect(
         promoteVaultPageToMonitored("page-new", "user-1"),
@@ -95,7 +97,10 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
         lastCrawlStatus: "idle",
       } as any);
 
-      const result = await promoteVaultPageToMonitored("page-pricing", "user-1");
+      const result = await promoteVaultPageToMonitored(
+        "page-pricing",
+        "user-1",
+      );
 
       expect(result.success).toBe(true);
       expect(result.activeCount).toBe(5);
@@ -136,7 +141,10 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
         lastCrawlStatus: "idle",
       } as any);
 
-      const result = await promoteVaultPageToMonitored("page-features", "user-1");
+      const result = await promoteVaultPageToMonitored(
+        "page-features",
+        "user-1",
+      );
 
       expect(result.success).toBe(true);
       expect(prisma.page.update).toHaveBeenCalledWith({
@@ -166,7 +174,9 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
 
       await expect(
         promoteVaultPageToMonitored("page-orphan", "user-1"),
-      ).rejects.toThrow("You must track this competitor to monitor its surfaces");
+      ).rejects.toThrow(
+        "You must track this competitor to monitor its surfaces",
+      );
     });
   });
 
@@ -196,7 +206,10 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
         lastCrawlStatus: "idle",
       } as any);
 
-      const result = await demoteMonitoredPageToVault("page-features", "user-1");
+      const result = await demoteMonitoredPageToVault(
+        "page-features",
+        "user-1",
+      );
 
       expect(result.success).toBe(true);
       expect(prisma.page.update).toHaveBeenCalledWith({
@@ -207,7 +220,9 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
           lastCrawlStatus: "idle",
         },
       });
-      expect(result.message).toContain("Historical snapshots remain safely stored in the Vault");
+      expect(result.message).toContain(
+        "Historical snapshots remain safely stored in the Vault",
+      );
     });
   });
 
@@ -273,7 +288,10 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
 
       vi.mocked(prisma.page.findMany).mockResolvedValue(mockPages as any);
 
-      const jobs = await getActivePagesForCrawling({ maxPerDomain: 10, batchLimit: 50 });
+      const jobs = await getActivePagesForCrawling({
+        maxPerDomain: 10,
+        batchLimit: 50,
+      });
 
       // Only 10 jobs selected for the domain
       expect(jobs.length).toBe(10);
@@ -329,7 +347,10 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
 
       vi.mocked(prisma.page.findMany).mockResolvedValue(mockPages as any);
 
-      const jobs = await getActivePagesForCrawling({ maxPerDomain: 10, batchLimit: 50 });
+      const jobs = await getActivePagesForCrawling({
+        maxPerDomain: 10,
+        batchLimit: 50,
+      });
 
       expect(jobs.length).toBe(2);
       // Brand new page (null lastCrawledAt) comes first when pageType priority is tied

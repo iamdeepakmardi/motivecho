@@ -37,7 +37,10 @@ export async function GET(request: Request) {
     }
 
     // 2. Query active pages using priority-driven crawl budget selection
-    const jobs = await getActivePagesForCrawling({ maxPerDomain: 10, batchLimit: 50 });
+    const jobs = await getActivePagesForCrawling({
+      maxPerDomain: 10,
+      batchLimit: 50,
+    });
 
     return NextResponse.json({ jobs, count: jobs.length });
   } catch (error: any) {

@@ -20,7 +20,15 @@ export interface CrawlJobMessage {
   domainName: string;
   pageId: string;
   url: string;
-  pageType: "homepage" | "pricing" | "changelog" | "security" | "terms" | "sitemap" | "robots" | "custom";
+  pageType:
+    | "homepage"
+    | "pricing"
+    | "changelog"
+    | "security"
+    | "terms"
+    | "sitemap"
+    | "robots"
+    | "custom";
   previousHash?: string;
   previousText?: string;
   previousScreenshotUrl?: string | null;

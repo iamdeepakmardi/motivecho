@@ -77,7 +77,9 @@ export async function POST(request: Request) {
     }
 
     if (!targetUser) {
-      console.warn(`[Dodo Webhook] No target user found for event ${eventType}`);
+      console.warn(
+        `[Dodo Webhook] No target user found for event ${eventType}`,
+      );
       return NextResponse.json({ received: true, unlinked: true });
     }
 
@@ -87,7 +89,9 @@ export async function POST(request: Request) {
       eventTime = new Date(data.created_at).getTime();
     } else if (webhookTimestamp) {
       const parsed = parseInt(webhookTimestamp, 10);
-      eventTime = isNaN(parsed) ? new Date(webhookTimestamp).getTime() : parsed * 1000;
+      eventTime = isNaN(parsed)
+        ? new Date(webhookTimestamp).getTime()
+        : parsed * 1000;
     }
 
     const isDowngradeEvent =
@@ -131,7 +135,9 @@ export async function POST(request: Request) {
             cancelAtPeriodEnd: false,
           },
         });
-        console.log(`[Dodo Webhook] Upgraded/renewed user ${targetUser.id} to Pro`);
+        console.log(
+          `[Dodo Webhook] Upgraded/renewed user ${targetUser.id} to Pro`,
+        );
         break;
       }
 
@@ -140,7 +146,8 @@ export async function POST(request: Request) {
           ? new Date(data.next_billing_date)
           : undefined;
 
-        const isCancelled = data.status === "cancelled" || data.status === "expired";
+        const isCancelled =
+          data.status === "cancelled" || data.status === "expired";
         const isPaused = data.status === "paused";
         const isPastDue = data.status === "on_hold" || data.status === "failed";
         const isActive = data.status === "active";
@@ -149,7 +156,9 @@ export async function POST(request: Request) {
           where: { id: targetUser.id },
           data: {
             ...(isActive ? { plan: "pro", subscriptionStatus: "active" } : {}),
-            ...(isCancelled ? { plan: "free", subscriptionStatus: "canceled" } : {}),
+            ...(isCancelled
+              ? { plan: "free", subscriptionStatus: "canceled" }
+              : {}),
             ...(isPaused ? { subscriptionStatus: "paused" } : {}),
             ...(isPastDue ? { subscriptionStatus: "past_due" } : {}),
             ...(data.cancel_at_next_billing_date !== undefined
@@ -190,7 +199,9 @@ export async function POST(request: Request) {
             ...(subscriptionId ? { dodoSubscriptionId: subscriptionId } : {}),
           },
         });
-        console.log(`[Dodo Webhook] Confirmed active payment for user ${targetUser.id}`);
+        console.log(
+          `[Dodo Webhook] Confirmed active payment for user ${targetUser.id}`,
+        );
         break;
       }
 

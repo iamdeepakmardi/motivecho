@@ -22,12 +22,10 @@ async function uploadScreenshotToStorage(
     const bucket = env.SUPABASE_STORAGE_BUCKET || "competitor-snapshots";
     const blob = new Blob([buffer as any], { type: "image/jpeg" });
 
-    const { error } = await supabase.storage
-      .from(bucket)
-      .upload(key, blob, {
-        contentType: "image/jpeg",
-        upsert: true,
-      });
+    const { error } = await supabase.storage.from(bucket).upload(key, blob, {
+      contentType: "image/jpeg",
+      upsert: true,
+    });
 
     if (error) {
       console.warn("[Crawler Storage] Upload warning:", error);
@@ -110,7 +108,9 @@ Return JSON only (no markdown):
 }
 
 async function processCrawlJob(job: CrawlJobMessage, env: Env) {
-  console.log(`[Crawler Worker] Processing crawl for ${job.canonicalDomain} (${job.url})`);
+  console.log(
+    `[Crawler Worker] Processing crawl for ${job.canonicalDomain} (${job.url})`,
+  );
 
   // 1. Execute Puppeteer crawl & screenshot
   const result = await executeCrawl(job as any, env, true);
@@ -134,9 +134,7 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
   const passesVisualGate =
     !result.visualDiff || result.visualDiff.isVisuallyChanged;
   const isActualMeaningfulChange = Boolean(
-    diff.hasMeaningfulChange &&
-      job.previousHash &&
-      passesVisualGate,
+    diff.hasMeaningfulChange && job.previousHash && passesVisualGate,
   );
 
   // 4. Run Gemini AI Motive Analysis ONLY if both text and visual confirmation gates pass
@@ -287,7 +285,9 @@ export default {
       });
 
       if (!res.ok) {
-        console.error(`[Crawler Scheduler] Failed to fetch jobs: ${res.status}`);
+        console.error(
+          `[Crawler Scheduler] Failed to fetch jobs: ${res.status}`,
+        );
         return;
       }
 

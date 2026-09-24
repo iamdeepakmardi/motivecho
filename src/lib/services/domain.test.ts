@@ -48,10 +48,7 @@ describe("enrollMultipleDomainsForUser (Batch Onboarding)", () => {
     await expect(
       enrollMultipleDomainsForUser({
         userId: "user-123",
-        items: [
-          { rawDomain: "stripe.com" },
-          { rawDomain: "paddle.com" },
-        ],
+        items: [{ rawDomain: "stripe.com" }, { rawDomain: "paddle.com" }],
       }),
     ).rejects.toThrow("Competitor limit would be exceeded");
   });
@@ -77,7 +74,9 @@ describe("enrollMultipleDomainsForUser (Batch Onboarding)", () => {
       items: [
         {
           rawDomain: "stripe.com",
-          selectedPages: [{ url: "https://stripe.com/pricing", pageType: "pricing" }],
+          selectedPages: [
+            { url: "https://stripe.com/pricing", pageType: "pricing" },
+          ],
           allDiscoveredPages: [
             { url: "https://stripe.com/pricing", pageType: "pricing" },
             { url: "https://stripe.com/changelog", pageType: "changelog" },
@@ -85,7 +84,9 @@ describe("enrollMultipleDomainsForUser (Batch Onboarding)", () => {
         },
         {
           rawDomain: "paddle.com",
-          selectedPages: [{ url: "https://paddle.com/pricing", pageType: "pricing" }],
+          selectedPages: [
+            { url: "https://paddle.com/pricing", pageType: "pricing" },
+          ],
         },
       ],
     });

@@ -137,12 +137,14 @@ export async function POST(request: Request) {
     // 3. Record Change if meaningful diff detected
     if (hasMeaningfulChange) {
       const changeTitle =
-        aiOutput?.title ||
-        `${canonicalDomain} updated ${pageType} section`;
-      const changeCategory = aiOutput?.type || (pageType === "pricing" ? "pricing" : "product");
-      const changeImpact = aiOutput?.impact || (diff?.isHighIntent ? "high" : "medium");
+        aiOutput?.title || `${canonicalDomain} updated ${pageType} section`;
+      const changeCategory =
+        aiOutput?.type || (pageType === "pricing" ? "pricing" : "product");
+      const changeImpact =
+        aiOutput?.impact || (diff?.isHighIntent ? "high" : "medium");
 
-      const relevanceScore = aiOutput?.relevanceScore ?? (diff?.isHighIntent ? 85 : 60);
+      const relevanceScore =
+        aiOutput?.relevanceScore ?? (diff?.isHighIntent ? 85 : 60);
       const relevanceReason = aiOutput?.relevanceReason || null;
       const isSilent = relevanceScore < 70;
 
@@ -155,7 +157,9 @@ export async function POST(request: Request) {
           title: changeTitle,
           category: changeCategory,
           impact: changeImpact,
-          diffSummary: aiOutput?.aiExplanation || `Detected content modifications on ${pageType}.`,
+          diffSummary:
+            aiOutput?.aiExplanation ||
+            `Detected content modifications on ${pageType}.`,
           addedLines: diff?.addedLines || [],
           removedLines: diff?.removedLines || [],
           isSilent,
@@ -173,7 +177,8 @@ export async function POST(request: Request) {
         },
       });
 
-      const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
+      const appBaseUrl =
+        process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
       const changeUrl = `${appBaseUrl}/app/changes/${createdChange.id}`;
 
       for (const tracker of activeTrackers) {
@@ -204,7 +209,8 @@ export async function POST(request: Request) {
         // Dual-Path Alert Gating:
         // Non-matching or low-relevance changes stay silent in Vault (no email/Slack blast)
         const trackerThreshold = tracker.relevanceThreshold ?? 70;
-        const qualifiesForAlert = !isSilent && relevanceScore >= trackerThreshold;
+        const qualifiesForAlert =
+          !isSilent && relevanceScore >= trackerThreshold;
 
         if (!qualifiesForAlert) {
           console.log(

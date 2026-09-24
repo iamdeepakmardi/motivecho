@@ -17,7 +17,7 @@ export default async function OverviewPage() {
   const user = await getUserProfile(
     authUser.id,
     authUser.email || undefined,
-    fullName
+    fullName,
   );
   const userPlan = user?.plan || "free";
   const maxAllowed = MAX_COMPETITORS_PER_ACCOUNT;

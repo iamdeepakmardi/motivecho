@@ -120,7 +120,8 @@ export async function createCustomerPortalSession(customerId: string) {
   }
 
   const client = getDodoClient();
-  const portalSession = await client.customers.customerPortal.create(customerId);
+  const portalSession =
+    await client.customers.customerPortal.create(customerId);
 
   return {
     portalUrl: portalSession.link,

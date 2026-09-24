@@ -5,7 +5,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatDate(date: Date | string | number | null | undefined): string {
+export function formatDate(
+  date: Date | string | number | null | undefined,
+): string {
   if (!date) return "N/A";
   const d = new Date(date);
   if (isNaN(d.getTime())) return "N/A";
@@ -16,7 +18,9 @@ export function formatDate(date: Date | string | number | null | undefined): str
   }).format(d);
 }
 
-export function formatRelativeTime(date: Date | string | number | null | undefined): string {
+export function formatRelativeTime(
+  date: Date | string | number | null | undefined,
+): string {
   if (!date) return "Just now";
   const d = new Date(date);
   if (isNaN(d.getTime())) return "Just now";
