@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Radar, ArrowRight, LayoutDashboard } from "lucide-react";
+import { Logo } from "@/components/brand/Logo";
+import { ArrowRight, LayoutDashboard } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 export function Navbar() {
@@ -24,7 +25,11 @@ export function Navbar() {
         data: { subscription },
       } = supabase.auth.onAuthStateChange((_event, session) => {
         setUser(session?.user ?? null);
-        if (session && window.location.hash && window.location.hash.includes("access_token=")) {
+        if (
+          session &&
+          window.location.hash &&
+          window.location.hash.includes("access_token=")
+        ) {
           // If arrived via hash fragment, route into application
           window.location.href = "/app/overview";
         }
@@ -41,14 +46,7 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-neutral-200/80 bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-white shadow-sm border border-black/10 group-hover:scale-105 transition-transform">
-            <Radar className="h-4 w-4" />
-          </div>
-          <span className="font-display text-lg font-bold tracking-tight text-neutral-900">
-            Motivecho
-          </span>
-        </Link>
+        <Logo href="/" size="md" />
 
         <nav className="hidden md:flex items-center gap-1">
           <a

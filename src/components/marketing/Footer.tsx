@@ -14,7 +14,8 @@ export function Footer() {
             Never lose a deal to silent competitor updates.
           </h2>
           <p className="text-base sm:text-lg text-neutral-400 mb-8 leading-relaxed">
-            Deploy continuous competitor monitoring in 60 seconds. Continuous intelligence pipeline for modern software teams.
+            Deploy continuous competitor monitoring in 60 seconds. Continuous
+            intelligence pipeline for modern software teams.
           </p>
           <Link
             href="/signup"
@@ -27,16 +28,23 @@ export function Footer() {
 
         {/* Footer bottom bar */}
         <div className="pt-8 border-t border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-400">
-          <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-white text-black">
-              <Radar className="h-3.5 w-3.5" />
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-black text-white shadow-sm border border-neutral-800">
+              <Radar className="h-3.5 w-3.5 text-white" />
             </div>
-            <span className="font-display font-semibold text-white">Motivecho</span>
-            <span className="text-neutral-500">&copy; {new Date().getFullYear()} Motivecho Intelligence Inc.</span>
+            <span className="font-display font-semibold text-white">
+              Motivecho
+            </span>
+            <span className="text-neutral-500">
+              &copy; {new Date().getFullYear()} Motivecho Intelligence Inc.
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-6">
-            <Link href="/privacy" className="hover:text-white transition-colors">
+            <Link
+              href="/privacy"
+              className="hover:text-white transition-colors"
+            >
               Privacy Policy
             </Link>
             <Link href="/terms" className="hover:text-white transition-colors">
