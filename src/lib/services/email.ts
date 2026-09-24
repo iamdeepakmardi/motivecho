@@ -92,7 +92,9 @@ export interface HighImpactAlertEmailParams {
  * Dispatches high-impact alert email via Resend.
  * Ported from legacy/src/lib/services/email/resend.ts
  */
-export async function sendHighImpactAlertEmail(params: HighImpactAlertEmailParams) {
+export async function sendHighImpactAlertEmail(
+  params: HighImpactAlertEmailParams,
+) {
   const resend = getResendClient();
   const fromEmail = getFromEmail();
   const unsubscribeToken = generateUnsubscribeToken(params.to);
@@ -114,7 +116,21 @@ export async function sendHighImpactAlertEmail(params: HighImpactAlertEmailParam
       <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #09090b; color: #f4f4f5; padding: 40px 20px;">
         <div style="max-width: 600px; margin: 0 auto; background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 32px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid #27272a; padding-bottom: 16px;">
-            <span style="font-size: 13px; font-weight: 700; color: #fafafa; letter-spacing: 0.05em;">MOTIVECHO INTELLIGENCE RADAR</span>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <div style="width: 24px; height: 24px; background: #000000; border-radius: 6px; border: 1px solid #3f3f46; display: flex; align-items: center; justify-content: center; text-align: center;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: middle;">
+                  <path d="M19.07 4.93A10 10 0 0 0 6.99 3.34" />
+                  <path d="M4 6h.01" />
+                  <path d="M2.29 9.62A10 10 0 1 0 21.31 8.35" />
+                  <path d="M16.24 7.76A6 6 0 1 0 8.23 16.67" />
+                  <path d="M12 18h.01" />
+                  <path d="M17.99 11.66A6 6 0 0 1 15.77 16.67" />
+                  <circle cx="12" cy="12" r="2" />
+                  <path d="m13.41 10.59 5.66-5.66" />
+                </svg>
+              </div>
+              <span style="font-size: 13px; font-weight: 700; color: #fafafa; letter-spacing: 0.05em;">MOTIVECHO INTELLIGENCE RADAR</span>
+            </div>
             <span style="font-size: 11px; font-weight: 700; background: ${impactColor}20; color: ${impactColor}; border: 1px solid ${impactColor}40; padding: 2px 8px; border-radius: 9999px;">
               ${threatLabel}
             </span>

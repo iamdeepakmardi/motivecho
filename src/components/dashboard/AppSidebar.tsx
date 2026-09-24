@@ -70,15 +70,20 @@ export function AppSidebar({
     <aside className="w-64 border-r border-neutral-200 bg-white flex flex-col justify-between shrink-0 h-screen sticky top-0">
       <div>
         {/* Logo */}
-        <div className="h-16 flex items-center gap-2.5 px-6 border-b border-neutral-200/80">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-white shadow-sm border border-black/10">
-            <Radar className="h-4 w-4" />
-          </div>
-          <span className="font-display text-lg font-bold tracking-tight text-neutral-900">
-            Motivecho
-          </span>
+        <div className="h-16 flex items-center justify-between px-6 border-b border-neutral-200/80">
+          <Link
+            href="/app/overview"
+            className="flex items-center gap-2.5 group"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-white shadow-sm border border-black/10 group-hover:scale-105 transition-transform">
+              <Radar className="h-4 w-4 text-white" />
+            </div>
+            <span className="font-display text-lg font-bold tracking-tight text-neutral-900">
+              Motivecho
+            </span>
+          </Link>
           <span
-            className={`ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+            className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
               subscriptionStatus === "active"
                 ? "bg-purple-100 text-purple-700 border border-purple-200"
                 : subscriptionStatus === "past_due"

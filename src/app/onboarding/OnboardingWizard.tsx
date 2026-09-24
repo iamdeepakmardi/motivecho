@@ -87,7 +87,9 @@ export function OnboardingWizard({
   const router = useRouter();
 
   // Wizard Steps: 'domains' | 'surfaces' | 'launching'
-  const [step, setStep] = useState<"domains" | "surfaces" | "launching">("domains");
+  const [step, setStep] = useState<"domains" | "surfaces" | "launching">(
+    "domains",
+  );
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [isLaunchingCheckout, setIsLaunchingCheckout] = useState(false);
   const [cachedPayload, setCachedPayload] = useState<any[] | null>(null);
@@ -110,7 +112,9 @@ export function OnboardingWizard({
   } | null>(null);
 
   // Launching progress status
-  const [launchProgressText, setLaunchProgressText] = useState("Registering domains...");
+  const [launchProgressText, setLaunchProgressText] = useState(
+    "Registering domains...",
+  );
 
   // Quick suggestion helper
   const handlePickSample = (sample: string) => {
@@ -138,18 +142,46 @@ export function OnboardingWizard({
       return;
     }
 
-    if (d1 && d2 && d1.toLowerCase().replace(/https?:\/\//, "").replace(/\/$/, "") === d2.toLowerCase().replace(/https?:\/\//, "").replace(/\/$/, "")) {
+    if (
+      d1 &&
+      d2 &&
+      d1
+        .toLowerCase()
+        .replace(/https?:\/\//, "")
+        .replace(/\/$/, "") ===
+        d2
+          .toLowerCase()
+          .replace(/https?:\/\//, "")
+          .replace(/\/$/, "")
+    ) {
       toast.error("Please enter two different competitor domains");
       return;
     }
 
     // Check against already tracked domains
-    const existingSet = new Set(existingTrackedDomains.map((d) => d.canonicalDomain.toLowerCase()));
-    if (existingSet.has(d1.toLowerCase().replace(/https?:\/\//, "").replace(/\/$/, ""))) {
+    const existingSet = new Set(
+      existingTrackedDomains.map((d) => d.canonicalDomain.toLowerCase()),
+    );
+    if (
+      existingSet.has(
+        d1
+          .toLowerCase()
+          .replace(/https?:\/\//, "")
+          .replace(/\/$/, ""),
+      )
+    ) {
       toast.error(`${d1} is already in your tracked competitors list`);
       return;
     }
-    if (d2 && existingSet.has(d2.toLowerCase().replace(/https?:\/\//, "").replace(/\/$/, ""))) {
+    if (
+      d2 &&
+      existingSet.has(
+        d2
+          .toLowerCase()
+          .replace(/https?:\/\//, "")
+          .replace(/\/$/, ""),
+      )
+    ) {
       toast.error(`${d2} is already in your tracked competitors list`);
       return;
     }
@@ -180,7 +212,8 @@ export function OnboardingWizard({
       const discoveryItems: DomainDiscovery[] = (data.discoveries || []).map(
         (disc: any, index: number) => {
           const rawInput = targetUrls[index];
-          const allPages: DiscoveredPage[] = disc.allDiscoveredPages || disc.pages || [];
+          const allPages: DiscoveredPage[] =
+            disc.allDiscoveredPages || disc.pages || [];
           const pages: DiscoveredPage[] = disc.pages || [];
 
           // Pre-select recommended pages by default
@@ -362,7 +395,9 @@ export function OnboardingWizard({
         throw new Error("No checkout URL returned by billing provider");
       }
     } catch (err: any) {
-      toast.error(err.message || "Failed to launch checkout. Please try again.");
+      toast.error(
+        err.message || "Failed to launch checkout. Please try again.",
+      );
       setIsLaunchingCheckout(false);
     }
   };
@@ -375,7 +410,9 @@ export function OnboardingWizard({
 
     for (let i = 0; i < discoveries.length; i++) {
       if (discoveries[i].selectedUrls.size === 0) {
-        toast.error(`Please select at least 1 page for ${discoveries[i].domainName}`);
+        toast.error(
+          `Please select at least 1 page for ${discoveries[i].domainName}`,
+        );
         setActiveTabIndex(i);
         return;
       }
@@ -424,11 +461,15 @@ export function OnboardingWizard({
 
     try {
       setTimeout(() => {
-        setLaunchProgressText("Indexing full sitemap catalog & background schedules...");
+        setLaunchProgressText(
+          "Indexing full sitemap catalog & background schedules...",
+        );
       }, 1200);
 
       setTimeout(() => {
-        setLaunchProgressText("Arming autonomous continuous change detection...");
+        setLaunchProgressText(
+          "Arming autonomous continuous change detection...",
+        );
       }, 2400);
 
       const res = await fetch("/api/domains/add", {
@@ -498,14 +539,18 @@ export function OnboardingWizard({
     return (
       <div className="min-h-screen bg-neutral-50/50 flex flex-col justify-center items-center p-6">
         <div className="w-full max-w-md bg-white rounded-2xl border border-neutral-200/80 p-8 shadow-sm text-center space-y-5">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-neutral-900 text-white">
-            <Radar className="h-6 w-6 text-purple-400" />
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-black text-white shadow-sm border border-black/10">
+            <Radar className="h-6 w-6 text-white" />
           </div>
           <h2 className="font-display font-bold text-xl text-neutral-900">
             Competitor Quota Reached
           </h2>
           <p className="text-xs text-neutral-600 leading-relaxed">
-            You are currently tracking <strong className="text-neutral-900">{activeCount} / {maxAllowed}</strong> competitors on your account.
+            You are currently tracking{" "}
+            <strong className="text-neutral-900">
+              {activeCount} / {maxAllowed}
+            </strong>{" "}
+            competitors on your account.
           </p>
           <div className="pt-2 flex flex-col gap-2">
             <Link
@@ -526,9 +571,9 @@ export function OnboardingWizard({
       {/* Top Navigation Bar */}
       <header className="border-b border-neutral-200/70 bg-white/80 backdrop-blur-md sticky top-0 z-40">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-black text-white shadow-xs border border-black/10">
-              <Radar className="h-5 w-5 text-purple-400" />
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-black text-white shadow-xs border border-black/10 group-hover:scale-105 transition-transform">
+              <Radar className="h-5 w-5 text-white" />
             </div>
             <div>
               <span className="font-display font-bold text-base text-neutral-900 tracking-tight block">
@@ -538,7 +583,7 @@ export function OnboardingWizard({
                 Radar Setup Wizard
               </span>
             </div>
-          </div>
+          </Link>
 
           {/* Step Badges */}
           <div className="hidden sm:flex items-center gap-2">
@@ -585,7 +630,9 @@ export function OnboardingWizard({
           <div className="flex items-center gap-3">
             <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-mono text-neutral-600 bg-neutral-100 px-2.5 py-1 rounded-lg border border-neutral-200/60">
               <Compass className="h-3.5 w-3.5 text-purple-600" />
-              <span>{remainingSlots} Slot{remainingSlots === 1 ? "" : "s"} Available</span>
+              <span>
+                {remainingSlots} Slot{remainingSlots === 1 ? "" : "s"} Available
+              </span>
             </span>
             <Link
               href="/app/overview"
@@ -611,7 +658,9 @@ export function OnboardingWizard({
                 Which competitors are you monitoring?
               </h1>
               <p className="text-xs sm:text-sm text-neutral-600 max-w-lg mx-auto">
-                Add up to 2 competitor domains. We&apos;ll automatically scan their sitemaps, index all surfaces into the Radar Vault, and extract live screenshots.
+                Add up to 2 competitor domains. We&apos;ll automatically scan
+                their sitemaps, index all surfaces into the Radar Vault, and
+                extract live screenshots.
               </p>
             </div>
 
@@ -623,9 +672,12 @@ export function OnboardingWizard({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-semibold text-neutral-800 uppercase tracking-wider">
-                    Competitor 1 Website URL <span className="text-red-500">*</span>
+                    Competitor 1 Website URL{" "}
+                    <span className="text-red-500">*</span>
                   </label>
-                  <span className="text-[11px] text-neutral-400 font-mono">Primary Target</span>
+                  <span className="text-[11px] text-neutral-400 font-mono">
+                    Primary Target
+                  </span>
                 </div>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-400">
@@ -648,7 +700,10 @@ export function OnboardingWizard({
                 <div className="space-y-2 pt-2 border-t border-neutral-100 animate-slide-up-fade">
                   <div className="flex items-center justify-between">
                     <label className="block text-xs font-semibold text-neutral-800 uppercase tracking-wider">
-                      Competitor 2 Website URL <span className="text-neutral-400 lowercase font-normal">(optional)</span>
+                      Competitor 2 Website URL{" "}
+                      <span className="text-neutral-400 lowercase font-normal">
+                        (optional)
+                      </span>
                     </label>
                     <button
                       type="button"
@@ -716,7 +771,8 @@ export function OnboardingWizard({
               {/* Action Submit */}
               <div className="pt-4 border-t border-neutral-100 flex items-center justify-between">
                 <p className="text-[11px] text-neutral-500 max-w-sm leading-relaxed">
-                  We check existing Radar Vault history first. Domains already in the DB display instant screenshot previews!
+                  We check existing Radar Vault history first. Domains already
+                  in the DB display instant screenshot previews!
                 </p>
 
                 <button
@@ -752,7 +808,9 @@ export function OnboardingWizard({
                   Select Surfaces to Monitor
                 </h2>
                 <p className="text-xs text-neutral-600 mt-1">
-                  Choose which pages trigger alerts. All other discovered sitemap pages are stored in the database and crawled daily in the background.
+                  Choose which pages trigger alerts. All other discovered
+                  sitemap pages are stored in the database and crawled daily in
+                  the background.
                 </p>
               </div>
 
@@ -802,7 +860,9 @@ export function OnboardingWizard({
                   {currentDisc.isInDb ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200/80">
                       <Sparkles className="h-3.5 w-3.5 text-purple-600" />
-                      <span>Radar Vault Verified — Instant Snapshots Available</span>
+                      <span>
+                        Radar Vault Verified — Instant Snapshots Available
+                      </span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80">
@@ -905,7 +965,8 @@ export function OnboardingWizard({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-100 pb-3">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-neutral-800 uppercase tracking-wider">
-                    Discovered Sitemap Routes ({currentDisc.selectedUrls.size}/{currentDisc.pages.length})
+                    Discovered Sitemap Routes ({currentDisc.selectedUrls.size}/
+                    {currentDisc.pages.length})
                   </span>
                 </div>
 
@@ -945,7 +1006,9 @@ export function OnboardingWizard({
                     <label
                       key={page.url}
                       className={`flex items-center justify-between p-3 cursor-pointer transition-colors ${
-                        isSelected ? "bg-neutral-50/80" : "hover:bg-neutral-50/40"
+                        isSelected
+                          ? "bg-neutral-50/80"
+                          : "hover:bg-neutral-50/40"
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -1066,8 +1129,13 @@ export function OnboardingWizard({
                   <span className="font-semibold text-neutral-900 block mb-0.5">
                     Radar Vault Catalog Guarantee
                   </span>
-                  Even if you don&apos;t select every page for active alert monitoring, Motivecho stores all{" "}
-                  <span className="font-bold text-neutral-900">{currentDisc.allDiscoveredPages.length} pages</span> discovered in their XML sitemap and daily synchronizes them in the background.
+                  Even if you don&apos;t select every page for active alert
+                  monitoring, Motivecho stores all{" "}
+                  <span className="font-bold text-neutral-900">
+                    {currentDisc.allDiscoveredPages.length} pages
+                  </span>{" "}
+                  discovered in their XML sitemap and daily synchronizes them in
+                  the background.
                 </div>
               </div>
             </div>
@@ -1090,7 +1158,9 @@ export function OnboardingWizard({
               >
                 <Sparkles className="h-4 w-4 text-purple-400" />
                 <span>
-                  Activate Radar ({discoveries.reduce((acc, d) => acc + d.selectedUrls.size, 0)} Monitored Pages)
+                  Activate Radar (
+                  {discoveries.reduce((acc, d) => acc + d.selectedUrls.size, 0)}{" "}
+                  Monitored Pages)
                 </span>
                 <ArrowRight className="h-4 w-4" />
               </button>
@@ -1101,9 +1171,9 @@ export function OnboardingWizard({
         {/* STEP 3: Launching Screen */}
         {step === "launching" && (
           <div className="bg-white rounded-3xl border border-neutral-200 p-12 text-center space-y-6 shadow-sm max-w-lg mx-auto animate-slide-up-fade">
-            <div className="relative mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-neutral-900 text-white shadow-xl">
-              <Radar className="h-10 w-10 text-purple-400 animate-spin" />
-              <div className="absolute inset-0 rounded-3xl border-2 border-purple-500/40 animate-ping" />
+            <div className="relative mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-black text-white shadow-xl border border-black/10">
+              <Radar className="h-10 w-10 text-white animate-spin" />
+              <div className="absolute inset-0 rounded-3xl border-2 border-white/20 animate-ping" />
             </div>
 
             <div className="space-y-2">
@@ -1213,10 +1283,12 @@ export function OnboardingWizard({
             {/* Selected domains recap */}
             <div className="p-3.5 rounded-xl bg-purple-50/60 border border-purple-100 mb-5">
               <p className="text-xs font-semibold text-purple-900">
-                Ready to track {discoveries.map((d) => d.domainName).join(" & ")}
+                Ready to track{" "}
+                {discoveries.map((d) => d.domainName).join(" & ")}
               </p>
               <p className="text-[11px] text-purple-700 mt-0.5">
-                {discoveries.reduce((acc, d) => acc + d.selectedUrls.size, 0)} commercial surfaces selected for continuous monitoring.
+                {discoveries.reduce((acc, d) => acc + d.selectedUrls.size, 0)}{" "}
+                commercial surfaces selected for continuous monitoring.
               </p>
             </div>
 
@@ -1224,19 +1296,31 @@ export function OnboardingWizard({
             <div className="space-y-2.5 mb-6 text-xs text-neutral-600">
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span><strong>Track up to 20 competitors</strong> with 10 surfaces each (200 surfaces total)</span>
+                <span>
+                  <strong>Track up to 20 competitors</strong> with 10 surfaces
+                  each (200 surfaces total)
+                </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span><strong>Hourly automated crawls</strong> with headless browser rendering & screenshots</span>
+                <span>
+                  <strong>Hourly automated crawls</strong> with headless browser
+                  rendering & screenshots
+                </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span><strong>Google Gemini AI motive decoding</strong> & sales battlecard counter-scripts</span>
+                <span>
+                  <strong>Google Gemini AI motive decoding</strong> & sales
+                  battlecard counter-scripts
+                </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span><strong>Instant high-impact alerts</strong> via Slack, Discord, and Email</span>
+                <span>
+                  <strong>Instant high-impact alerts</strong> via Slack,
+                  Discord, and Email
+                </span>
               </div>
             </div>
 
@@ -1276,7 +1360,8 @@ export function OnboardingWizard({
 
       {/* Footer */}
       <footer className="border-t border-neutral-200/60 py-4 bg-white text-center text-xs text-neutral-400">
-        Motivecho Autonomous Competitor Intelligence &bull; Radar Vault &bull; 24/7 Sitemap Sync
+        Motivecho Autonomous Competitor Intelligence &bull; Radar Vault &bull;
+        24/7 Sitemap Sync
       </footer>
     </div>
   );
