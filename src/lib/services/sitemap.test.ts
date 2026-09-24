@@ -1,4 +1,19 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    domain: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      create: vi.fn(),
+      update: vi.fn(),
+    },
+    page: {
+      createMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
+  },
+}));
+
 import {
   extractUrlsFromXml,
   isUsefulRoute,

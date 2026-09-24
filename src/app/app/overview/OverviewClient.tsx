@@ -133,6 +133,9 @@ export function OverviewClient({
         }
 
         if (toastId) toast.dismiss(toastId);
+        if (retriesLeft <= 0) {
+          localStorage.removeItem("pending_radar_enrollment");
+        }
         if (data?.error) {
           toast.error(data.error);
         }
@@ -143,12 +146,17 @@ export function OverviewClient({
               attemptEnrollment(retriesLeft - 1, delayMs + 1000);
             }
           }, delayMs);
+        } else {
+          localStorage.removeItem("pending_radar_enrollment");
+          if (toastId) toast.dismiss(toastId);
         }
       }
     }
 
     if (Array.isArray(parsed) && parsed.length > 0) {
       attemptEnrollment();
+    } else {
+      localStorage.removeItem("pending_radar_enrollment");
     }
 
     return () => {

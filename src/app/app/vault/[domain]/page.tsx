@@ -168,10 +168,14 @@ export default async function VaultDomainProfilePage({
                     </span>
                   </div>
                   <h4 className="font-semibold text-sm text-neutral-900">
-                    {change.title}
+                    {isAlreadyTracking
+                      ? change.title
+                      : `Commercial Surface Modification Detected (${change.category.toUpperCase()})`}
                   </h4>
                   <p className="text-xs text-neutral-600 line-clamp-2">
-                    {change.diffSummary || "Webpage modifications captured."}
+                    {isAlreadyTracking
+                      ? change.diffSummary || "Webpage modifications captured."
+                      : "Strategic motives, detailed modifications, and visual diff analysis are restricted to active trackers."}
                   </p>
                   <div className="pt-2 border-t border-neutral-100 flex items-center justify-between">
                     {isAlreadyTracking ? (

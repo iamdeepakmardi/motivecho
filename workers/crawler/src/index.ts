@@ -259,7 +259,10 @@ export default {
       }
       try {
         const capture = await captureScreenshot(targetUrl, env);
-        return new Response(capture.screenshotBuffer, {
+        const imageBlob = new Blob([capture.screenshotBuffer], {
+          type: "image/jpeg",
+        });
+        return new Response(imageBlob, {
           headers: { "Content-Type": "image/jpeg" },
         });
       } catch (err: any) {

@@ -81,12 +81,23 @@ export function UntrackedChangePrompt({ change }: UntrackedChangePromptProps) {
               </span>
               <span className="text-neutral-400 flex items-center gap-1">
                 <Globe className="h-3.5 w-3.5" />
-                <span className="font-mono">{change.page.url}</span>
+                <span className="font-mono">
+                  https://{change.domain.canonicalDomain}/••••••••
+                </span>
               </span>
             </div>
-            <h3 className="font-semibold text-base text-neutral-900">
-              {change.title}
-            </h3>
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/70 uppercase tracking-wide">
+                <Lock className="h-3 w-3 text-amber-600" />
+                <span>Strategic Intelligence Redacted</span>
+              </div>
+              <h3 className="font-semibold text-base text-neutral-900">
+                Commercial Surface Modification Detected on{" "}
+                <span className="capitalize">
+                  {change.page.pageType || "Surface"}
+                </span>
+              </h3>
+            </div>
           </div>
 
           {/* Value inclusions */}

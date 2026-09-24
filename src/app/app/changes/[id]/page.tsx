@@ -65,7 +65,19 @@ export default async function ChangeDetailPage({
   });
 
   if (!tracking || tracking.removedAt) {
-    return <UntrackedChangePrompt change={change} />;
+    const sanitizedChange = {
+      id: change.id,
+      category: change.category,
+      impact: change.impact,
+      detectedAt: change.detectedAt,
+      domain: change.domain,
+      page: {
+        pageType: change.page.pageType,
+        url: `https://${change.domain.canonicalDomain}/[masked-${change.page.pageType.toLowerCase()}]`,
+      },
+      title: `Commercial Surface Modification Detected on ${change.page.pageType}`,
+    };
+    return <UntrackedChangePrompt change={sanitizedChange} />;
   }
 
   const formattedChange = {

@@ -45,9 +45,12 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const pending = localStorage.getItem("pending_radar_enrollment");
-    if (pending) {
-      router.replace("/app/overview?billing_success=true");
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get("billing_success") === "true") {
+      const pending = localStorage.getItem("pending_radar_enrollment");
+      if (pending) {
+        router.replace("/app/overview?billing_success=true");
+      }
     }
   }, [router]);
 
