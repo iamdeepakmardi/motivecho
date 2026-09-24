@@ -13,11 +13,6 @@ vi.mock("@supabase/supabase-js", () => ({
 import worker from "../../../../../workers/crawler/src/index";
 
 describe("Cloudflare Crawler Worker Auth (Fail-Closed Security)", () => {
-  const dummyCtx = {
-    waitUntil: vi.fn(),
-    passThroughOnException: vi.fn(),
-  } as any;
-
   describe("POST /crawl", () => {
     it("fails closed (returns 401) when INTERNAL_API_SECRET is unset in worker env", async () => {
       const env = {} as any; // No INTERNAL_API_SECRET
@@ -30,7 +25,7 @@ describe("Cloudflare Crawler Worker Auth (Fail-Closed Security)", () => {
         body: JSON.stringify({ jobId: "j1", url: "https://stripe.com" }),
       });
 
-      const res = await worker.fetch(req, env, dummyCtx);
+      const res = await worker.fetch(req, env);
       expect(res.status).toBe(401);
 
       const json = await res.json();
@@ -45,7 +40,7 @@ describe("Cloudflare Crawler Worker Auth (Fail-Closed Security)", () => {
         body: JSON.stringify({ jobId: "j1", url: "https://stripe.com" }),
       });
 
-      const res = await worker.fetch(req, env, dummyCtx);
+      const res = await worker.fetch(req, env);
       expect(res.status).toBe(401);
     });
 
@@ -60,7 +55,7 @@ describe("Cloudflare Crawler Worker Auth (Fail-Closed Security)", () => {
         body: JSON.stringify({ jobId: "j1", url: "https://stripe.com" }),
       });
 
-      const res = await worker.fetch(req, env, dummyCtx);
+      const res = await worker.fetch(req, env);
       expect(res.status).toBe(401);
     });
 
@@ -80,7 +75,7 @@ describe("Cloudflare Crawler Worker Auth (Fail-Closed Security)", () => {
         body: JSON.stringify({ jobId: "j1", url: "https://stripe.com" }),
       });
 
-      const res = await worker.fetch(req, env, dummyCtx);
+      const res = await worker.fetch(req, env);
       expect(res.status).toBe(200);
 
       const json = await res.json();
@@ -101,7 +96,7 @@ describe("Cloudflare Crawler Worker Auth (Fail-Closed Security)", () => {
         body: JSON.stringify({ targetUrl: "https://stripe.com" }),
       });
 
-      const res = await worker.fetch(req, env, dummyCtx);
+      const res = await worker.fetch(req, env);
       expect(res.status).toBe(401);
 
       const json = await res.json();
@@ -116,7 +111,7 @@ describe("Cloudflare Crawler Worker Auth (Fail-Closed Security)", () => {
         body: JSON.stringify({ targetUrl: "https://stripe.com" }),
       });
 
-      const res = await worker.fetch(req, env, dummyCtx);
+      const res = await worker.fetch(req, env);
       expect(res.status).toBe(401);
     });
 
@@ -131,7 +126,7 @@ describe("Cloudflare Crawler Worker Auth (Fail-Closed Security)", () => {
         body: JSON.stringify({ targetUrl: "https://stripe.com" }),
       });
 
-      const res = await worker.fetch(req, env, dummyCtx);
+      const res = await worker.fetch(req, env);
       expect(res.status).toBe(401);
     });
   });

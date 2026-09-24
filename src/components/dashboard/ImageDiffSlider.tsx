@@ -146,13 +146,79 @@ export function ImageDiffSlider({
     }
   };
 
-  // If no current screenshot exists at all
-  if (!afterUrl) {
-    return null;
+  const [beforeImageError, setBeforeImageError] = useState(false);
+  const [afterImageError, setAfterImageError] = useState(false);
+
+  // Case 1: Neither before nor after screenshots are available
+  if (!afterUrl && !beforeUrl) {
+    return (
+      <div className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs space-y-3 p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-display font-bold text-sm text-neutral-900">
+              Visual Screenshot Evidence
+            </h3>
+            <p className="text-xs text-neutral-500">
+              Recorded on {formatDate(new Date(afterSnapshot.createdAt))}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+            <AlertCircle className="h-3 w-3 text-amber-600" />
+            DOM Text Diff Evidence
+          </span>
+        </div>
+
+        <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-8 text-center space-y-2">
+          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-neutral-200/60 text-neutral-600">
+            <Eye className="h-5 w-5" />
+          </div>
+          <p className="text-xs font-semibold text-neutral-800">
+            Visual screenshot image unavailable for this snapshot
+          </p>
+          <p className="text-[11px] text-neutral-500 max-w-md mx-auto">
+            This change was detected and verified via structural HTML/DOM extraction. The modified lines, additions, and strategic motive are detailed in the analysis sections below.
+          </p>
+        </div>
+      </div>
+    );
   }
 
-  // Single snapshot fallback (e.g. first baseline crawl)
-  if (!beforeUrl) {
+  // Case 2: Only before snapshot is available (after screenshot missing or pending)
+  if (!afterUrl && beforeUrl) {
+    return (
+      <div className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs space-y-3 p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-display font-bold text-sm text-neutral-900">
+              Visual Screenshot Evidence
+            </h3>
+            <p className="text-xs text-neutral-500">
+              Previous capture: {formatDate(new Date(beforeSnapshot?.createdAt || afterSnapshot.createdAt))}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-neutral-100 text-neutral-700">
+            <Clock className="h-3 w-3 text-neutral-500" />
+            Previous Snapshot (Current Image Pending)
+          </span>
+        </div>
+
+        <div className="rounded-xl border border-neutral-200 overflow-hidden max-h-[600px] overflow-y-auto bg-neutral-50">
+          <img
+            src={beforeUrl}
+            alt="Previous Webpage Snapshot"
+            className="w-full h-auto object-top"
+            onError={() => setBeforeImageError(true)}
+          />
+        </div>
+        <p className="text-[11px] text-neutral-400 italic text-center">
+          Showing previous baseline snapshot. Content changes are detailed in the text diff below.
+        </p>
+      </div>
+    );
+  }
+
+  // Case 3: Only after snapshot is available (e.g. first baseline crawl)
+  if (!beforeUrl && afterUrl) {
     return (
       <div className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs space-y-3 p-6">
         <div className="flex items-center justify-between">
@@ -166,7 +232,7 @@ export function ImageDiffSlider({
           </div>
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-neutral-100 text-neutral-700">
             <Sparkles className="h-3 w-3 text-purple-600" />
-            Baseline Snapshot (Initial Crawl)
+            Live Snapshot (Baseline Diff Unavailable)
           </span>
         </div>
 
@@ -175,11 +241,11 @@ export function ImageDiffSlider({
             src={afterUrl}
             alt="Webpage Snapshot"
             className="w-full h-auto object-top"
+            onError={() => setAfterImageError(true)}
           />
         </div>
         <p className="text-[11px] text-neutral-400 italic text-center">
-          Interactive Before/After visual comparison slider unlocks when the
-          next change is detected.
+          Interactive Before/After comparison slider activates when consecutive visual captures are available.
         </p>
       </div>
     );

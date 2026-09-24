@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { enrollMultipleDomainsForUser } from "./domain";
+import { enrollMultipleDomainsForUser, enrollDomainForUser } from "./domain";
 import { prisma } from "@/lib/prisma";
 
 vi.mock("@/lib/prisma", () => ({
@@ -95,5 +95,84 @@ describe("enrollMultipleDomainsForUser (Batch Onboarding)", () => {
     expect(result.totalEnrolled).toBe(2);
     expect(result.results.length).toBe(2);
     expect(result.message).toContain("Stripe and Paddle");
+  });
+});
+
+describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("rejects non-HTML resource URLs (e.g. PDF documents)", async () => {
+    await expect(
+      enrollDomainForUser({
+        userId: "user-123",
+        rawDomain: "https://example.com/whitepaper.pdf",
+      }),
+    ).rejects.toThrow("Cannot monitor .pdf static files");
+  });
+
+  it("deduplicates URLs with trailing slashes and marketing tracking params", async () => {
+    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(0);
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue(null);
+
+    let createdPagesData: any[] = [];
+    vi.mocked(prisma.domain.create).mockImplementation(({ data }: any) => {
+      createdPagesData = data.pages.create;
+      return Promise.resolve({
+        id: "dom-linear",
+        canonicalDomain: data.canonicalDomain,
+        name: data.name,
+        crawlStatus: "crawling",
+        pages: data.pages.create.map((p: any) => ({ ...p, id: `page-${p.url}` })),
+      }) as any;
+    });
+
+    const result = await enrollDomainForUser({
+      userId: "user-123",
+      rawDomain: "linear.app",
+      selectedPages: [
+        { url: "https://linear.app/pricing/", pageType: "pricing" },
+        { url: "https://linear.app/pricing?utm_source=twitter&ref=hn", pageType: "pricing" },
+      ],
+      allDiscoveredPages: [
+        { url: "https://linear.app/pricing", pageType: "pricing" },
+        { url: "https://linear.app/pricing/", pageType: "pricing" },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    // Should deduplicate the two pricing URLs down to one canonical URL
+    const pricingPages = createdPagesData.filter((p) => p.url === "https://linear.app/pricing");
+    expect(pricingPages.length).toBe(1);
+  });
+
+  it("correctly enrolls a brand new domain with a deep custom URL", async () => {
+    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(0);
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue(null);
+
+    let createdDomainData: any = null;
+    vi.mocked(prisma.domain.create).mockImplementation(({ data }: any) => {
+      createdDomainData = data;
+      return Promise.resolve({
+        id: "dom-new",
+        canonicalDomain: data.canonicalDomain,
+        name: data.name,
+        crawlStatus: "crawling",
+        pages: data.pages.create.map((p: any) => ({ ...p, id: `page-${p.url}` })),
+      }) as any;
+    });
+
+    const result = await enrollDomainForUser({
+      userId: "user-123",
+      rawDomain: "https://newcompetitor.com/blog/strategic-announcement",
+      selectedPages: [
+        { url: "https://newcompetitor.com/blog/strategic-announcement", pageType: "custom" },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(createdDomainData.canonicalDomain).toBe("newcompetitor.com");
+    expect(createdDomainData.pages.create.some((p: any) => p.url === "https://newcompetitor.com/blog/strategic-announcement")).toBe(true);
   });
 });

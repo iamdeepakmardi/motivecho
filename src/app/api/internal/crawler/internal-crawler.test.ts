@@ -9,17 +9,24 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     domain: {
       findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn().mockResolvedValue({}),
     },
     snapshot: {
       findFirst: vi.fn().mockResolvedValue(null),
-      create: vi.fn().mockResolvedValue({ id: "snap-1" }),
+      create: vi.fn().mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: "snap-1", ...data }),
+      ),
     },
     page: {
       findUnique: vi.fn().mockResolvedValue({ id: "page-1" }),
+      create: vi.fn().mockResolvedValue({ id: "page-1" }),
       update: vi.fn().mockResolvedValue({}),
     },
     trackedDomain: {
       findMany: vi.fn().mockResolvedValue([]),
+    },
+    change: {
+      create: vi.fn().mockResolvedValue({ id: "change-1" }),
     },
   },
 }));
@@ -112,6 +119,110 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
 
       const res = await postCallback(req);
       expect(res.status).toBe(401);
+    });
+
+    it("handles HTTP 404 by marking page not_found and suppressing changes", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      const req = new Request("http://localhost:3000/api/internal/crawler/callback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-secret",
+        },
+        body: JSON.stringify({
+          domainId: "d1",
+          pageId: "p-404",
+          url: "https://stripe.com/missing-page",
+          sha256Hash: "abc404",
+          httpStatus: 404,
+          hasMeaningfulChange: true,
+        }),
+      });
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.lastCrawlStatus).toBe("not_found");
+
+      expect(prisma.page.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "p-404" },
+          data: expect.objectContaining({
+            lastCrawlStatus: "not_found",
+          }),
+        }),
+      );
+    });
+
+    it("handles HTTP 403 / auth required by marking page auth_required", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      const req = new Request("http://localhost:3000/api/internal/crawler/callback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-secret",
+        },
+        body: JSON.stringify({
+          domainId: "d1",
+          pageId: "p-403",
+          url: "https://stripe.com/dashboard/private",
+          sha256Hash: "abc403",
+          httpStatus: 403,
+          hasMeaningfulChange: true,
+        }),
+      });
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.lastCrawlStatus).toBe("auth_required");
+
+      expect(prisma.page.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "p-403" },
+          data: expect.objectContaining({
+            lastCrawlStatus: "auth_required",
+          }),
+        }),
+      );
+    });
+
+    it("records valid baseline snapshot with screenshotUrl", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      const req = new Request("http://localhost:3000/api/internal/crawler/callback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-secret",
+        },
+        body: JSON.stringify({
+          domainId: "d1",
+          pageId: "p-1",
+          canonicalDomain: "stripe.com",
+          url: "https://stripe.com/pricing",
+          pageType: "pricing",
+          sha256Hash: "hash-valid-123",
+          httpStatus: 200,
+          screenshotUrl: "https://storage.supabase.co/screenshots/stripe.com/pricing.jpg",
+        }),
+      });
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.isBaseline).toBe(true);
+
+      expect(prisma.snapshot.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            screenshotUrl: "https://storage.supabase.co/screenshots/stripe.com/pricing.jpg",
+            httpStatus: 200,
+          }),
+        }),
+      );
     });
   });
 

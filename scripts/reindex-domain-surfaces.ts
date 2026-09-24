@@ -1,6 +1,6 @@
 import { prisma } from "../src/lib/prisma";
-import { syncDomainSitemap } from "../src/lib/services/sitemap";
-import { canonicalizeDomain } from "../src/lib/services/canonicalize";
+import { syncDomainSitemap, inferPageCategory, isUsefulRoute } from "../src/lib/services/sitemap";
+import { canonicalizeDomain } from "../src/lib/utils/canonicalize";
 
 async function main() {
   const targetInput = process.argv[2] || "linear.app";
@@ -31,14 +31,49 @@ async function main() {
   console.log(`[Domain Found] ID: ${domain.id}, Name: ${domain.name}`);
   console.log(`Total existing pages in DB: ${domain.pages.length}`);
 
-  const activePages = domain.pages.filter((p) => !p.isDiscovered);
-  const catalogPages = domain.pages.filter((p) => p.isDiscovered);
+  // Audit active monitored pages: demote unrecommended leaves / docs
+  for (const page of domain.pages) {
+    if (!page.isDiscovered) {
+      const parsed = new URL(page.url);
+      const path = parsed.pathname.replace(/\/$/, "") || "/";
+      const cat = inferPageCategory(path);
+      const useful = isUsefulRoute(path);
+
+      const isLeafChangelog = cat.pageType === "changelog_leaf" || (/^\/releases\/.+/i.test(path) && path !== "/releases");
+      const isDocsPage = !useful || path.startsWith("/docs");
+      const isUnrecommendedLeaf = !cat.isRecommended && (cat.pageType === "changelog_leaf" || cat.pageType === "content");
+
+      if (isLeafChangelog || isDocsPage || isUnrecommendedLeaf) {
+        console.log(`  -> Demoting active leaf/docs page to Vault catalog: ${page.url}`);
+        await prisma.page.update({
+          where: { id: page.id },
+          data: {
+            isDiscovered: true,
+            pageType: isDocsPage ? "content" : cat.pageType,
+            crawlFrequency: 1440,
+          },
+        });
+      }
+    }
+  }
+
+  // Refetch pages after audit
+  const freshPages = await prisma.page.findMany({
+    where: { domainId: domain.id },
+    include: {
+      _count: {
+        select: { snapshots: true },
+      },
+    },
+  });
+
+  const activePages = freshPages.filter((p) => !p.isDiscovered);
+  const catalogPages = freshPages.filter((p) => p.isDiscovered);
   console.log(`  - Active monitored surfaces: ${activePages.length}`);
   console.log(`  - Radar Vault catalog surfaces: ${catalogPages.length}`);
 
   // Purge legacy uncurated rows that have 0 snapshots and are unmonitored (isDiscovered: true)
-  // Especially any legacy docs or non-useful routes that were ingested under old crawler rules
-  const uncuratedDeletable = catalogPages.filter((p) => p._count.snapshots === 0);
+  const uncuratedDeletable = catalogPages.filter((p) => p._count.snapshots === 0 && !isUsefulRoute(new URL(p.url).pathname));
 
   if (uncuratedDeletable.length > 0) {
     console.log(`\nPruning ${uncuratedDeletable.length} uncurated 0-snapshot catalog pages before clean sitemap sync...`);

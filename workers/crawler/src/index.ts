@@ -259,7 +259,7 @@ export default {
       }
       try {
         const capture = await captureScreenshot(targetUrl, env);
-        const imageBlob = new Blob([capture.screenshotBuffer], {
+        const imageBlob = new Blob([capture.screenshotBuffer as any], {
           type: "image/jpeg",
         });
         return new Response(imageBlob, {
@@ -276,7 +276,7 @@ export default {
     return new Response("Not Found", { status: 404 });
   },
 
-  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+  async scheduled(event: any, env: Env, ctx: any) {
     console.log("[Crawler Scheduler] Running hourly cron crawl trigger");
     const jobsUrl = `${env.API_BASE_URL || "https://motivecho.com"}/api/internal/crawler/jobs`;
 
@@ -300,8 +300,10 @@ export default {
       for (const job of jobs) {
         if (env.CRAWL_QUEUE) {
           await env.CRAWL_QUEUE.send(job);
-        } else {
+        } else if (ctx && typeof ctx.waitUntil === "function") {
           ctx.waitUntil(processCrawlJob(job, env));
+        } else {
+          await processCrawlJob(job, env);
         }
       }
     } catch (err) {
@@ -309,7 +311,10 @@ export default {
     }
   },
 
-  async queue(batch: MessageBatch<CrawlJobMessage>, env: Env): Promise<void> {
+  async queue(
+    batch: { messages: Array<{ body: CrawlJobMessage; ack: () => void; retry: () => void }> },
+    env: Env,
+  ): Promise<void> {
     for (const msg of batch.messages) {
       try {
         await processCrawlJob(msg.body, env);

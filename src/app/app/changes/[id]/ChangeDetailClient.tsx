@@ -11,6 +11,7 @@ import {
   Loader2,
   ExternalLink,
   Zap,
+  FileCode,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
@@ -188,7 +189,60 @@ export function ChangeDetailClient({ change }: ChangeDetailProps) {
           title={change.title}
         />
 
-        {/* 2. Strategic AI Analysis & Executive Summary */}
+        {/* 2. Extracted Content Changes & Text Diff Evidence */}
+        {((Array.isArray(change.addedLines) && change.addedLines.length > 0) ||
+          (Array.isArray(change.removedLines) &&
+            change.removedLines.length > 0)) && (
+          <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+              <div className="flex items-center gap-2">
+                <FileCode className="h-4 w-4 text-neutral-600" />
+                <h3 className="font-display font-bold text-sm text-neutral-900">
+                  Extracted Content Changes & Text Diff
+                </h3>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-mono">
+                {Array.isArray(change.addedLines) &&
+                  change.addedLines.length > 0 && (
+                    <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-bold">
+                      +{change.addedLines.length} additions
+                    </span>
+                  )}
+                {Array.isArray(change.removedLines) &&
+                  change.removedLines.length > 0 && (
+                    <span className="text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded font-bold">
+                      -{change.removedLines.length} removals
+                    </span>
+                  )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 font-mono text-xs max-h-72 overflow-y-auto rounded-xl border border-neutral-200 bg-neutral-950 p-4">
+              {Array.isArray(change.removedLines) &&
+                change.removedLines.map((line: string, i: number) => (
+                  <div
+                    key={`rem-${i}`}
+                    className="text-red-400 bg-red-950/40 px-2.5 py-1 rounded flex items-start gap-2"
+                  >
+                    <span className="text-red-500 font-bold select-none">-</span>
+                    <span className="break-words">{line}</span>
+                  </div>
+                ))}
+              {Array.isArray(change.addedLines) &&
+                change.addedLines.map((line: string, i: number) => (
+                  <div
+                    key={`add-${i}`}
+                    className="text-emerald-400 bg-emerald-950/40 px-2.5 py-1 rounded flex items-start gap-2"
+                  >
+                    <span className="text-emerald-500 font-bold select-none">+</span>
+                    <span className="break-words">{line}</span>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {/* 3. Strategic AI Analysis & Executive Summary */}
         {!analysis ? (
           <div className="rounded-2xl border border-neutral-200/80 bg-white p-8 text-center space-y-3">
             <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 text-purple-600">

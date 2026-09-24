@@ -3,6 +3,8 @@ import {
   canonicalizeDomain,
   formatDomainName,
   getStandardPageUrl,
+  normalizePageUrl,
+  validateCandidateUrl,
 } from "@/lib/utils/canonicalize";
 import {
   MAX_COMPETITORS_PER_ACCOUNT,
@@ -62,6 +64,14 @@ export async function enrollDomainForUser({
   allDiscoveredPages,
   sitemapUrl,
 }: EnrollDomainParams): Promise<EnrollResult> {
+  const validation = validateCandidateUrl(rawDomain);
+  if (!validation.isValid) {
+    throw new Error(
+      validation.error ||
+        "Please enter a valid company domain name (e.g. stripe.com or notion.so)",
+    );
+  }
+
   const canonical = canonicalizeDomain(rawDomain);
   if (!canonical || !canonical.includes(".")) {
     throw new Error(
@@ -86,8 +96,29 @@ export async function enrollDomainForUser({
             pageType: type,
           }));
 
+  // Normalize and filter active pages
+  const normalizedActivePages: PageSelection[] = [];
+  const seenActiveUrls = new Set<string>();
+
+  for (const item of rawActivePages) {
+    const val = validateCandidateUrl(item.url);
+    if (val.isValid) {
+      const normUrl = normalizePageUrl(item.url, canonical);
+      if (!seenActiveUrls.has(normUrl)) {
+        seenActiveUrls.add(normUrl);
+        normalizedActivePages.push({
+          url: normUrl,
+          pageType: item.pageType,
+        });
+      }
+    }
+  }
+
   // Enforce surface quota at add time (cap active surfaces at MAX_SURFACES_PER_COMPETITOR)
-  const userActivePages = rawActivePages.slice(0, MAX_SURFACES_PER_COMPETITOR);
+  const userActivePages = normalizedActivePages.slice(
+    0,
+    MAX_SURFACES_PER_COMPETITOR,
+  );
 
   // Combine user selections with all discovered sitemap pages into full Vault catalog
   const catalogMap = new Map<string, PageSelection>();
@@ -95,7 +126,14 @@ export async function enrollDomainForUser({
   // Add all discovered sitemap pages first (Radar Vault complete directory)
   if (allDiscoveredPages && allDiscoveredPages.length > 0) {
     for (const p of allDiscoveredPages) {
-      catalogMap.set(p.url, p);
+      const val = validateCandidateUrl(p.url);
+      if (val.isValid) {
+        const normUrl = normalizePageUrl(p.url, canonical);
+        catalogMap.set(normUrl, {
+          url: normUrl,
+          pageType: p.pageType,
+        });
+      }
     }
   }
 

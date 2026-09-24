@@ -3,6 +3,9 @@ import {
   canonicalizeDomain,
   formatDomainName,
   getStandardPageUrl,
+  normalizePageUrl,
+  extractDomainAndPath,
+  validateCandidateUrl,
 } from "./canonicalize";
 
 describe("canonicalizeDomain", () => {
@@ -24,6 +27,77 @@ describe("canonicalizeDomain", () => {
   it("handles empty or whitespace inputs gracefully", () => {
     expect(canonicalizeDomain("")).toBe("");
     expect(canonicalizeDomain("   ")).toBe("");
+  });
+});
+
+describe("extractDomainAndPath", () => {
+  it("extracts canonical domain and path correctly", () => {
+    expect(
+      extractDomainAndPath("https://linear.app/blog/some-post?ref=tw"),
+    ).toEqual({
+      canonicalDomain: "linear.app",
+      pathname: "/blog/some-post",
+      fullUrl: "https://linear.app/blog/some-post",
+    });
+
+    expect(extractDomainAndPath("stripe.com")).toEqual({
+      canonicalDomain: "stripe.com",
+      pathname: "/",
+      fullUrl: "https://stripe.com",
+    });
+
+    expect(extractDomainAndPath("https://www.notion.so/pricing/")).toEqual({
+      canonicalDomain: "notion.so",
+      pathname: "/pricing",
+      fullUrl: "https://notion.so/pricing",
+    });
+  });
+});
+
+describe("normalizePageUrl", () => {
+  it("strips trailing slashes, www, and tracking query params", () => {
+    expect(
+      normalizePageUrl("https://www.stripe.com/pricing/?utm_source=google&ref=hn"),
+    ).toBe("https://stripe.com/pricing");
+
+    expect(
+      normalizePageUrl("http://linear.app/releases/2026-03/?gclid=12345#overview"),
+    ).toBe("https://linear.app/releases/2026-03");
+
+    expect(normalizePageUrl("https://notion.so/")).toBe("https://notion.so");
+  });
+
+  it("preserves legitimate query parameters like plan or tab", () => {
+    expect(
+      normalizePageUrl("https://example.com/pricing?tab=enterprise&utm_source=twitter"),
+    ).toBe("https://example.com/pricing?tab=enterprise");
+  });
+});
+
+describe("validateCandidateUrl", () => {
+  it("accepts valid website and page URLs", () => {
+    expect(validateCandidateUrl("https://stripe.com/pricing").isValid).toBe(true);
+    expect(validateCandidateUrl("linear.app").isValid).toBe(true);
+    expect(validateCandidateUrl("http://notion.so/features").isValid).toBe(true);
+  });
+
+  it("rejects non-HTTP protocols", () => {
+    expect(validateCandidateUrl("javascript:alert(1)").isValid).toBe(false);
+    expect(validateCandidateUrl("ftp://example.com/file").isValid).toBe(false);
+    expect(validateCandidateUrl("data:text/html,<h1>hi</h1>").isValid).toBe(false);
+  });
+
+  it("rejects non-HTML static resource extensions", () => {
+    expect(validateCandidateUrl("https://example.com/whitepaper.pdf").isValid).toBe(false);
+    expect(validateCandidateUrl("https://example.com/assets/logo.png").isValid).toBe(false);
+    expect(validateCandidateUrl("https://example.com/download.zip").isValid).toBe(false);
+    expect(validateCandidateUrl("https://example.com/data.json").isValid).toBe(false);
+  });
+
+  it("rejects empty or invalid domain names without a dot", () => {
+    expect(validateCandidateUrl("").isValid).toBe(false);
+    expect(validateCandidateUrl("localhost").isValid).toBe(false);
+    expect(validateCandidateUrl("nodotdomain").isValid).toBe(false);
   });
 });
 

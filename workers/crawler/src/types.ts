@@ -1,6 +1,6 @@
 export interface Env {
   BROWSER: any; // Cloudflare Browser Rendering binding
-  CRAWL_QUEUE?: Queue<CrawlJobMessage>;
+  CRAWL_QUEUE?: { send: (msg: CrawlJobMessage) => Promise<void> };
 
   // Environment variables
   GEMINI_API_KEY?: string;

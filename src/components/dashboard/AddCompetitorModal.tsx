@@ -16,6 +16,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import {
+  validateCandidateUrl,
+  normalizePageUrl,
+} from "@/lib/utils/canonicalize";
 
 interface DiscoveredPage {
   url: string;
@@ -154,13 +158,31 @@ export function AddCompetitorModal({
     if (!customPath.trim() || !discoveryData) return;
 
     let path = customPath.trim();
-    if (!path.startsWith("/")) path = `/${path}`;
+    let newUrl = "";
+    if (/^https?:\/\//i.test(path)) {
+      newUrl = path;
+      try {
+        const parsed = new URL(path);
+        path = parsed.pathname.replace(/\/$/, "") || "/";
+      } catch {
+        path = "/";
+      }
+    } else {
+      if (!path.startsWith("/")) path = `/${path}`;
+      newUrl = `https://${discoveryData.canonicalDomain}${path}`;
+    }
 
-    const newUrl = `https://${discoveryData.canonicalDomain}${path}`;
+    const validation = validateCandidateUrl(newUrl);
+    if (!validation.isValid) {
+      toast.error(validation.error || "Invalid page URL");
+      return;
+    }
 
-    if (!discoveryData.pages.some((p) => p.url === newUrl)) {
+    const normalizedUrl = normalizePageUrl(newUrl, discoveryData.canonicalDomain);
+
+    if (!discoveryData.pages.some((p) => p.url === normalizedUrl)) {
       const newPage: DiscoveredPage = {
-        url: newUrl,
+        url: normalizedUrl,
         path,
         pageType: "custom",
         label: "Custom Surface",
@@ -173,8 +195,11 @@ export function AddCompetitorModal({
         pages: [newPage, ...discoveryData.pages],
       });
 
-      setSelectedUrls((prev) => new Set(prev).add(newUrl));
+      setSelectedUrls((prev) => new Set(prev).add(normalizedUrl));
       toast.success(`Added ${path} to monitor list`);
+    } else {
+      setSelectedUrls((prev) => new Set(prev).add(normalizedUrl));
+      toast.info(`Surface ${path} is already in the list`);
     }
 
     setCustomPath("");

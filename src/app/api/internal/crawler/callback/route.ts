@@ -73,12 +73,22 @@ export async function POST(request: Request) {
       },
     });
 
-    // 2. Update Page & Domain status
+    // 2. Update Page & Domain status with accurate HTTP status mapping
+    const isHttpStatusSuccess =
+      !httpStatus || (httpStatus >= 200 && httpStatus < 400);
+    const pageCrawlStatus = isHttpStatusSuccess
+      ? "success"
+      : httpStatus === 404
+        ? "not_found"
+        : httpStatus === 401 || httpStatus === 403
+          ? "auth_required"
+          : "crawl_failed";
+
     await prisma.page.update({
       where: { id: resolvedPageId },
       data: {
         lastCrawledAt: new Date(),
-        lastCrawlStatus: "success",
+        lastCrawlStatus: pageCrawlStatus,
         lastSha256: sha256Hash,
       },
     });
@@ -88,9 +98,24 @@ export async function POST(request: Request) {
       data: {
         lastCrawledAt: new Date(),
         crawlStatus: "active",
-        lastError: null,
+        lastError: isHttpStatusSuccess
+          ? null
+          : `HTTP ${httpStatus} encountered on ${url}`,
       },
     });
+
+    // If page returned HTTP error (404, 401, 403, 500+), do not trigger change alerts or AI analyses
+    if (!isHttpStatusSuccess) {
+      console.warn(
+        `[Crawler Callback] Non-success HTTP status ${httpStatus} for page ${resolvedPageId} (${url}). Change generation suppressed.`,
+      );
+      return NextResponse.json({
+        success: true,
+        httpStatus,
+        lastCrawlStatus: pageCrawlStatus,
+        snapshotId: currentSnapshot.id,
+      });
+    }
 
     // Part 3: First crawl is strictly a BASELINE capture.
     // A first crawl has no prior snapshot to compare against — it is a baseline,

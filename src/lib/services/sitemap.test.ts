@@ -108,6 +108,11 @@ describe("isUsefulRoute", () => {
     expect(isUsefulRoute("/swagger/v2")).toBe(false);
     expect(isUsefulRoute("/sdk/node")).toBe(false);
   });
+
+  it("filters out linear.app legacy docs routes found during audit", () => {
+    expect(isUsefulRoute("/docs/billing-and-plans")).toBe(false);
+    expect(isUsefulRoute("/docs/changes-to-linears-pricing-plans")).toBe(false);
+  });
 });
 
 describe("inferPageCategory", () => {
@@ -139,6 +144,22 @@ describe("inferPageCategory", () => {
     expect(inferPageCategory("/releases/2025-12").pageType).toBe(
       "changelog_leaf",
     );
+  });
+
+  it("regression: correctly classifies all Linear.app legacy release leaf pages as non-recommended changelog_leaf", () => {
+    const offendingPaths = [
+      "/releases/2020-12",
+      "/releases/2021-06",
+      "/releases/2022",
+      "/releases/figma",
+    ];
+
+    for (const path of offendingPaths) {
+      const result = inferPageCategory(path);
+      expect(result.pageType).toBe("changelog_leaf");
+      expect(result.isRecommended).toBe(false);
+      expect(result.priority).toBeLessThanOrEqual(50);
+    }
   });
 
   it("categorizes homepage", () => {
@@ -181,12 +202,11 @@ describe("inferPageCategory", () => {
 });
 
 describe("discoverSitemapAndPages", () => {
-  it("throws error for invalid domain inputs", async () => {
-    await expect(discoverSitemapAndPages("")).rejects.toThrow(
-      "Please enter a valid website URL",
-    );
-    await expect(discoverSitemapAndPages("nodotdomain")).rejects.toThrow(
-      "Please enter a valid website URL",
+  it("throws error for invalid domain inputs or non-HTML resource files", async () => {
+    await expect(discoverSitemapAndPages("")).rejects.toThrow();
+    await expect(discoverSitemapAndPages("nodotdomain")).rejects.toThrow();
+    await expect(discoverSitemapAndPages("https://example.com/whitepaper.pdf")).rejects.toThrow(
+      "Cannot monitor .pdf static files",
     );
   });
 
@@ -198,5 +218,14 @@ describe("discoverSitemapAndPages", () => {
     expect(res.pages.some((p) => p.path === "/")).toBe(true);
     expect(res.pages.some((p) => p.path === "/pricing")).toBe(true);
     expect(Array.isArray(res.allDiscoveredPages)).toBe(true);
+  });
+
+  it("preserves and prioritizes a manually entered custom deep URL", async () => {
+    const res = await discoverSitemapAndPages("https://linear.app/custom-feature-landing");
+    expect(res.canonicalDomain).toBe("linear.app");
+    const customPage = res.pages.find((p) => p.path === "/custom-feature-landing");
+    expect(customPage).toBeDefined();
+    expect(customPage?.isRecommended).toBe(true);
+    expect(customPage?.priority).toBeGreaterThanOrEqual(90);
   });
 });

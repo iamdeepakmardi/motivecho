@@ -1,5 +1,11 @@
 import { prisma } from "@/lib/prisma";
-import { canonicalizeDomain, formatDomainName } from "@/lib/utils/canonicalize";
+import {
+  canonicalizeDomain,
+  formatDomainName,
+  extractDomainAndPath,
+  normalizePageUrl,
+  validateCandidateUrl,
+} from "@/lib/utils/canonicalize";
 import { sendHighImpactAlertEmail } from "@/lib/services/email";
 import { dispatchWebhookAlert } from "@/lib/services/webhooks";
 
@@ -289,7 +295,17 @@ export async function discoverSitemapAndPages(
   rawInput: string,
   maxPages: number = 50,
 ): Promise<DiscoveryResult> {
-  const canonicalDomain = canonicalizeDomain(rawInput);
+  const validation = validateCandidateUrl(rawInput);
+  if (!validation.isValid) {
+    throw new Error(
+      validation.error ||
+        "Please enter a valid website URL or company domain (e.g. stripe.com or notion.so)",
+    );
+  }
+
+  const { canonicalDomain, pathname: specifiedPath, fullUrl: specifiedUrl } =
+    extractDomainAndPath(rawInput);
+
   if (!canonicalDomain || !canonicalDomain.includes(".")) {
     throw new Error(
       "Please enter a valid website URL or company domain (e.g. stripe.com or notion.so)",
@@ -298,6 +314,23 @@ export async function discoverSitemapAndPages(
 
   const domainName = formatDomainName(canonicalDomain);
   const discoveredMap = new Map<string, DiscoveredPage>();
+
+  // If user entered a specific deep URL (not root homepage), preserve and prioritize it
+  if (specifiedPath !== "/") {
+    const specCat = inferPageCategory(specifiedPath);
+    const customType =
+      specCat.pageType === "content" ? "custom" : specCat.pageType;
+    discoveredMap.set(specifiedPath, {
+      url: specifiedUrl,
+      path: specifiedPath,
+      pageType: customType,
+      label: specCat.label === "Web Surface" ? "Custom Surface" : specCat.label,
+      priority: Math.max(specCat.priority, 92),
+      isRecommended: true,
+      latestScreenshotUrl: null,
+      lastCrawledAt: null,
+    });
+  }
 
   // Check if domain is already indexed in our database (Radar Vault)
   let existingDomain: any = null;
