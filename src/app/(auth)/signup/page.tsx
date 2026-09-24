@@ -96,9 +96,14 @@ export default function SignupPage() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 mb-4">
               <CheckCircle2 className="h-6 w-6" />
             </div>
-            <h3 className="text-xl font-bold text-neutral-900">Check your email</h3>
+            <h3 className="text-xl font-bold text-neutral-900">
+              Check your email
+            </h3>
             <p className="mt-2 text-sm text-neutral-600">
-              We sent a verification link to <strong className="text-neutral-900">{email}</strong>. Click the link to complete your registration and activate your Motivecho radar.
+              We sent a verification link to{" "}
+              <strong className="text-neutral-900">{email}</strong>. Click the
+              link to complete your registration and activate your Motivecho
+              radar.
             </p>
             <div className="mt-6">
               <Link
@@ -119,10 +124,10 @@ export default function SignupPage() {
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 group transition-transform"
+          className="inline-flex items-center gap-2.5 group transition-transform"
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-black text-white shadow-sm border border-black/10 group-hover:scale-105 transition-transform">
-            <Radar className="h-5 w-5 animate-pulse" />
+            <Radar className="h-5 w-5 text-white" />
           </div>
           <span className="font-display text-2xl font-bold tracking-tight text-neutral-900">
             Motivecho

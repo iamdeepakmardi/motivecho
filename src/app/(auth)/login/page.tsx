@@ -115,10 +115,10 @@ function LoginForm() {
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 group transition-transform"
+          className="inline-flex items-center gap-2.5 group transition-transform"
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-black text-white shadow-sm border border-black/10 group-hover:scale-105 transition-transform">
-            <Radar className="h-5 w-5 animate-pulse" />
+            <Radar className="h-5 w-5 text-white" />
           </div>
           <span className="font-display text-2xl font-bold tracking-tight text-neutral-900">
             Motivecho
@@ -138,7 +138,9 @@ function LoginForm() {
             <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-700 flex items-start gap-2.5">
               <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
               <div>
-                <span className="font-semibold block">Authentication error</span>
+                <span className="font-semibold block">
+                  Authentication error
+                </span>
                 <span>
                   {urlError === "auth_callback_failed"
                     ? "Unable to complete authentication callback. Please try again."

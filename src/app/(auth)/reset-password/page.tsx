@@ -51,10 +51,10 @@ export default function ResetPasswordPage() {
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 group transition-transform"
+          className="inline-flex items-center gap-2.5 group transition-transform"
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-black text-white shadow-sm border border-black/10 group-hover:scale-105 transition-transform">
-            <Radar className="h-5 w-5 animate-pulse" />
+            <Radar className="h-5 w-5 text-white" />
           </div>
           <span className="font-display text-2xl font-bold tracking-tight text-neutral-900">
             Motivecho
