@@ -3,7 +3,10 @@ import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { OnboardingWizard } from "./OnboardingWizard";
 
-import { MAX_COMPETITORS_PER_ACCOUNT } from "@/lib/constants/quotas";
+import {
+  MAX_COMPETITORS_FREE,
+  MAX_COMPETITORS_PRO,
+} from "@/lib/constants/quotas";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +26,10 @@ export default async function OnboardingPage() {
     authUser.email || undefined,
     fullName,
   );
-  const plan = user?.plan || "free";
-  const maxAllowed = MAX_COMPETITORS_PER_ACCOUNT;
+  const subscriptionStatus = user?.subscriptionStatus || "none";
+  const isPro = subscriptionStatus === "active";
+  const maxAllowed = isPro ? MAX_COMPETITORS_PRO : MAX_COMPETITORS_FREE;
+  const plan = isPro ? "pro" : "free";
 
   // Check how many competitors the user is currently tracking
   const trackedRecords = await prisma.trackedDomain.findMany({
@@ -45,7 +50,6 @@ export default async function OnboardingPage() {
 
   const activeCount = trackedRecords.length;
   const remainingSlots = Math.max(0, maxAllowed - activeCount);
-  const subscriptionStatus = user?.subscriptionStatus || "none";
 
   return (
     <OnboardingWizard

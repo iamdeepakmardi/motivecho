@@ -266,7 +266,7 @@ export function OnboardingWizard({
       const inDbCount = discoveryItems.filter((d) => d.isInDb).length;
       if (inDbCount > 0) {
         toast.success(
-          `Radar Vault found ${inDbCount} domain${inDbCount === 1 ? "" : "s"} already indexed with screenshots!`,
+          `Found ${inDbCount} domain${inDbCount === 1 ? "" : "s"} already indexed with instant screenshots!`,
         );
       }
     } catch (err: any) {
@@ -468,7 +468,7 @@ export function OnboardingWizard({
     }
 
     setStep("launching");
-    setLaunchProgressText("Registering domains in Radar Vault...");
+    setLaunchProgressText("Registering domains on your radar...");
 
     try {
       setTimeout(() => {
@@ -670,8 +670,8 @@ export function OnboardingWizard({
               </h1>
               <p className="text-xs sm:text-sm text-neutral-600 max-w-lg mx-auto">
                 Add up to 2 competitor domains. We&apos;ll automatically scan
-                their sitemaps, index all surfaces into the Radar Vault, and
-                extract live screenshots.
+                their sitemaps, recommend high-intent surfaces, and capture live
+                visual baselines.
               </p>
             </div>
 
@@ -782,8 +782,8 @@ export function OnboardingWizard({
               {/* Action Submit */}
               <div className="pt-4 border-t border-neutral-100 flex items-center justify-between">
                 <p className="text-[11px] text-neutral-500 max-w-sm leading-relaxed">
-                  We check existing Radar Vault history first. Domains already
-                  in the DB display instant screenshot previews!
+                  We check existing domain history first. Domains already in
+                  the system display instant screenshot previews!
                 </p>
 
                 <button
@@ -794,7 +794,7 @@ export function OnboardingWizard({
                   {isScanning ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Scanning Sitemaps & Vault...</span>
+                      <span>Scanning Sitemaps & Pages...</span>
                     </>
                   ) : (
                     <>
@@ -872,7 +872,7 @@ export function OnboardingWizard({
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200/80">
                       <Sparkles className="h-3.5 w-3.5 text-purple-600" />
                       <span>
-                        Radar Vault Verified — Instant Snapshots Available
+                        Pre-Indexed — Instant Snapshots Available
                       </span>
                     </span>
                   ) : (
@@ -1150,7 +1150,7 @@ export function OnboardingWizard({
                 <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-semibold text-neutral-900 block mb-0.5">
-                    Radar Vault Catalog Guarantee
+                    Continuous Sitemap Sync
                   </span>
                   Even if you don&apos;t select every page for active alert
                   monitoring, Motivecho stores all{" "}
@@ -1215,7 +1215,7 @@ export function OnboardingWizard({
               </div>
               <div className="flex items-center gap-2 text-neutral-800 font-medium">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Radar Vault baseline storage verified</span>
+                <span>Baseline snapshot storage verified</span>
               </div>
               <div className="flex items-center gap-2 text-neutral-800 font-medium">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
@@ -1383,7 +1383,7 @@ export function OnboardingWizard({
 
       {/* Footer */}
       <footer className="border-t border-neutral-200/60 py-4 bg-white text-center text-xs text-neutral-400">
-        Motivecho Autonomous Competitor Intelligence &bull; Radar Vault &bull;
+        Motivecho Autonomous Competitor Intelligence &bull; Continuous Headless Monitoring &bull;
         24/7 Sitemap Sync
       </footer>
     </div>
