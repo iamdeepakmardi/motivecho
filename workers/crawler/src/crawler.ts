@@ -588,28 +588,23 @@ export async function executeCrawl(
     }
   }
 
-  // Item 15: If browser was required and hit rate limit, capacity, or missing baseline capture,
-  // re-throw to allow Cloudflare Queues to retry with exponential backoff rather than saving a screenshot-less snapshot!
-  if (shouldRunBrowser && !screenshotBuffer && screenshotError) {
-    const isRateLimitedOrCapacity =
-      screenshotError.includes("429") ||
-      /rate\s*limit/i.test(screenshotError) ||
-      /capacity|concurrency|resource|timeout|closed|disconnected|launch/i.test(
-        screenshotError,
-      );
+  // Only re-throw to retry the queue job if content extraction truly requires the browser
+  // (e.g. client-rendered SPA with empty root container, or empty body with no text).
+  // If rawHtml and cleanText were already fetched successfully via fast HTTP, save the HTML snapshot
+  // and proceed cleanly, rather than triggering a cascading retry storm that crashes into DLQ.
+  if ((isClientRenderedSpa || !cleanText) && !screenshotBuffer) {
+    console.error(
+      `[Crawler Browser Retry] Content extraction required browser for ${job.url} but failed: ${screenshotError}. Re-throwing to trigger queue retry.`,
+    );
+    throw new Error(
+      `Browser capture required for ${job.url} but failed: ${screenshotError}`,
+    );
+  }
 
-    if (
-      isClientRenderedSpa ||
-      isRateLimitedOrCapacity ||
-      hasNoBaselineScreenshot
-    ) {
-      console.error(
-        `[Crawler Browser Retry] Browser capture failed for ${job.url}: ${screenshotError}. Re-throwing to trigger queue retry.`,
-      );
-      throw new Error(
-        `Browser capture required for ${job.url} but failed: ${screenshotError}`,
-      );
-    }
+  if (screenshotError) {
+    console.warn(
+      `[Crawler Screenshot Notice] Screenshot unavailable for ${job.url} (${screenshotError}). Continuing with HTML/text snapshot.`,
+    );
   }
 
   return {
