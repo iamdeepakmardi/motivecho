@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Motivecho — Autonomous Competitor Intelligence & Radar Vault",
+  title: "Motivecho — Autonomous Competitor Intelligence",
   description:
     "Motivecho turns silent competitor website changes into decoded strategic motives, pricing intelligence, and sales counter-scripts.",
   metadataBase: new URL(
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     apple: "/apple-touch-icon.png",
   },
   openGraph: {
-    title: "Motivecho — Autonomous Competitor Intelligence & Radar Vault",
+    title: "Motivecho — Autonomous Competitor Intelligence",
     description:
       "Motivecho turns silent competitor website changes into decoded strategic motives, pricing intelligence, and sales counter-scripts.",
     url: "https://motivecho.com",
@@ -52,7 +52,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Motivecho — Autonomous Competitor Intelligence & Radar Vault",
+    title: "Motivecho — Autonomous Competitor Intelligence",
     description:
       "Motivecho turns silent competitor website changes into decoded strategic motives, pricing intelligence, and sales counter-scripts.",
     images: ["/og-image.png"],

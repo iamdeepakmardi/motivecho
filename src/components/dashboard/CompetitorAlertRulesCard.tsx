@@ -131,7 +131,7 @@ export function CompetitorAlertRulesCard({
           </div>
           <p className="text-xs text-neutral-500 mt-1">
             Define what feature launches, integrations, or capability shifts
-            trigger high-priority alerts vs quiet Vault logs.
+            trigger high-priority alerts vs quiet radar logs.
           </p>
         </div>
 
@@ -245,8 +245,7 @@ export function CompetitorAlertRulesCard({
             <strong className="text-neutral-700">&ge; {threshold}%</strong> fire
             active Email & Slack notifications. Changes scoring{" "}
             <strong className="text-neutral-700">&lt; {threshold}%</strong> are
-            stored quietly in the Radar Vault changelog without disturbing your
-            team.
+            stored quietly in the changelog without disturbing your team.
           </span>
         </p>
       </div>

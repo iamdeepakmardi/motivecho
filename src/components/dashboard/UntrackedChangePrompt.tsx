@@ -33,15 +33,15 @@ interface UntrackedChangePromptProps {
 export function UntrackedChangePrompt({ change }: UntrackedChangePromptProps) {
   return (
     <>
-      <AppHeader title={`Vault: ${change.domain.name}`} />
+      <AppHeader title={`Competitor: ${change.domain.name}`} />
 
       <main className="p-6 sm:p-8 space-y-6 max-w-4xl">
         <Link
-          href={`/app/vault/${encodeURIComponent(change.domain.canonicalDomain)}`}
+          href="/app/competitors"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-neutral-900 transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to {change.domain.name} in Vault</span>
+          <span>Back to competitors</span>
         </Link>
 
         <div className="rounded-2xl border border-neutral-200/90 bg-white p-6 sm:p-10 shadow-xl shadow-neutral-900/5 relative overflow-hidden space-y-6">
@@ -55,7 +55,7 @@ export function UntrackedChangePrompt({ change }: UntrackedChangePromptProps) {
             <div>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200/60 mb-2">
                 <Sparkles className="h-3 w-3" />
-                <span>Radar Vault Catalog Change</span>
+                <span>Pre-Indexed Catalog Change</span>
               </div>
               <h2 className="font-display font-bold text-xl sm:text-2xl text-neutral-900 tracking-tight">
                 Track {change.domain.name} to Unlock This Change
@@ -132,10 +132,10 @@ export function UntrackedChangePrompt({ change }: UntrackedChangePromptProps) {
             </Link>
 
             <Link
-              href={`/app/vault/${encodeURIComponent(change.domain.canonicalDomain)}`}
+              href="/app/competitors"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 px-5 py-3 text-sm font-semibold text-neutral-700 hover:text-neutral-900 transition-colors"
             >
-              <span>View Competitor in Vault</span>
+              <span>Back to Radar</span>
             </Link>
           </div>
         </div>

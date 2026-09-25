@@ -178,7 +178,7 @@ export async function sendSlackWebhook(
         type: "button",
         text: {
           type: "plain_text",
-          text: "Inspect Diff & Radar Vault",
+          text: "Inspect Diff & Motive Analysis",
           emoji: true,
         },
         url: payload.changeUrl,

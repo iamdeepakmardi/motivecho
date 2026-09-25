@@ -32,13 +32,8 @@ function SubscriptionGuardInner({
     return <>{children}</>;
   }
 
-  // Active subscription verified from server or locally confirmed via polling
-  if (initialIsSubscribed || isLocallySubscribed) {
-    return <>{children}</>;
-  }
-
-  // If user is returning from checkout with ?billing_success=true, render transitional polling screen
-  if (isBillingSuccess) {
+  // If user is returning from checkout with ?billing_success=true and not yet active, render transitional polling screen
+  if (isBillingSuccess && !initialIsSubscribed && !isLocallySubscribed) {
     return (
       <PostCheckoutPolling
         userEmail={userEmail}
@@ -50,9 +45,15 @@ function SubscriptionGuardInner({
     );
   }
 
-  return (
-    <SubscriptionPaywall userEmail={userEmail} status={subscriptionStatus} />
-  );
+  // Delinquent subscription check: only users whose paid subscription failed (past_due) are locked out
+  if (subscriptionStatus === "past_due") {
+    return (
+      <SubscriptionPaywall userEmail={userEmail} status={subscriptionStatus} />
+    );
+  }
+
+  // Free tier users and active Pro subscribers have full access to the dashboard
+  return <>{children}</>;
 }
 
 export function SubscriptionGuard(props: SubscriptionGuardProps) {

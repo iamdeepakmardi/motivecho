@@ -1,7 +1,10 @@
 import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { OverviewClient } from "./OverviewClient";
-import { MAX_COMPETITORS_PER_ACCOUNT } from "@/lib/constants/quotas";
+import {
+  MAX_COMPETITORS_FREE,
+  MAX_COMPETITORS_PRO,
+} from "@/lib/constants/quotas";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +22,10 @@ export default async function OverviewPage() {
     authUser.email || undefined,
     fullName,
   );
-  const userPlan = user?.plan || "free";
-  const maxAllowed = MAX_COMPETITORS_PER_ACCOUNT;
+  const subscriptionStatus = user?.subscriptionStatus || "none";
+  const isPro = subscriptionStatus === "active";
+  const userPlan = isPro ? "pro" : "free";
+  const maxAllowed = isPro ? MAX_COMPETITORS_PRO : MAX_COMPETITORS_FREE;
 
   // Run initial independent queries concurrently
   const [trackedRecords, highThreatCount, userTrackedPages] = await Promise.all(

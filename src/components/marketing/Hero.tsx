@@ -195,7 +195,7 @@ export function Hero() {
               &lt;60s
             </div>
             <p className="text-xs text-neutral-400 mt-1 uppercase tracking-wider">
-              Radar Vault Backfill
+              Historical Baseline Backfill
             </p>
           </div>
           <div className="text-center">
