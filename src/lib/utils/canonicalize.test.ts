@@ -57,11 +57,15 @@ describe("extractDomainAndPath", () => {
 describe("normalizePageUrl", () => {
   it("strips trailing slashes, www, and tracking query params", () => {
     expect(
-      normalizePageUrl("https://www.stripe.com/pricing/?utm_source=google&ref=hn"),
+      normalizePageUrl(
+        "https://www.stripe.com/pricing/?utm_source=google&ref=hn",
+      ),
     ).toBe("https://stripe.com/pricing");
 
     expect(
-      normalizePageUrl("http://linear.app/releases/2026-03/?gclid=12345#overview"),
+      normalizePageUrl(
+        "http://linear.app/releases/2026-03/?gclid=12345#overview",
+      ),
     ).toBe("https://linear.app/releases/2026-03");
 
     expect(normalizePageUrl("https://notion.so/")).toBe("https://notion.so");
@@ -69,35 +73,84 @@ describe("normalizePageUrl", () => {
 
   it("preserves legitimate query parameters like plan or tab", () => {
     expect(
-      normalizePageUrl("https://example.com/pricing?tab=enterprise&utm_source=twitter"),
+      normalizePageUrl(
+        "https://example.com/pricing?tab=enterprise&utm_source=twitter",
+      ),
     ).toBe("https://example.com/pricing?tab=enterprise");
   });
 });
 
 describe("validateCandidateUrl", () => {
   it("accepts valid website and page URLs", () => {
-    expect(validateCandidateUrl("https://stripe.com/pricing").isValid).toBe(true);
+    expect(validateCandidateUrl("https://stripe.com/pricing").isValid).toBe(
+      true,
+    );
     expect(validateCandidateUrl("linear.app").isValid).toBe(true);
-    expect(validateCandidateUrl("http://notion.so/features").isValid).toBe(true);
+    expect(validateCandidateUrl("http://notion.so/features").isValid).toBe(
+      true,
+    );
   });
 
   it("rejects non-HTTP protocols", () => {
     expect(validateCandidateUrl("javascript:alert(1)").isValid).toBe(false);
     expect(validateCandidateUrl("ftp://example.com/file").isValid).toBe(false);
-    expect(validateCandidateUrl("data:text/html,<h1>hi</h1>").isValid).toBe(false);
+    expect(validateCandidateUrl("data:text/html,<h1>hi</h1>").isValid).toBe(
+      false,
+    );
   });
 
   it("rejects non-HTML static resource extensions", () => {
-    expect(validateCandidateUrl("https://example.com/whitepaper.pdf").isValid).toBe(false);
-    expect(validateCandidateUrl("https://example.com/assets/logo.png").isValid).toBe(false);
-    expect(validateCandidateUrl("https://example.com/download.zip").isValid).toBe(false);
-    expect(validateCandidateUrl("https://example.com/data.json").isValid).toBe(false);
+    expect(
+      validateCandidateUrl("https://example.com/whitepaper.pdf").isValid,
+    ).toBe(false);
+    expect(
+      validateCandidateUrl("https://example.com/assets/logo.png").isValid,
+    ).toBe(false);
+    expect(
+      validateCandidateUrl("https://example.com/download.zip").isValid,
+    ).toBe(false);
+    expect(validateCandidateUrl("https://example.com/data.json").isValid).toBe(
+      false,
+    );
   });
 
   it("rejects empty or invalid domain names without a dot", () => {
     expect(validateCandidateUrl("").isValid).toBe(false);
     expect(validateCandidateUrl("localhost").isValid).toBe(false);
     expect(validateCandidateUrl("nodotdomain").isValid).toBe(false);
+  });
+
+  it("rejects private IPs, loopbacks, and cloud metadata endpoints (SSRF guard)", () => {
+    // Loopback IPv4
+    expect(validateCandidateUrl("http://127.0.0.1/admin").isValid).toBe(false);
+    expect(validateCandidateUrl("127.0.0.1").isValid).toBe(false);
+    expect(validateCandidateUrl("http://127.1.2.3").isValid).toBe(false);
+
+    // Cloud metadata (AWS, GCP, Azure)
+    expect(
+      validateCandidateUrl("http://169.254.169.254/latest/meta-data").isValid,
+    ).toBe(false);
+    expect(
+      validateCandidateUrl("http://metadata.google.internal/computeMetadata/v1")
+        .isValid,
+    ).toBe(false);
+
+    // Private IPv4 ranges (RFC 1918)
+    expect(validateCandidateUrl("http://10.0.0.1/dashboard").isValid).toBe(
+      false,
+    );
+    expect(validateCandidateUrl("http://192.168.1.1/router").isValid).toBe(
+      false,
+    );
+    expect(validateCandidateUrl("http://172.16.0.100").isValid).toBe(false);
+    expect(validateCandidateUrl("http://172.31.255.255").isValid).toBe(false);
+
+    // IPv6 loopback
+    expect(validateCandidateUrl("http://[::1]:8080").isValid).toBe(false);
+
+    // Internal domains
+    expect(validateCandidateUrl("http://intranet.local").isValid).toBe(false);
+    expect(validateCandidateUrl("http://service.internal").isValid).toBe(false);
   });
 });
 

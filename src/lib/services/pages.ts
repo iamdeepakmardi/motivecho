@@ -100,19 +100,19 @@ export async function getActivePagesForCrawling({
           canonicalDomain: true,
           name: true,
           trackedBy: {
-            where: { removedAt: null, relevancePrompt: { not: null } },
-            select: { relevancePrompt: true },
-            take: 1,
+            where: { removedAt: null },
+            select: { userId: true, relevancePrompt: true },
           },
         },
       },
       snapshots: {
-        take: 1,
+        take: 3,
         orderBy: { createdAt: "desc" },
         select: {
           sha256Hash: true,
           extractedText: true,
           screenshotUrl: true,
+          httpStatus: true,
         },
       },
     },
@@ -124,12 +124,22 @@ export async function getActivePagesForCrawling({
 
     // Cooldown backoff for surfaces with persistent auth or 404 errors to preserve crawl budget
     let effectiveFrequency = page.crawlFrequency;
-    if (
-      page.lastCrawlStatus === "auth_required" ||
-      page.lastCrawlStatus === "not_found"
-    ) {
-      // 7-day backoff (10,080 minutes) to avoid burning browser crawl budget on permanently blocked / missing pages
+    if (page.lastCrawlStatus === "auth_required") {
+      // 7-day backoff for persistent login/auth walls
       effectiveFrequency = Math.max(page.crawlFrequency, 10080);
+    } else if (page.lastCrawlStatus === "not_found") {
+      // Stepped backoff for 404s:
+      // 1st 404 = 6 hours (360 min) — protects against temporary deployment blips
+      // 2nd consecutive 404 = 24 hours (1,440 min)
+      // 3+ consecutive 404s = 7 days (10,080 min) — dead links / deleted surfaces
+      let consecutive404s = 0;
+      for (const s of page.snapshots) {
+        if (s.httpStatus === 404) consecutive404s++;
+        else break;
+      }
+      const backoffMinutes =
+        consecutive404s <= 1 ? 360 : consecutive404s === 2 ? 1440 : 10080;
+      effectiveFrequency = Math.max(page.crawlFrequency, backoffMinutes);
     }
 
     const elapsedMinutes =
@@ -147,10 +157,10 @@ export async function getActivePagesForCrawling({
     pagesByDomain.get(dId)!.push(page);
   }
 
-  // For each domain: sort by priority descending (tie-broken by lastCrawledAt ascending / nulls first), slice maxPerDomain
-  const selectedPages: typeof duePages = [];
-
-  for (const [, pages] of pagesByDomain.entries()) {
+  // Sort pages within each domain by priority descending (tie-broken by lastCrawledAt ascending / nulls first)
+  // and cap each domain to maxPerDomain
+  const domainQueues = new Map<string, typeof duePages>();
+  for (const [dId, pages] of pagesByDomain.entries()) {
     pages.sort((a, b) => {
       const priorityDiff =
         getPagePriority(b.pageType) - getPagePriority(a.pageType);
@@ -166,20 +176,69 @@ export async function getActivePagesForCrawling({
       );
     });
 
-    selectedPages.push(...pages.slice(0, maxPerDomain));
+    domainQueues.set(dId, pages.slice(0, maxPerDomain));
   }
 
-  // Global sort: prioritize highest value jobs across all domains if overall batch exceeds batchLimit
-  selectedPages.sort((a, b) => {
-    const priorityDiff =
-      getPagePriority(b.pageType) - getPagePriority(a.pageType);
-    if (priorityDiff !== 0) return priorityDiff;
-    if (!a.lastCrawledAt && b.lastCrawledAt) return -1;
-    if (a.lastCrawledAt && !b.lastCrawledAt) return 1;
-    return 0;
-  });
+  // Tenant Fairness (Item 16): Group domains by primary tenant (user)
+  // Prevents a single heavy user with 20+ competitors from starving all other users' batches.
+  interface TenantState {
+    tenantId: string;
+    domainIds: string[];
+    domainCursor: number;
+  }
 
-  const finalBatch = selectedPages.slice(0, batchLimit);
+  const tenantMap = new Map<string, TenantState>();
+  for (const [dId, pages] of domainQueues.entries()) {
+    const domain = pages[0]?.domain;
+    const tenantId =
+      domain?.trackedBy && domain.trackedBy.length > 0
+        ? domain.trackedBy[0].userId
+        : `domain_${dId}`;
+
+    if (!tenantMap.has(tenantId)) {
+      tenantMap.set(tenantId, {
+        tenantId,
+        domainIds: [],
+        domainCursor: 0,
+      });
+    }
+    tenantMap.get(tenantId)!.domainIds.push(dId);
+  }
+
+  // Multi-tier round-robin: Interleave across tenants, and within each tenant cycle across their domains
+  const finalBatch: typeof duePages = [];
+  const tenants = Array.from(tenantMap.values());
+
+  let hasRemaining = true;
+  while (finalBatch.length < batchLimit && hasRemaining) {
+    hasRemaining = false;
+
+    for (const tenant of tenants) {
+      if (finalBatch.length >= batchLimit) break;
+
+      const initialCursor = tenant.domainCursor;
+      for (let i = 0; i < tenant.domainIds.length; i++) {
+        const domainIdx = (initialCursor + i) % tenant.domainIds.length;
+        const dId = tenant.domainIds[domainIdx];
+        const queue = domainQueues.get(dId);
+
+        if (queue && queue.length > 0) {
+          const nextJob = queue.shift()!;
+          finalBatch.push(nextJob);
+          tenant.domainCursor = (domainIdx + 1) % tenant.domainIds.length;
+          break;
+        }
+      }
+
+      // Check if this tenant still has pages in any domain queue
+      for (const dId of tenant.domainIds) {
+        if ((domainQueues.get(dId)?.length || 0) > 0) {
+          hasRemaining = true;
+          break;
+        }
+      }
+    }
+  }
 
   return finalBatch.map((page) => ({
     jobId: `job-${page.id}-${Date.now()}`,
@@ -192,7 +251,9 @@ export async function getActivePagesForCrawling({
     previousHash: page.snapshots[0]?.sha256Hash,
     previousText: page.snapshots[0]?.extractedText,
     previousScreenshotUrl: page.snapshots[0]?.screenshotUrl,
-    relevancePrompt: page.domain.trackedBy[0]?.relevancePrompt || undefined,
+    relevancePrompt:
+      page.domain.trackedBy?.find((t) => t.relevancePrompt)?.relevancePrompt ||
+      undefined,
   }));
 }
 

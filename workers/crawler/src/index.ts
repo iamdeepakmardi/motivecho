@@ -414,6 +414,27 @@ export default Sentry.withSentry(
       console.log("[Crawler Scheduler] Running hourly cron crawl trigger");
       const jobsUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/jobs`;
 
+      // Free Daily Sitemap Refresh at 02:00 UTC (No Vercel crons needed)
+      const currentUtcHour = new Date().getUTCHours();
+      if (currentUtcHour === 2) {
+        console.log("[Crawler Scheduler] Running daily sitemap sync trigger");
+        const sitemapUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/sync-sitemaps`;
+        const syncPromise = fetch(sitemapUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+          },
+        }).catch((e) =>
+          console.error(
+            "[Crawler Scheduler] Daily sitemap sync trigger error:",
+            e,
+          ),
+        );
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(syncPromise);
+        }
+      }
+
       try {
         const res = await fetch(jobsUrl, {
           headers: {

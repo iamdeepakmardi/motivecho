@@ -416,5 +416,170 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
       expect(jobs.length).toBe(1);
       expect(jobs[0].url).toBe("https://stripe.com/pricing");
     });
+
+    it("applies stepped 404 backoff: 6h for 1st 404, 24h for 2nd 404, 7d for 3+ 404s", async () => {
+      const mockDomain = {
+        id: "domain-stripe",
+        canonicalDomain: "stripe.com",
+        name: "Stripe",
+        trackedBy: [],
+      };
+
+      const now = Date.now();
+      const mockPages = [
+        // 1st 404 crawled 7 hours ago -> due because 7h >= 6h (360 min)
+        {
+          id: "p-404-due",
+          domainId: "domain-stripe",
+          url: "https://stripe.com/recent-404",
+          pageType: "pricing",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: new Date(now - 7 * 3600 * 1000), // 7 hours ago
+          lastCrawlStatus: "not_found",
+          snapshots: [{ httpStatus: 404 }],
+          domain: mockDomain,
+        },
+        // 2nd consecutive 404 crawled 7 hours ago -> NOT due because needs 24h (1440 min)
+        {
+          id: "p-404-2nd-not-due",
+          domainId: "domain-stripe",
+          url: "https://stripe.com/flaky-404",
+          pageType: "pricing",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: new Date(now - 7 * 3600 * 1000), // 7 hours ago
+          lastCrawlStatus: "not_found",
+          snapshots: [{ httpStatus: 404 }, { httpStatus: 404 }],
+          domain: mockDomain,
+        },
+        // 2nd consecutive 404 crawled 25 hours ago -> due because 25h >= 24h
+        {
+          id: "p-404-2nd-due",
+          domainId: "domain-stripe",
+          url: "https://stripe.com/flaky-404-older",
+          pageType: "pricing",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: new Date(now - 25 * 3600 * 1000), // 25 hours ago
+          lastCrawlStatus: "not_found",
+          snapshots: [{ httpStatus: 404 }, { httpStatus: 404 }],
+          domain: mockDomain,
+        },
+        // 3rd consecutive 404 crawled 25 hours ago -> NOT due because needs 7 days (10080 min)
+        {
+          id: "p-404-3rd-not-due",
+          domainId: "domain-stripe",
+          url: "https://stripe.com/dead-link",
+          pageType: "pricing",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: new Date(now - 25 * 3600 * 1000), // 25 hours ago
+          lastCrawlStatus: "not_found",
+          snapshots: [
+            { httpStatus: 404 },
+            { httpStatus: 404 },
+            { httpStatus: 404 },
+          ],
+          domain: mockDomain,
+        },
+      ];
+
+      vi.mocked(prisma.page.findMany).mockResolvedValue(mockPages as any);
+
+      const jobs = await getActivePagesForCrawling({
+        maxPerDomain: 10,
+        batchLimit: 50,
+      });
+
+      const urls = jobs.map((j) => j.url);
+      expect(urls).toContain("https://stripe.com/recent-404");
+      expect(urls).toContain("https://stripe.com/flaky-404-older");
+      expect(urls).not.toContain("https://stripe.com/flaky-404");
+      expect(urls).not.toContain("https://stripe.com/dead-link");
+    });
+
+    it("enforces tenant fairness: prevents a heavy user with many competitors from starving another user", async () => {
+      // User A tracks 3 competitors, each with 2 pages
+      const userACompetitors = ["comp-a1", "comp-a2", "comp-a3"].map((id) => ({
+        id,
+        canonicalDomain: `${id}.com`,
+        name: id,
+        trackedBy: [{ userId: "user-heavy" }],
+      }));
+
+      // User B tracks 1 competitor with 2 pages
+      const userBCompetitor = {
+        id: "comp-b1",
+        canonicalDomain: "comp-b1.com",
+        name: "comp-b1",
+        trackedBy: [{ userId: "user-light" }],
+      };
+
+      const pages = [
+        ...userACompetitors.flatMap((comp) => [
+          {
+            id: `${comp.id}-pricing`,
+            domainId: comp.id,
+            url: `https://${comp.canonicalDomain}/pricing`,
+            pageType: "pricing",
+            crawlFrequency: 60,
+            isDiscovered: false,
+            lastCrawledAt: null,
+            snapshots: [],
+            domain: comp,
+          },
+          {
+            id: `${comp.id}-changelog`,
+            domainId: comp.id,
+            url: `https://${comp.canonicalDomain}/changelog`,
+            pageType: "changelog",
+            crawlFrequency: 60,
+            isDiscovered: false,
+            lastCrawledAt: null,
+            snapshots: [],
+            domain: comp,
+          },
+        ]),
+        {
+          id: "comp-b1-pricing",
+          domainId: userBCompetitor.id,
+          url: "https://comp-b1.com/pricing",
+          pageType: "pricing",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: null,
+          snapshots: [],
+          domain: userBCompetitor,
+        },
+        {
+          id: "comp-b1-changelog",
+          domainId: userBCompetitor.id,
+          url: "https://comp-b1.com/changelog",
+          pageType: "changelog",
+          crawlFrequency: 60,
+          isDiscovered: false,
+          lastCrawledAt: null,
+          snapshots: [],
+          domain: userBCompetitor,
+        },
+      ];
+
+      vi.mocked(prisma.page.findMany).mockResolvedValue(pages as any);
+
+      // Request a batch limit of 4
+      const jobs = await getActivePagesForCrawling({
+        maxPerDomain: 5,
+        batchLimit: 4,
+      });
+
+      // User B MUST get slots despite User A having 6 higher/equal priority pages
+      const userBJobs = jobs.filter((j) => j.canonicalDomain === "comp-b1.com");
+      expect(userBJobs.length).toBeGreaterThanOrEqual(1);
+      const job0Or1IsUserB =
+        jobs[0].canonicalDomain === "comp-b1.com" ||
+        jobs[1].canonicalDomain === "comp-b1.com";
+      expect(job0Or1IsUserB).toBe(true);
+    });
   });
 });

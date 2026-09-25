@@ -55,7 +55,10 @@ export function extractDomainAndPath(input: string): {
     pathname = "/";
   }
 
-  const fullUrl = pathname === "/" ? `https://${canonicalDomain}` : `https://${canonicalDomain}${pathname}`;
+  const fullUrl =
+    pathname === "/"
+      ? `https://${canonicalDomain}`
+      : `https://${canonicalDomain}${pathname}`;
   return { canonicalDomain, pathname, fullUrl };
 }
 
@@ -97,7 +100,8 @@ export function getStandardPageUrl(
 /**
  * Common tracking query parameter prefixes and names to strip during URL canonicalization
  */
-const TRACKING_PARAM_REGEX = /^(utm_|ref|ref_|source|fbclid|gclid|mc_eid|_ga|_gl|msclkid|twclid)/i;
+const TRACKING_PARAM_REGEX =
+  /^(utm_|ref|ref_|source|fbclid|gclid|mc_eid|_ga|_gl|msclkid|twclid)/i;
 
 /**
  * Non-HTML static binary file extensions that cannot be monitored as web pages
@@ -146,8 +150,88 @@ export const NON_HTML_EXTENSIONS = new Set([
 ]);
 
 /**
+ * Checks whether a given hostname or IP corresponds to private networks, loopback addresses,
+ * link-local/cloud-metadata endpoints, or internal local domains.
+ */
+export function isPrivateOrInternalHost(rawHost: string): boolean {
+  if (!rawHost) return true;
+
+  // Clean brackets for IPv6 and lowercase
+  const host = rawHost
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
+
+  // Known local/internal domain suffixes and metadata endpoints
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".lan") ||
+    host.endsWith(".home.arpa") ||
+    host === "metadata.google.internal"
+  ) {
+    return true;
+  }
+
+  // IPv4 format check
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const octets = [
+      parseInt(ipv4Match[1], 10),
+      parseInt(ipv4Match[2], 10),
+      parseInt(ipv4Match[3], 10),
+      parseInt(ipv4Match[4], 10),
+    ];
+    if (octets.some((o) => o < 0 || o > 255)) return true; // Malformed IP
+
+    const [a, b] = octets;
+    if (a === 0) return true; // 0.0.0.0/8 (current network)
+    if (a === 10) return true; // 10.0.0.0/8 (private)
+    if (a === 127) return true; // 127.0.0.0/8 (loopback)
+    if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local & AWS/GCP/Azure metadata)
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 (private)
+    if (a === 192 && b === 168) return true; // 192.168.0.0/16 (private)
+    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (Carrier-grade NAT)
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 (benchmark)
+    if (a >= 224) return true; // 224.0.0.0/4 (multicast & reserved)
+
+    return false;
+  }
+
+  // IPv6 format check
+  if (
+    host === "::1" ||
+    host === "::" ||
+    host === "0000:0000:0000:0000:0000:0000:0000:0001"
+  ) {
+    return true;
+  }
+  if (host.startsWith("fc") || host.startsWith("fd")) {
+    return true; // IPv6 Unique Local (ULA)
+  }
+  if (
+    host.startsWith("fe80:") ||
+    host.startsWith("fe90:") ||
+    host.startsWith("fea0:") ||
+    host.startsWith("feb0:")
+  ) {
+    return true; // IPv6 Link-Local
+  }
+  if (host.startsWith("::ffff:")) {
+    // IPv4 mapped IPv6 address
+    const mappedIpv4 = host.replace(/^::ffff:/, "");
+    return isPrivateOrInternalHost(mappedIpv4);
+  }
+
+  return false;
+}
+
+/**
  * Validates candidate URLs submitted for tracking:
  * - Checks for valid HTTP/HTTPS protocol (rejects javascript:, ftp:, data:, file:, etc.)
+ * - Blocks private networks, loopbacks, internal hostnames and cloud metadata endpoints (SSRF guard)
  * - Rejects non-HTML binary resources (PDF, images, zip archives, scripts, stylesheets, audio/video)
  */
 export function validateCandidateUrl(input: string): {
@@ -171,7 +255,9 @@ export function validateCandidateUrl(input: string): {
 
   let parsed: URL;
   try {
-    const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const withProto = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
     parsed = new URL(withProto);
   } catch {
     return {
@@ -192,6 +278,15 @@ export function validateCandidateUrl(input: string): {
     return {
       isValid: false,
       error: "Please enter a valid domain name (e.g. stripe.com).",
+    };
+  }
+
+  // SSRF Protection: Reject internal IPs, loopbacks, link-local, and cloud metadata endpoints
+  if (isPrivateOrInternalHost(host)) {
+    return {
+      isValid: false,
+      error:
+        "Private networks, loopback addresses, and cloud metadata endpoints cannot be monitored.",
     };
   }
 
@@ -233,7 +328,8 @@ export function normalizePageUrl(
 
   try {
     const parsed = new URL(trimmed);
-    const host = canonicalDomain || parsed.hostname.toLowerCase().replace(/^www\./, "");
+    const host =
+      canonicalDomain || parsed.hostname.toLowerCase().replace(/^www\./, "");
     const cleanPath = parsed.pathname.replace(/\/+$/, "") || "/";
 
     // Clean tracking query parameters
@@ -254,6 +350,9 @@ export function normalizePageUrl(
     return `https://${host}${cleanPath}${queryString}`;
   } catch {
     // Fallback if URL constructor fails
-    return trimmed.toLowerCase().replace(/^https?:\/\//, "https://").replace(/\/$/, "");
+    return trimmed
+      .toLowerCase()
+      .replace(/^https?:\/\//, "https://")
+      .replace(/\/$/, "");
   }
 }
