@@ -225,6 +225,14 @@ export async function enrollDomainForUser({
       });
     }
 
+    // Unpause domain if it was previously paused by all users untracking it
+    if (domain.crawlStatus === "paused" || domain.crawlStatus === "failed") {
+      await prisma.domain.update({
+        where: { id: domain.id },
+        data: { crawlStatus: "active", lastError: null },
+      });
+    }
+
     // Check for existing pages with snapshot history (Vault backfill!)
     const existingUrls = new Set(domain.pages.map((p) => p.url));
     backfilledPagesCount = domain.pages.filter(
@@ -258,6 +266,41 @@ export async function enrollDomainForUser({
             pageType: pageItem.pageType,
           }).catch((err) => console.warn("[Crawler Dispatch Warning]:", err));
         }
+      }
+    }
+
+    // For existing pages that are active surfaces, trigger immediate re-crawl
+    for (const page of domain.pages) {
+      if (activeUrlsSet.has(page.url) && page.isDiscovered) {
+        // Promote catalog page to active monitored surface
+        await prisma.page.update({
+          where: { id: page.id },
+          data: {
+            isDiscovered: false,
+            crawlFrequency: getActiveSurfaceCrawlFrequency(page.pageType),
+            lastCrawlStatus: "idle",
+          },
+        });
+        await triggerWorkerCrawl({
+          domainId: domain.id,
+          canonicalDomain: canonical,
+          domainName,
+          pageId: page.id,
+          url: page.url,
+          pageType: page.pageType,
+          previousHash: page.snapshots?.[0]?.sha256Hash,
+        }).catch((err) => console.warn("[Re-enroll Crawl Dispatch Warning]:", err));
+      } else if (activeUrlsSet.has(page.url) && !page.isDiscovered) {
+        // Already active — just trigger a fresh crawl
+        await triggerWorkerCrawl({
+          domainId: domain.id,
+          canonicalDomain: canonical,
+          domainName,
+          pageId: page.id,
+          url: page.url,
+          pageType: page.pageType,
+          previousHash: page.snapshots?.[0]?.sha256Hash,
+        }).catch((err) => console.warn("[Re-enroll Crawl Dispatch Warning]:", err));
       }
     }
   } else {

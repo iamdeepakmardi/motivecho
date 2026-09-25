@@ -46,6 +46,32 @@ export async function POST(request: Request) {
     // Resolve or confirm Page ID
     let resolvedPageId = pageId;
     if (!resolvedPageId) {
+      const fetchedDomain = await prisma.domain.findUnique({
+        where: { id: domainId },
+        select: { canonicalDomain: true },
+      });
+      if (!fetchedDomain) {
+        return NextResponse.json({ error: "Domain not found" }, { status: 404 });
+      }
+      let urlHostname: string;
+      try {
+        urlHostname = new URL(url).hostname.replace(/^www\./, "");
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid URL in callback" },
+          { status: 400 },
+        );
+      }
+      if (urlHostname !== fetchedDomain.canonicalDomain) {
+        console.error(
+          `[Crawler Callback Security] URL hostname mismatch: "${urlHostname}" vs expected "${fetchedDomain.canonicalDomain}"`,
+        );
+        return NextResponse.json(
+          { error: "URL hostname mismatch" },
+          { status: 400 },
+        );
+      }
+
       const page = await prisma.page.findUnique({
         where: { domainId_url: { domainId, url } },
       });
@@ -82,7 +108,7 @@ export async function POST(request: Request) {
 
     // 2. Update Page & Domain status with accurate HTTP status mapping
     const isHttpStatusSuccess =
-      !httpStatus || (httpStatus >= 200 && httpStatus < 400);
+      typeof httpStatus === "number" && httpStatus >= 200 && httpStatus < 400;
     const pageCrawlStatus = isHttpStatusSuccess
       ? "success"
       : httpStatus === 404
@@ -167,7 +193,10 @@ export async function POST(request: Request) {
     }
 
     // 3. Record Change if meaningful diff detected
-    if (hasMeaningfulChange) {
+    if (
+      hasMeaningfulChange &&
+      previousSnapshot?.sha256Hash !== currentSnapshot.sha256Hash
+    ) {
       const changeTitle =
         aiOutput?.title || `${canonicalDomain} updated ${pageType} section`;
       const changeCategory =

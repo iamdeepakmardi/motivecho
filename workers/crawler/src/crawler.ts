@@ -38,15 +38,30 @@ export async function captureScreenshot(
       launchErr?.message?.includes("429") ||
       launchErr?.message?.includes("Rate limit")
     ) {
-      console.warn(
-        "[Crawler] Browser 429 rate limit encountered. Backing off 3.5s...",
-      );
-      await new Promise((r) => setTimeout(r, 3500));
-      browser = await puppeteer.launch(env.BROWSER);
+      let launched = false;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const delay = Math.min(
+          1000 * Math.pow(2, attempt) + Math.random() * 2000,
+          10000,
+        );
+        console.warn(
+          `[Crawler] Browser 429 — retry ${attempt}/3 after ${Math.round(delay)}ms`,
+        );
+        await new Promise((r) => setTimeout(r, delay));
+        try {
+          browser = await puppeteer.launch(env.BROWSER);
+          launched = true;
+          break;
+        } catch (retryErr: any) {
+          if (attempt === 3) throw retryErr;
+        }
+      }
+      if (!launched) throw launchErr;
     } else {
       throw launchErr;
     }
   }
+  if (!browser) throw new Error("Failed to launch browser");
   let page;
   try {
     page = await browser.newPage();
@@ -97,7 +112,7 @@ export async function executeCrawl(
   captureScreenshotIfChanged: boolean = true,
 ): Promise<CrawlResult> {
   let rawHtml = "";
-  let httpStatus = 200;
+  let httpStatus = 0;
 
   const targetUrl = (env as unknown as { PROXY_URL?: string }).PROXY_URL
     ? `${(env as unknown as { PROXY_URL?: string }).PROXY_URL}${encodeURIComponent(job.url)}`
@@ -119,6 +134,7 @@ export async function executeCrawl(
       rawHtml = res.ok ? await res.text() : "";
     } catch (fetchErr) {
       console.warn("[Crawler] sitemap/robots fetch notice:", fetchErr);
+      httpStatus = 502;
     }
 
     // Normalize raw text: strip XML tags for robots, keep as-is for hashing
@@ -183,6 +199,30 @@ export async function executeCrawl(
       "[Crawler] Fast HTTP fetch notice, fallback to browser:",
       fetchErr,
     );
+    httpStatus = 502; // network-level failure
+  }
+
+  // Detect Cloudflare Bot Fight Mode / Under Attack Mode challenge pages
+  const isCfBotChallenge =
+    rawHtml.includes("cf-browser-verification") ||
+    rawHtml.includes("cf-turnstile") ||
+    rawHtml.includes("Just a moment...") ||
+    rawHtml.includes("Attention Required! | Cloudflare") ||
+    (rawHtml.includes("_cf_chl") && rawHtml.length < 15000);
+
+  if (isCfBotChallenge) {
+    console.warn(
+      `[Crawler] Cloudflare Bot Fight Mode detected for ${job.url}. Suppressing diff.`,
+    );
+    return {
+      rawHtml: "",
+      cleanText: "",
+      sha256Hash: job.previousHash || "",
+      screenshotBuffer: undefined,
+      screenshotError: "Blocked by Cloudflare Bot Fight Mode",
+      httpStatus: 403,
+      usedBrowser: false,
+    };
   }
 
   // 2B: Preserve previous hash when no meaningful content was fetched
@@ -205,6 +245,14 @@ export async function executeCrawl(
   const normalized = await normalizeHtml(rawHtml);
   let cleanText = normalized.cleanText;
   let sha256Hash = normalized.sha256Hash;
+
+  // Treat confirmed soft-404 pages as HTTP 404 to trigger error backoff
+  if (normalized.isSoft404 && httpStatus === 200) {
+    console.warn(
+      `[Crawler] Soft-404 detected for ${job.url}. Treating as HTTP 404.`,
+    );
+    httpStatus = 404;
+  }
 
   // SPA / Client-Side Rendered Detection:
   // If raw fetch returned an empty SPA container or very sparse text (<150 characters),

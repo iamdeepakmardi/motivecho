@@ -18,6 +18,7 @@ export interface NormalizedPageContent {
   pricingBlocks: string[];
   ctaButtons: string[];
   sha256Hash: string;
+  isSoft404: boolean;
 }
 
 /** Decode common HTML entities without pulling in heavy external dependencies */
@@ -65,6 +66,7 @@ export async function normalizeHtml(
       pricingBlocks: [],
       ctaButtons: [],
       sha256Hash: "empty",
+      isSoft404: false,
     };
   }
 
@@ -330,6 +332,13 @@ export async function normalizeHtml(
     sha256Hash = Math.abs(hash).toString(16).padStart(16, "0");
   }
 
+  // Soft-404 detection: page returned 200 but displays a "not found" message
+  const isSoft404 =
+    cleanText.length < 800 &&
+    /(?:404|page not found|path not found|page doesn't exist|no longer exists|has been moved|resource not found)/i.test(
+      cleanText,
+    );
+
   return {
     cleanHtml: text.slice(0, 2000), // lightweight summary snippet
     cleanText,
@@ -337,5 +346,6 @@ export async function normalizeHtml(
     pricingBlocks,
     ctaButtons,
     sha256Hash,
+    isSoft404,
   };
 }

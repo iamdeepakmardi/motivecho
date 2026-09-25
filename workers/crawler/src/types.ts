@@ -13,6 +13,8 @@ export interface Env {
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   SUPABASE_STORAGE_BUCKET?: string;
+  SENTRY_DSN?: string;
+  CRON_HEARTBEAT_URL?: string;
 }
 
 export interface CrawlJobMessage {
