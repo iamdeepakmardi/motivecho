@@ -2,14 +2,6 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function updateSession(request: NextRequest) {
-  // Canonicalize www.motivecho.com -> motivecho.com so auth cookies and sessions never split
-  const host = request.headers.get("host") || "";
-  if (host.startsWith("www.motivecho.com")) {
-    const canonicalUrl = request.nextUrl.clone();
-    canonicalUrl.hostname = "motivecho.com";
-    return NextResponse.redirect(canonicalUrl, 301);
-  }
-
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
 
