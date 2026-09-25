@@ -3,6 +3,7 @@ import { executeCrawl, captureScreenshot } from "./crawler";
 import { computeFilteredDiff } from "./diff-filter";
 import { createClient } from "@supabase/supabase-js";
 import * as Sentry from "@sentry/cloudflare";
+import puppeteer from "@cloudflare/puppeteer";
 
 async function uploadScreenshotToStorage(
   buffer: Uint8Array | ArrayBuffer,
@@ -435,6 +436,52 @@ export default Sentry.withSentry(
         return new Response(JSON.stringify({ status: "dlq_drain_triggered" }), {
           headers: { "Content-Type": "application/json" },
         });
+      }
+
+      // Diagnostic & maintenance endpoint to inspect or purge browser sessions
+      if (url.pathname === "/browser-sessions") {
+        const authHeader = request.headers.get("Authorization");
+        if (
+          !env.INTERNAL_API_SECRET ||
+          authHeader !== `Bearer ${env.INTERNAL_API_SECRET}`
+        ) {
+          return new Response(JSON.stringify({ error: "Unauthorized" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        try {
+          const sessions = await puppeteer.sessions(env.BROWSER);
+          let limits: any = null;
+          try {
+            limits = await puppeteer.limits(env.BROWSER);
+          } catch (limErr: any) {
+            limits = { error: limErr?.message };
+          }
+
+          const killAll = url.searchParams.get("kill") === "true";
+          const closed: string[] = [];
+          if (killAll && Array.isArray(sessions)) {
+            for (const s of sessions) {
+              try {
+                const b = await puppeteer.connect(env.BROWSER, s.sessionId);
+                await b.close();
+                closed.push(s.sessionId);
+              } catch (kErr: any) {
+                closed.push(`Failed ${s.sessionId}: ${kErr?.message}`);
+              }
+            }
+          }
+
+          return new Response(JSON.stringify({ sessions, limits, closed }), {
+            headers: { "Content-Type": "application/json" },
+          });
+        } catch (err: any) {
+          return new Response(JSON.stringify({ error: err?.message }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
       }
 
       // Direct crawl trigger (called by Next.js when user adds a domain)

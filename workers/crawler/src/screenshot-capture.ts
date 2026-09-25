@@ -231,9 +231,15 @@ export async function prepareAndCaptureScreenshot(
               !img.complete && img.src && typeof img.decode === "function",
           )
           .slice(0, 25)
-          .map((img) =>
-            img.decode ? img.decode().catch(() => {}) : Promise.resolve(),
-          );
+          .map((img) => {
+            try {
+              return img.decode
+                ? Promise.resolve(img.decode()).catch(() => {})
+                : Promise.resolve();
+            } catch {
+              return Promise.resolve();
+            }
+          });
 
         await Promise.race([
           Promise.all([fontPromise, ...pendingImages]),

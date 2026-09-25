@@ -104,24 +104,28 @@ async function acquireBrowserSession(env: Env): Promise<{
   browser: any;
   isReused: boolean;
 }> {
-  // 1. Try to reconnect to an existing idle session
+  // 1. Try to reconnect to an existing idle session if available
   try {
     const activeSessions = await puppeteer.sessions(env.BROWSER);
-    if (Array.isArray(activeSessions)) {
+    if (Array.isArray(activeSessions) && activeSessions.length > 0) {
       const freeSessions = activeSessions.filter((s) => !s.connectionId);
       if (freeSessions.length > 0) {
-        // Pick a random free session to distribute across concurrent workers
-        const picked =
-          freeSessions[Math.floor(Math.random() * freeSessions.length)];
-        const connected = await puppeteer.connect(
-          env.BROWSER,
-          picked.sessionId,
-        );
-        if (connected) {
-          console.log(
-            `[Crawler] Reused warm browser session: ${picked.sessionId}`,
+        const picked = freeSessions[0];
+        try {
+          const connected = await puppeteer.connect(
+            env.BROWSER,
+            picked.sessionId,
           );
-          return { browser: connected, isReused: true };
+          if (connected) {
+            console.log(
+              `[Crawler] Reused warm browser session: ${picked.sessionId}`,
+            );
+            return { browser: connected, isReused: true };
+          }
+        } catch (sessConnErr: any) {
+          console.warn(
+            `[Crawler] Reconnecting to idle session failed: ${sessConnErr?.message}`,
+          );
         }
       }
     }
@@ -134,9 +138,7 @@ async function acquireBrowserSession(env: Env): Promise<{
   // 2. Launch a new browser session with rate-limit-aware backoff.
   //
   // Cloudflare Free Tier constraint: maximum 1 new browser instance every ~20 seconds.
-  // With max_concurrency=1 in wrangler.toml, launches are serialised at the Queue level,
-  // but if this particular job's baseline launch fails we must wait ≥22s before retrying
-  // within the same consumer to respect the hard rate limit.
+  // With max_concurrency=1 in wrangler.toml, launches are serialised at the Queue level.
   let lastErr: any;
   const maxAttempts = 3;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -148,6 +150,28 @@ async function acquireBrowserSession(env: Env): Promise<{
       const isRateLimited =
         launchErr?.message?.includes("429") ||
         /rate\s*limit/i.test(launchErr?.message || "");
+
+      // If rate-limited, attempt to purge any abandoned/zombie sessions
+      // that may be consuming Cloudflare account concurrency slots
+      if (isRateLimited) {
+        try {
+          const stuckSessions = await puppeteer.sessions(env.BROWSER);
+          if (Array.isArray(stuckSessions) && stuckSessions.length > 0) {
+            console.warn(
+              `[Crawler] Found ${stuckSessions.length} active sessions during 429. Purging orphaned sessions...`,
+            );
+            for (const s of stuckSessions) {
+              try {
+                const b = await puppeteer.connect(env.BROWSER, s.sessionId);
+                await b.close();
+                console.log(
+                  `[Crawler] Purged orphaned session: ${s.sessionId}`,
+                );
+              } catch {}
+            }
+          }
+        } catch {}
+      }
 
       // Free tier: minimum 22s between launch attempts (hard limit is 1/20s).
       // Non-rate-limit errors use a shorter backoff (1.5s × attempt).
@@ -168,8 +192,7 @@ async function acquireBrowserSession(env: Env): Promise<{
           if (Array.isArray(sessionsNow)) {
             const freeNow = sessionsNow.filter((s) => !s.connectionId);
             if (freeNow.length > 0) {
-              const picked =
-                freeNow[Math.floor(Math.random() * freeNow.length)];
+              const picked = freeNow[0];
               const connected = await puppeteer.connect(
                 env.BROWSER,
                 picked.sessionId,
@@ -282,17 +305,16 @@ export async function captureScreenshot(
     throw err;
   } finally {
     if (page) {
-      await page.close().catch(() => {});
+      try {
+        await page.close();
+      } catch {}
     }
     if (browser) {
-      if (browserCrashed) {
-        await browser.close().catch(() => {});
-      } else {
-        // Disconnect to keep session warm and available for reuse by the next job!
-        await browser.disconnect().catch(() => {
-          return browser.close().catch(() => {});
-        });
-      }
+      // Explicitly close browser to release Cloudflare concurrency slots immediately
+      // and prevent burning the Free tier 10 min/day browser rendering quota.
+      try {
+        await browser.close();
+      } catch {}
     }
   }
 }

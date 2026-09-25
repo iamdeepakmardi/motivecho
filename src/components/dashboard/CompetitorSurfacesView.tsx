@@ -399,7 +399,9 @@ export function CompetitorSurfacesView({
                               ? "Surface returned 404 Not Found"
                               : isAuthRequired
                                 ? "Surface requires login"
-                                : "Awaiting first screenshot"}
+                                : page.lastCrawlStatus === "crawl_failed"
+                                  ? "Capture limit reached (retrying next cycle)"
+                                  : "Awaiting first screenshot"}
                         </p>
                       </div>
                     )}
