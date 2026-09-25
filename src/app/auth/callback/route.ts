@@ -54,7 +54,15 @@ export async function GET(request: Request) {
       options?: any;
     }> = [];
 
+    const isProduction = process.env.NODE_ENV === "production";
+
     const supabase = createServerClient(url, key, {
+      cookieOptions: {
+        domain: isProduction ? ".motivecho.com" : undefined,
+        path: "/",
+        sameSite: "lax",
+        secure: isProduction,
+      },
       cookies: {
         getAll() {
           return cookieStore.getAll();
@@ -63,12 +71,20 @@ export async function GET(request: Request) {
           cookiesToSet: Array<{ name: string; value: string; options?: any }>,
         ) {
           cookiesToSet.forEach((cookie) => {
+            const mergedOptions = {
+              ...cookie.options,
+              domain: isProduction ? ".motivecho.com" : undefined,
+            };
             try {
-              cookieStore.set(cookie.name, cookie.value, cookie.options);
+              cookieStore.set(cookie.name, cookie.value, mergedOptions);
             } catch {
               // Ignore in context where cookies() cannot be mutated
             }
-            cookiesToForward.push(cookie);
+            cookiesToForward.push({
+              name: cookie.name,
+              value: cookie.value,
+              options: mergedOptions,
+            });
           });
         },
       },

@@ -10,5 +10,16 @@ export function createClient() {
     );
   }
 
-  return createBrowserClient(url, key);
+  const isProduction =
+    typeof window !== "undefined" &&
+    window.location.hostname.endsWith("motivecho.com");
+
+  return createBrowserClient(url, key, {
+    cookieOptions: {
+      domain: isProduction ? ".motivecho.com" : undefined,
+      path: "/",
+      sameSite: "lax",
+      secure: isProduction,
+    },
+  });
 }

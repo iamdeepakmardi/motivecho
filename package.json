@@ -5,11 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "build:cf": "prisma generate && opennextjs-cloudflare build",
-    "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy:web": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "deploy:crawler": "cd workers/crawler && wrangler deploy --config ./wrangler.toml",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
@@ -19,6 +15,9 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.1.0",
+    "@prisma/adapter-neon": "^6.19.3",
+    "@prisma/adapter-pg": "^6.19.3",
     "@prisma/client": "^6.4.1",
     "@sentry/nextjs": "^10.75.0",
     "@supabase/ssr": "^0.5.2",
@@ -29,20 +28,24 @@
     "motion": "^12.43.0",
     "next": "^15.2.1",
     "next-themes": "^0.4.4",
+    "pg": "^8.23.0",
     "posthog-js": "^1.434.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "resend": "^4.1.2",
     "sonner": "^2.0.1",
     "standardwebhooks": "^1.1.1",
-    "tailwind-merge": "^3.0.2"
+    "tailwind-merge": "^3.0.2",
+    "ws": "^8.21.3"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "^1.20.6",
     "@tailwindcss/postcss": "^4.0.9",
     "@types/node": "^22.13.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "@types/ws": "^8.18.1",
     "postcss": "^8.5.3",
     "prisma": "^6.4.1",
     "tailwindcss": "^4.0.9",

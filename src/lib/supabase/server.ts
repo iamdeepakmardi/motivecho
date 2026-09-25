@@ -15,7 +15,15 @@ export async function createClient() {
     );
   }
 
+  const isProduction = process.env.NODE_ENV === "production";
+
   return createServerClient(url, key, {
+    cookieOptions: {
+      domain: isProduction ? ".motivecho.com" : undefined,
+      path: "/",
+      sameSite: "lax",
+      secure: isProduction,
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -25,7 +33,10 @@ export async function createClient() {
       ) {
         try {
           cookiesToSet.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options),
+            cookieStore.set(name, value, {
+              ...options,
+              domain: isProduction ? ".motivecho.com" : undefined,
+            }),
           );
         } catch {
           // Ignore if called from Server Component
