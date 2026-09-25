@@ -32,6 +32,10 @@
   "exclude": [
     "node_modules",
     "workers",
-    "legacy"
+    "legacy",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.spec.ts",
+    "**/*.spec.tsx"
   ]
 }

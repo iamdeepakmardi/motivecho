@@ -16,3 +16,4 @@ workers/**/.dev.vars*
 # Temporary reference repos
 mock-competitor
 .references/
+*.tsbuildinfo
