@@ -104,7 +104,7 @@ export async function getActivePagesForCrawling({
     where: {
       isDiscovered: false,
       domain: {
-        crawlStatus: { not: "paused" },
+        crawlStatus: { notIn: ["paused", "failed"] },
       },
     },
     include: {
@@ -136,16 +136,27 @@ export async function getActivePagesForCrawling({
   const duePages = candidatePages.filter((page) => {
     if (!page.lastCrawledAt) return true;
 
-    // Cooldown backoff for surfaces with persistent auth or 404 errors to preserve crawl budget
+    // Cooldown backoff for surfaces with persistent auth, 404s, or temporary crawl failures
     let effectiveFrequency = page.crawlFrequency;
     if (page.lastCrawlStatus === "auth_required") {
-      // 7-day backoff for persistent login/auth walls
-      effectiveFrequency = Math.max(page.crawlFrequency, 10080);
+      // Stepped backoff for genuine 401 login walls:
+      // 1st 401 = 24 hours (1440 min)
+      // 2+ consecutive 401s = 7 days (10080 min)
+      let consecutive401s = 0;
+      for (const s of page.snapshots) {
+        if (s.httpStatus === 401) consecutive401s++;
+        else break;
+      }
+      const backoffMinutes = consecutive401s <= 1 ? 1440 : 10080;
+      effectiveFrequency = Math.max(page.crawlFrequency, backoffMinutes);
+    } else if (page.lastCrawlStatus === "crawl_failed") {
+      // Short 2-hour backoff (120 min) for transient crawl failure / bot challenge / 429
+      effectiveFrequency = Math.max(page.crawlFrequency, 120);
     } else if (page.lastCrawlStatus === "not_found") {
       // Stepped backoff for 404s:
       // 1st 404 = 6 hours (360 min) — protects against temporary deployment blips
       // 2nd consecutive 404 = 24 hours (1,440 min)
-      // 3+ consecutive 404s = 7 days (10,080 min) — dead links / deleted surfaces
+      // 3+ consecutive 404s = 7 days (10080 min) — dead links / deleted surfaces
       let consecutive404s = 0;
       for (const s of page.snapshots) {
         if (s.httpStatus === 404) consecutive404s++;

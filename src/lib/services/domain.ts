@@ -39,6 +39,7 @@ export interface EnrollResult {
     crawlStatus: string;
   };
   backfilledPagesCount: number;
+  initialCrawlDispatched: boolean;
   message: string;
 }
 
@@ -178,6 +179,8 @@ export async function enrollDomainForUser({
 
   let backfilledPagesCount = 0;
   let isNewDomain = false;
+  let crawlsAttempted = 0;
+  let crawlsSucceeded = 0;
 
   if (domain) {
     // Update sitemapUrl if provided and not yet stored
@@ -257,6 +260,7 @@ export async function enrollDomainForUser({
 
         // Immediately crawl user active pages
         if (isActive) {
+          crawlsAttempted++;
           const res = await triggerWorkerCrawl({
             domainId: domain.id,
             canonicalDomain: canonical,
@@ -265,9 +269,11 @@ export async function enrollDomainForUser({
             url: pageItem.url,
             pageType: pageItem.pageType,
           }).catch((err) => ({ success: false, error: String(err) }));
-          if (res?.success === false) {
+          if (res?.success === true) {
+            crawlsSucceeded++;
+          } else {
             console.warn(
-              `[Crawler Dispatch Warning] Deferred crawl for ${pageItem.url}: ${res.error}`,
+              `[Crawler Dispatch Warning] Deferred crawl for ${pageItem.url}: ${res?.error}`,
             );
           }
         }
@@ -275,7 +281,6 @@ export async function enrollDomainForUser({
     }
 
     // For existing pages that are active surfaces, trigger immediate re-crawl
-    let anyReEnrollCrawlFailed = false;
     for (const page of domain.pages) {
       if (activeUrlsSet.has(page.url) && page.isDiscovered) {
         // Promote catalog page to active monitored surface
@@ -287,6 +292,7 @@ export async function enrollDomainForUser({
             lastCrawlStatus: "idle",
           },
         });
+        crawlsAttempted++;
         const res = await triggerWorkerCrawl({
           domainId: domain.id,
           canonicalDomain: canonical,
@@ -296,9 +302,19 @@ export async function enrollDomainForUser({
           pageType: page.pageType,
           previousHash: page.snapshots?.[0]?.sha256Hash,
         }).catch((err) => ({ success: false, error: String(err) }));
-        if (res?.success === false) anyReEnrollCrawlFailed = true;
+        if (res?.success === true) {
+          crawlsSucceeded++;
+        }
       } else if (activeUrlsSet.has(page.url) && !page.isDiscovered) {
-        // Already active — just trigger a fresh crawl
+        // Item 10: Already active — reset lastCrawlStatus to "idle"
+        // so it does not retain stale error backoffs (e.g. 7-day bot challenge or 404s)
+        await prisma.page.update({
+          where: { id: page.id },
+          data: {
+            lastCrawlStatus: "idle",
+          },
+        });
+        crawlsAttempted++;
         const res = await triggerWorkerCrawl({
           domainId: domain.id,
           canonicalDomain: canonical,
@@ -308,10 +324,12 @@ export async function enrollDomainForUser({
           pageType: page.pageType,
           previousHash: page.snapshots?.[0]?.sha256Hash,
         }).catch((err) => ({ success: false, error: String(err) }));
-        if (res?.success === false) anyReEnrollCrawlFailed = true;
+        if (res?.success === true) {
+          crawlsSucceeded++;
+        }
       }
     }
-    if (anyReEnrollCrawlFailed) {
+    if (crawlsAttempted > 0 && crawlsSucceeded === 0) {
       await prisma.domain.update({
         where: { id: domain.id },
         data: {
@@ -359,9 +377,9 @@ export async function enrollDomainForUser({
     });
 
     // Immediately trigger initial crawl for the user's active pages
-    let anyInitialCrawlFailed = false;
     for (const page of domain.pages) {
       if (activeUrlsSet.has(page.url)) {
+        crawlsAttempted++;
         const res = await triggerWorkerCrawl({
           domainId: domain.id,
           canonicalDomain: canonical,
@@ -370,13 +388,13 @@ export async function enrollDomainForUser({
           url: page.url,
           pageType: page.pageType,
         }).catch((err) => ({ success: false, error: String(err) }));
-        if (res?.success === false) {
-          anyInitialCrawlFailed = true;
+        if (res?.success === true) {
+          crawlsSucceeded++;
         }
       }
     }
 
-    if (anyInitialCrawlFailed) {
+    if (crawlsAttempted > 0 && crawlsSucceeded === 0) {
       await prisma.domain.update({
         where: { id: domain.id },
         data: {
@@ -405,6 +423,8 @@ export async function enrollDomainForUser({
     data: { crawlFrequency: CRAWL_FREQUENCY.SIX_HOURLY },
   });
 
+  const initialCrawlDispatched = crawlsAttempted === 0 || crawlsSucceeded > 0;
+
   return {
     success: true,
     domain: {
@@ -414,9 +434,16 @@ export async function enrollDomainForUser({
       crawlStatus: domain.crawlStatus,
     },
     backfilledPagesCount,
+    initialCrawlDispatched,
     message: isNewDomain
-      ? `Started initial crawl for ${domainName}. Intelligence will populate shortly.`
-      : `Attached to ${domainName}. Instant backfill unlocked ${backfilledPagesCount} historical page snapshots!`,
+      ? initialCrawlDispatched
+        ? `Started initial crawl for ${domainName}. Intelligence will populate shortly.`
+        : `Enrolled ${domainName}. Initial crawl queued for next scheduled hourly run.`
+      : backfilledPagesCount > 0
+        ? `Attached to ${domainName}. Instant backfill unlocked ${backfilledPagesCount} historical page snapshots!`
+        : initialCrawlDispatched
+          ? `Attached to ${domainName}. Started fresh crawl of active surfaces.`
+          : `Attached to ${domainName}. Initial crawl queued for next scheduled hourly run.`,
   };
 }
 
@@ -452,6 +479,7 @@ export async function enrollMultipleDomainsForUser({
   }
 
   const domainNames = results.map((r) => r.domain.name).join(" and ");
+  const allDispatched = results.every((r) => r.initialCrawlDispatched);
 
   return {
     success: true,
@@ -461,7 +489,9 @@ export async function enrollMultipleDomainsForUser({
     message:
       totalBackfilled > 0
         ? `Successfully activated ${domainNames} on your radar with ${totalBackfilled} historical screenshots backfilled!`
-        : `Successfully activated ${domainNames} on your radar. Autonomous crawling initiated!`,
+        : allDispatched
+          ? `Successfully activated ${domainNames} on your radar. Autonomous crawling initiated!`
+          : `Successfully activated ${domainNames} on your radar. Initial crawl queued for next scheduled hourly run.`,
   };
 }
 

@@ -17,14 +17,14 @@ export async function GET(request: Request) {
   try {
     const now = new Date();
 
-    // Watchdog (Item 7): Fix permanent "crawling" trap
-    const ninetyMinutesAgo = new Date(now.getTime() - 90 * 60 * 1000);
+    // Watchdog (Item 7): Fix permanent "crawling" trap with 15-minute threshold
+    const fifteenMinutesAgo = new Date(now.getTime() - 15 * 60 * 1000);
 
-    // 1. Domains stuck in "crawling" > 90m that ALREADY have at least one snapshot -> recover to "active"
+    // 1. Domains stuck in "crawling" > 15m that ALREADY have at least one snapshot -> recover to "active"
     const recoveredDomains = await prisma.domain.findMany({
       where: {
         crawlStatus: "crawling",
-        firstSeenAt: { lte: ninetyMinutesAgo },
+        firstSeenAt: { lte: fifteenMinutesAgo },
         pages: { some: { snapshots: { some: {} } } },
       },
       select: { id: true },
@@ -42,11 +42,11 @@ export async function GET(request: Request) {
       );
     }
 
-    // 2. Domains stuck in "crawling" > 90m with NO snapshots at all -> mark "failed"
+    // 2. Domains stuck in "crawling" > 15m with NO snapshots at all -> mark "failed"
     const stuckDomains = await prisma.domain.findMany({
       where: {
         crawlStatus: "crawling",
-        firstSeenAt: { lte: ninetyMinutesAgo },
+        firstSeenAt: { lte: fifteenMinutesAgo },
         pages: { none: { snapshots: { some: {} } } },
       },
       select: { id: true },

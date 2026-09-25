@@ -375,7 +375,7 @@ export async function executeCrawl(
       screenshotBuffer: undefined,
       screenshotError:
         "Blocked by anti-bot challenge (Cloudflare/DataDome/PerimeterX/WAF)",
-      httpStatus: 403,
+      httpStatus: 429,
       usedBrowser: false,
     };
   }
@@ -471,15 +471,22 @@ export async function executeCrawl(
     }
   }
 
-  // Item 15: If browser launch fails for a client-rendered SPA, throw an error
-  // so the queue message retries rather than saving an empty snapshot!
-  if (isClientRenderedSpa && !screenshotBuffer && screenshotError) {
-    console.error(
-      `[Crawler SPA Error] Failed to render SPA for ${job.url}: ${screenshotError}. Re-throwing to trigger queue retry.`,
-    );
-    throw new Error(
-      `Browser rendering required for SPA ${job.url} but failed: ${screenshotError}`,
-    );
+  // Item 15: If browser was required and hit 429 rate limit or is a client-rendered SPA without capture,
+  // re-throw to allow Cloudflare Queues to retry with exponential backoff rather than saving a screenshot-less snapshot!
+  if (shouldRunBrowser && !screenshotBuffer && screenshotError) {
+    const isRateLimitedOrCapacity =
+      screenshotError.includes("429") ||
+      /rate\s*limit/i.test(screenshotError) ||
+      /capacity|concurrency|resource|timeout/i.test(screenshotError);
+
+    if (isClientRenderedSpa || isRateLimitedOrCapacity) {
+      console.error(
+        `[Crawler Browser Retry] Browser capture failed for ${job.url}: ${screenshotError}. Re-throwing to trigger queue retry.`,
+      );
+      throw new Error(
+        `Browser capture required for ${job.url} but failed: ${screenshotError}`,
+      );
+    }
   }
 
   return {

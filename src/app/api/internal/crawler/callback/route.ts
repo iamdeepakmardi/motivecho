@@ -2,6 +2,20 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendHighImpactAlertEmail } from "@/lib/services/email";
 import { dispatchWebhookAlert } from "@/lib/services/webhooks";
+import { normalizePageUrl } from "@/lib/utils/canonicalize";
+
+function parseScore(val: any, fallback: number): number {
+  if (typeof val === "number" && !isNaN(val)) {
+    return Math.max(0, Math.min(100, Math.round(val)));
+  }
+  if (typeof val === "string") {
+    const parsed = parseInt(val, 10);
+    if (!isNaN(parsed)) {
+      return Math.max(0, Math.min(100, parsed));
+    }
+  }
+  return fallback;
+}
 
 async function executeTx<T>(callback: (tx: any) => Promise<T>): Promise<T> {
   if (typeof (prisma as any).$transaction === "function") {
@@ -16,6 +30,18 @@ export async function POST(request: Request) {
 
   if (!expectedSecret || authHeader !== `Bearer ${expectedSecret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // Item 17: Request timestamp validation (300-second window replay protection)
+  const timestampHeader = request.headers.get("X-Signature-Timestamp");
+  if (timestampHeader) {
+    const timestampMs = Number(timestampHeader);
+    if (isNaN(timestampMs) || Math.abs(Date.now() - timestampMs) > 300 * 1000) {
+      return NextResponse.json(
+        { error: "Request timestamp expired or invalid" },
+        { status: 401 },
+      );
+    }
   }
 
   try {
@@ -96,17 +122,33 @@ export async function POST(request: Request) {
         );
       }
 
+      const normalizedUrl = normalizePageUrl(url, fetchedDomain.canonicalDomain);
+
       const page = await prisma.page.findUnique({
-        where: { domainId_url: { domainId, url } },
+        where: { domainId_url: { domainId, url: normalizedUrl } },
       });
       if (page) {
         resolvedPageId = page.id;
       } else {
+        // Enforce maximum page cap per domain (2,000 pages) (Item 18)
+        const domainPageCount = await prisma.page.count({
+          where: { domainId },
+        });
+        if (domainPageCount >= 2000) {
+          console.warn(
+            `[Crawler Callback Cap] Domain ${domainId} reached ceiling of 2000 pages. Rejecting dynamic creation for ${normalizedUrl}`,
+          );
+          return NextResponse.json(
+            { error: "Domain page ceiling reached (max 2,000 pages)" },
+            { status: 429 },
+          );
+        }
+
         // Item 18: Dynamically discovered URLs in callback are stored as unmetered Vault catalog pages
         const newPage = await prisma.page.create({
           data: {
             domainId,
-            url,
+            url: normalizedUrl,
             pageType: pageType || "custom",
             isDiscovered: true,
             crawlFrequency: 1440,
@@ -388,8 +430,10 @@ export async function POST(request: Request) {
       aiOutput?.type || (pageType === "pricing" ? "pricing" : "product");
     const changeImpact =
       aiOutput?.impact || (diff?.isHighIntent ? "high" : "medium");
-    const relevanceScore =
-      aiOutput?.relevanceScore ?? (diff?.isHighIntent ? 85 : 60);
+    const relevanceScore = parseScore(
+      aiOutput?.relevanceScore,
+      diff?.isHighIntent ? 85 : 60,
+    );
     const relevanceReason = aiOutput?.relevanceReason || null;
     const isSilent = relevanceScore < 70;
 
@@ -469,7 +513,7 @@ export async function POST(request: Request) {
                 create: {
                   userId: tracker.userId,
                   changeId: createdChange.id,
-                  threatScore: aiOutput.threatScore || 70,
+                  threatScore: parseScore(aiOutput.threatScore, 70),
                   motiveDecoded: aiOutput.motiveDecoded || null,
                   salesCounterScript: aiOutput.salesCounterScript || null,
                   counterMove: aiOutput.counterMove || null,
@@ -521,11 +565,11 @@ export async function POST(request: Request) {
         }
 
         // Email Alert dispatch
-        if (tracker.user.emailAlertsEnabled && tracker.user.email) {
+        if (tracker.user?.emailAlertsEnabled && tracker.user?.email) {
           await sendHighImpactAlertEmail({
             to: tracker.user.email,
-            competitorName: tracker.domain.name,
-            competitorDomain: tracker.domain.canonicalDomain,
+            competitorName: tracker.domain?.name || canonicalDomain,
+            competitorDomain: tracker.domain?.canonicalDomain || canonicalDomain,
             changeTitle: createdChange.title,
             changeType: createdChange.category,
             impact: createdChange.impact,
@@ -540,10 +584,10 @@ export async function POST(request: Request) {
         }
 
         // Outgoing Slack / Discord Webhook dispatch
-        if (tracker.user.webhookUrl) {
+        if (tracker.user?.webhookUrl) {
           await dispatchWebhookAlert(tracker.user.webhookUrl, {
-            competitorName: tracker.domain.name,
-            domain: tracker.domain.canonicalDomain,
+            competitorName: tracker.domain?.name || canonicalDomain,
+            domain: tracker.domain?.canonicalDomain || canonicalDomain,
             changeTitle: createdChange.title,
             changeType: createdChange.category,
             impact: createdChange.impact,

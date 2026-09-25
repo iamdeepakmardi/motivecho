@@ -3,6 +3,7 @@ import { GET as getJobs } from "./jobs/route";
 import { POST as postCallback } from "./callback/route";
 import { POST as postSyncSitemaps } from "./sync-sitemaps/route";
 import { POST as postDlqAlert } from "./dlq-alert/route";
+import { GET as getMetrics } from "./metrics/route";
 import { prisma } from "@/lib/prisma";
 import { getActivePagesForCrawling } from "@/lib/services/pages";
 import * as Sentry from "@sentry/nextjs";
@@ -15,6 +16,7 @@ vi.mock("@sentry/nextjs", () => ({
 vi.mock("@/lib/prisma", () => {
   const mockPrisma: any = {
     domain: {
+      findUnique: vi.fn().mockResolvedValue({ id: "d1", canonicalDomain: "stripe.com" }),
       findMany: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -35,18 +37,26 @@ vi.mock("@/lib/prisma", () => {
         ),
       create: vi.fn().mockResolvedValue({ id: "page-1" }),
       update: vi.fn().mockResolvedValue({}),
+      count: vi.fn().mockResolvedValue(10),
     },
     trackedDomain: {
       findMany: vi.fn().mockResolvedValue([]),
     },
     change: {
-      create: vi.fn().mockResolvedValue({ id: "change-1" }),
+      create: vi.fn().mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: "change-1", ...data }),
+      ),
+    },
+    userAnalysis: {
+      upsert: vi.fn().mockResolvedValue({}),
     },
     cronRunAudit: {
       create: vi.fn().mockResolvedValue({ id: "audit-1" }),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     crawlMetric: {
       create: vi.fn().mockResolvedValue({ id: "metric-1" }),
+      findMany: vi.fn().mockResolvedValue([]),
     },
   };
   mockPrisma.$transaction = vi
@@ -379,6 +389,214 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
         expect.stringContaining("dlq-drain"),
         "warning",
       );
+    });
+  });
+
+  describe("GET /api/internal/crawler/metrics (Item 21)", () => {
+    it("fails closed (returns 401) when Authorization is missing or invalid", async () => {
+      process.env.INTERNAL_API_SECRET = "real-secret";
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/metrics",
+      );
+      const res = await getMetrics(req);
+      expect(res.status).toBe(401);
+    });
+
+    it("returns 200 with 24h summary and cron stats on authorized request", async () => {
+      process.env.INTERNAL_API_SECRET = "real-secret";
+
+      vi.mocked(prisma.crawlMetric.findMany).mockResolvedValue([
+        {
+          id: "m-1",
+          timestamp: new Date(),
+          domainId: "d1",
+          pageId: "p1",
+          httpStatus: 200,
+          hasChange: true,
+          screenshotCaptured: true,
+          isBaseline: false,
+          durationMs: 1200,
+          error: null,
+        },
+        {
+          id: "m-2",
+          timestamp: new Date(),
+          domainId: "d1",
+          pageId: "p2",
+          httpStatus: 404,
+          hasChange: false,
+          screenshotCaptured: false,
+          isBaseline: false,
+          durationMs: 800,
+          error: "HTTP 404",
+        },
+      ] as any);
+
+      vi.mocked(prisma.cronRunAudit.findMany).mockResolvedValue([
+        {
+          id: "audit-1",
+          triggeredAt: new Date(),
+          jobCount: 15,
+          stuckDomainsReset: 1,
+          executionMs: 350,
+          status: "success",
+          error: null,
+        },
+      ] as any);
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/metrics",
+        {
+          headers: { Authorization: "Bearer real-secret" },
+        },
+      );
+
+      const res = await getMetrics(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+
+      expect(json.summary.totalCrawls).toBe(2);
+      expect(json.summary.totalChangesDetected).toBe(1);
+      expect(json.summary.totalScreenshotsCaptured).toBe(1);
+      expect(json.summary.totalErrors).toBe(1);
+      expect(json.summary.averageDurationMs).toBe(1000);
+      expect(json.cronStats.totalRuns).toBe(1);
+      expect(json.cronStats.successfulRuns).toBe(1);
+      expect(json.cronStats.totalJobsDispatched).toBe(15);
+    });
+  });
+
+  describe("POST /api/internal/crawler/callback (Edge Cases & Security)", () => {
+    it("rejects expired timestamp header (>300s) with 401 (Item 17)", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      const expiredTimestamp = (Date.now() - 400 * 1000).toString(); // 400s old
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/callback",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer valid-secret",
+            "X-Signature-Timestamp": expiredTimestamp,
+          },
+          body: JSON.stringify({
+            domainId: "d1",
+            pageId: "p1",
+            url: "https://stripe.com/pricing",
+            sha256Hash: "hash-expired",
+          }),
+        },
+      );
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(401);
+      const json = await res.json();
+      expect(json.error).toContain("expired or invalid");
+    });
+
+    it("coerces string AI scores to strict integers for Prisma persistence (Item 4)", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      vi.mocked(prisma.snapshot.findFirst).mockResolvedValue({
+        id: "prev-snap",
+        sha256Hash: "old-hash",
+        createdAt: new Date(Date.now() - 3600 * 1000),
+      } as any);
+
+      vi.mocked(prisma.trackedDomain.findMany).mockResolvedValue([
+        { userId: "u1", domainId: "d1" },
+      ] as any);
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/callback",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer valid-secret",
+          },
+          body: JSON.stringify({
+            domainId: "d1",
+            pageId: "p1",
+            url: "https://stripe.com/pricing",
+            pageType: "pricing",
+            sha256Hash: "new-hash-xyz",
+            httpStatus: 200,
+            hasMeaningfulChange: true,
+            diff: {
+              addedLines: ["Enterprise tier: $999/mo"],
+              removedLines: [],
+              isHighIntent: true,
+            },
+            aiOutput: {
+              title: "Stripe added Enterprise tier",
+              type: "pricing",
+              impact: "high",
+              relevanceScore: "95", // String formatted score from LLM
+              threatScore: "85",    // String formatted threat score from LLM
+              aiExplanation: "Added new high-tier plan",
+            },
+          }),
+        },
+      );
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(200);
+
+      // Verify relevanceScore was coerced to number 95 in Change creation
+      expect(prisma.change.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            relevanceScore: 95,
+          }),
+        }),
+      );
+
+      // Verify threatScore was coerced to number 85 in UserAnalysis upsert
+      expect(prisma.userAnalysis.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            threatScore: 85,
+          }),
+        }),
+      );
+    });
+
+    it("rejects dynamic page creation when domain reaches ceiling of 2,000 pages (Item 18)", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      vi.mocked(prisma.domain.findUnique).mockResolvedValue({
+        id: "d1",
+        canonicalDomain: "stripe.com",
+      } as any);
+
+      vi.mocked(prisma.page.findUnique).mockResolvedValue(null);
+      vi.mocked(prisma.page.count).mockResolvedValue(2000); // Ceiling reached
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/callback",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer valid-secret",
+          },
+          body: JSON.stringify({
+            domainId: "d1",
+            url: "https://stripe.com/new-discovered-page-2001",
+            sha256Hash: "hash-new",
+          }),
+        },
+      );
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(429);
+      const json = await res.json();
+      expect(json.error).toContain("Domain page ceiling reached");
+      expect(prisma.page.create).not.toHaveBeenCalled();
     });
   });
 });

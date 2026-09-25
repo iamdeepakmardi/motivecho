@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { prisma } from "@/lib/prisma";
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -19,6 +20,7 @@ import {
   isUsefulRoute,
   inferPageCategory,
   discoverSitemapAndPages,
+  syncDomainSitemap,
 } from "./sitemap";
 
 describe("extractUrlsFromXml", () => {
@@ -227,5 +229,71 @@ describe("discoverSitemapAndPages", () => {
     expect(customPage).toBeDefined();
     expect(customPage?.isRecommended).toBe(true);
     expect(customPage?.priority).toBeGreaterThanOrEqual(90);
+  });
+});
+
+describe("syncDomainSitemap (Item 6 & 20)", () => {
+  it("does not update lastSitemapSyncAt and sets domain.lastError when sitemap returns HTTP error (Item 6)", async () => {
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue({
+      id: "domain-1",
+      canonicalDomain: "competitor.com",
+      sitemapUrl: "https://competitor.com/sitemap.xml",
+      crawlStatus: "active",
+      lastSitemapSyncAt: null,
+      pages: [],
+    } as any);
+
+    // Mock global fetch returning 404
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      statusText: "Not Found",
+    } as any);
+
+    const res = await syncDomainSitemap("domain-1");
+
+    expect(res.error).toContain("404");
+    expect(prisma.domain.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "domain-1" },
+        data: expect.objectContaining({
+          lastError: expect.stringContaining("404"),
+        }),
+      }),
+    );
+
+    // Verify lastSitemapSyncAt was NOT stamped on failure
+    expect(prisma.domain.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          lastSitemapSyncAt: expect.any(Date),
+        }),
+      }),
+    );
+
+    global.fetch = originalFetch;
+  });
+
+  it("blocks internal/private SSRF sitemap URLs (Item 20)", async () => {
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue({
+      id: "domain-ssrf",
+      canonicalDomain: "competitor.com",
+      sitemapUrl: "http://169.254.169.254/latest/meta-data",
+      crawlStatus: "active",
+      pages: [],
+    } as any);
+
+    const res = await syncDomainSitemap("domain-ssrf");
+
+    expect(res.error).toContain("Unsafe");
+    expect(prisma.domain.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "domain-ssrf" },
+        data: expect.objectContaining({
+          lastError: expect.stringContaining("Blocked unsafe sitemap host"),
+        }),
+      }),
+    );
   });
 });

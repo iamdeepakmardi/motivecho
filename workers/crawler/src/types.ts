@@ -1,6 +1,9 @@
 export interface Env {
   BROWSER: any; // Cloudflare Browser Rendering binding
-  CRAWL_QUEUE?: { send: (msg: CrawlJobMessage) => Promise<void> };
+  CRAWL_QUEUE?: {
+    send: (msg: CrawlJobMessage) => Promise<void>;
+    sendBatch: (messages: Array<{ body: CrawlJobMessage }>) => Promise<void>;
+  };
 
   // Environment variables
   GROQ_API_KEY?: string;

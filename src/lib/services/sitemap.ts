@@ -5,6 +5,7 @@ import {
   extractDomainAndPath,
   normalizePageUrl,
   validateCandidateUrl,
+  isPrivateOrInternalHost,
 } from "@/lib/utils/canonicalize";
 import { sendHighImpactAlertEmail } from "@/lib/services/email";
 import { dispatchWebhookAlert } from "@/lib/services/webhooks";
@@ -653,6 +654,7 @@ export async function syncDomainSitemap(domainId: string): Promise<{
   domainId: string;
   newPagesCount: number;
   newPages: string[];
+  error?: string;
 }> {
   const domain = await prisma.domain.findUnique({
     where: { id: domainId },
@@ -710,6 +712,50 @@ export async function syncDomainSitemap(domainId: string): Promise<{
       return { domainId, newPagesCount: 0, newPages: [] };
     }
 
+    // SSRF & Host Validation (Item 20)
+    try {
+      const parsedSitemap = new URL(sitemapUrl);
+      if (isPrivateOrInternalHost(parsedSitemap.hostname)) {
+        console.error(
+          `[SSRF Blocked] Sitemap URL target ${parsedSitemap.hostname} is internal/private.`,
+        );
+        await prisma.domain.update({
+          where: { id: domainId },
+          data: {
+            lastError: `Blocked unsafe sitemap host: ${parsedSitemap.hostname}`,
+          },
+        });
+        return {
+          domainId,
+          newPagesCount: 0,
+          newPages: [],
+          error: "Unsafe sitemap URL",
+        };
+      }
+      const sitemapHost = parsedSitemap.hostname
+        .toLowerCase()
+        .replace(/^www\./, "");
+      if (
+        sitemapHost !== domain.canonicalDomain &&
+        !sitemapHost.endsWith(`.${domain.canonicalDomain}`)
+      ) {
+        console.warn(
+          `[Sitemap Warning] Sitemap host ${sitemapHost} does not match canonical domain ${domain.canonicalDomain}`,
+        );
+      }
+    } catch {
+      await prisma.domain.update({
+        where: { id: domainId },
+        data: { lastError: "Malformed sitemap URL" },
+      });
+      return {
+        domainId,
+        newPagesCount: 0,
+        newPages: [],
+        error: "Malformed sitemap URL",
+      };
+    }
+
     // Politeness check: send If-Modified-Since if last sync timestamp exists
     const headers: Record<string, string> = {
       "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)",
@@ -728,17 +774,26 @@ export async function syncDomainSitemap(domainId: string): Promise<{
       // 304 Not Modified: Sitemap unchanged, skip re-parsing
       await prisma.domain.update({
         where: { id: domainId },
-        data: { lastSitemapSyncAt: new Date() },
+        data: { lastSitemapSyncAt: new Date(), lastError: null },
       });
       return { domainId, newPagesCount: 0, newPages: [] };
     }
 
+    // Item 6: Do NOT stamp lastSitemapSyncAt on failure; record lastError and return error
     if (!res.ok) {
+      console.warn(
+        `[Sitemap Sync Error] Failed to fetch sitemap for ${domain.canonicalDomain}: HTTP ${res.status}`,
+      );
       await prisma.domain.update({
         where: { id: domainId },
-        data: { lastSitemapSyncAt: new Date() },
+        data: { lastError: `Sitemap returned HTTP ${res.status}` },
       });
-      return { domainId, newPagesCount: 0, newPages: [] };
+      return {
+        domainId,
+        newPagesCount: 0,
+        newPages: [],
+        error: `Sitemap returned HTTP ${res.status}`,
+      };
     }
 
     const xml = await res.text();

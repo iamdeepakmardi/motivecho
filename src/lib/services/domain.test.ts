@@ -27,6 +27,7 @@ vi.mock("@/lib/prisma", () => ({
     page: {
       create: vi.fn(),
       updateMany: vi.fn(),
+      update: vi.fn(),
     },
   },
 }));
@@ -321,5 +322,94 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
     );
 
     expect(triggerWorkerCrawl).toHaveBeenCalledTimes(3);
+  });
+
+  it("resets lastCrawlStatus to idle and lastError to null when re-enrolling an existing active surface (Item 10)", async () => {
+    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(1);
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue({
+      id: "domain-10",
+      canonicalDomain: "stripe.com",
+      name: "Stripe",
+      crawlStatus: "active",
+      pages: [
+        {
+          id: "page-pricing",
+          url: "https://stripe.com/pricing",
+          pageType: "pricing",
+          isDiscovered: false, // Already active surface
+          lastCrawlStatus: "auth_required", // Stuck in old status
+          snapshots: [],
+        },
+      ],
+    } as any);
+
+    vi.mocked(triggerWorkerCrawl).mockResolvedValue({ success: true } as any);
+
+    const result = await enrollDomainForUser({
+      userId: "user-1",
+      rawDomain: "stripe.com",
+      pages: [{ url: "https://stripe.com/pricing", pageType: "pricing" }],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.initialCrawlDispatched).toBe(true);
+
+    // Verify lastCrawlStatus was reset to idle
+    expect(prisma.page.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "page-pricing" },
+        data: expect.objectContaining({
+          lastCrawlStatus: "idle",
+        }),
+      }),
+    );
+  });
+
+  it("accurately reports initialCrawlDispatched: false when crawler worker dispatch fails (Item 1)", async () => {
+    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(0);
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue(null);
+
+    let createdDomainId = "domain-fail-1";
+    vi.mocked(prisma.domain.create).mockResolvedValue({
+      id: createdDomainId,
+      canonicalDomain: "newstartup.io",
+      name: "Newstartup",
+      crawlStatus: "crawling",
+      pages: [
+        {
+          id: "page-1",
+          url: "https://newstartup.io/pricing",
+          pageType: "pricing",
+          isDiscovered: false,
+          snapshots: [],
+        },
+      ],
+    } as any);
+
+    // Simulate crawler worker failure (e.g. CF worker down or 503)
+    vi.mocked(triggerWorkerCrawl).mockResolvedValue({
+      success: false,
+      error: "Crawler worker returned 503 Service Unavailable",
+    } as any);
+
+    const result = await enrollDomainForUser({
+      userId: "user-1",
+      rawDomain: "newstartup.io",
+      pages: [{ url: "https://newstartup.io/pricing", pageType: "pricing" }],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.initialCrawlDispatched).toBe(false);
+    expect(result.message).toContain("queued for next scheduled hourly run");
+
+    // Verify domain was stamped with deferred message
+    expect(prisma.domain.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: createdDomainId },
+        data: expect.objectContaining({
+          lastError: expect.stringContaining("Initial crawl dispatch deferred"),
+        }),
+      }),
+    );
   });
 });

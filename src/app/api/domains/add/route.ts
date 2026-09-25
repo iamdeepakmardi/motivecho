@@ -4,6 +4,17 @@ import {
   enrollDomainForUser,
   enrollMultipleDomainsForUser,
 } from "@/lib/services/domain";
+import { validateCandidateUrl } from "@/lib/utils/canonicalize";
+
+function validateSitemapInput(sitemapUrl?: string): string | undefined {
+  if (!sitemapUrl || typeof sitemapUrl !== "string" || !sitemapUrl.trim())
+    return undefined;
+  const validation = validateCandidateUrl(sitemapUrl);
+  if (!validation.isValid) {
+    throw new Error(`Invalid sitemap URL: ${validation.error}`);
+  }
+  return sitemapUrl.trim();
+}
 
 export async function POST(request: Request) {
   const user = await getAuthenticatedUser();
@@ -53,7 +64,7 @@ export async function POST(request: Request) {
           Array.isArray(d.allDiscoveredPages) && d.allDiscoveredPages.length > 0
             ? d.allDiscoveredPages
             : undefined,
-        sitemapUrl: typeof d.sitemapUrl === "string" ? d.sitemapUrl : undefined,
+        sitemapUrl: validateSitemapInput(d.sitemapUrl),
       }));
 
       const batchResult = await enrollMultipleDomainsForUser({
@@ -87,7 +98,7 @@ export async function POST(request: Request) {
         Array.isArray(allDiscoveredPages) && allDiscoveredPages.length > 0
           ? allDiscoveredPages
           : undefined,
-      sitemapUrl: typeof sitemapUrl === "string" ? sitemapUrl : undefined,
+      sitemapUrl: validateSitemapInput(sitemapUrl),
     });
 
     return NextResponse.json(result);

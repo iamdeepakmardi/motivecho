@@ -581,5 +581,129 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
         jobs[1].canonicalDomain === "comp-b1.com";
       expect(job0Or1IsUserB).toBe(true);
     });
+
+    it("filters out domains with crawlStatus 'failed' or 'paused' (Item 7)", async () => {
+      vi.mocked(prisma.page.findMany).mockResolvedValue([]);
+
+      await getActivePagesForCrawling();
+
+      expect(prisma.page.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            isDiscovered: false,
+            domain: {
+              crawlStatus: { notIn: ["paused", "failed"] },
+            },
+          }),
+        }),
+      );
+    });
+
+    it("applies a 2-hour backoff for pages with lastCrawlStatus 'crawl_failed' (Items 8 & 28)", async () => {
+      const now = Date.now();
+      const sixtyMinutesAgo = new Date(now - 60 * 60 * 1000); // Only 1 hour ago
+      const oneHundredThirtyMinutesAgo = new Date(now - 130 * 60 * 1000); // > 2 hours ago
+
+      const pageRecentFail = {
+        id: "page-fail-recent",
+        domainId: "domain-1",
+        url: "https://stripe.com/pricing",
+        pageType: "pricing",
+        crawlFrequency: 60, // hourly
+        isDiscovered: false,
+        lastCrawlStatus: "crawl_failed",
+        lastCrawledAt: sixtyMinutesAgo,
+        snapshots: [],
+        domain: {
+          id: "domain-1",
+          canonicalDomain: "stripe.com",
+          name: "Stripe",
+          trackedBy: [{ userId: "u1" }],
+        },
+      };
+
+      const pageOldFail = {
+        id: "page-fail-old",
+        domainId: "domain-2",
+        url: "https://paddle.com/pricing",
+        pageType: "pricing",
+        crawlFrequency: 60, // hourly
+        isDiscovered: false,
+        lastCrawlStatus: "crawl_failed",
+        lastCrawledAt: oneHundredThirtyMinutesAgo,
+        snapshots: [],
+        domain: {
+          id: "domain-2",
+          canonicalDomain: "paddle.com",
+          name: "Paddle",
+          trackedBy: [{ userId: "u1" }],
+        },
+      };
+
+      vi.mocked(prisma.page.findMany).mockResolvedValue([
+        pageRecentFail,
+        pageOldFail,
+      ] as any);
+
+      const jobs = await getActivePagesForCrawling();
+
+      // Recent fail (60m ago) is backed off (needs 120m), while old fail (130m ago) is due
+      expect(jobs.some((j) => j.pageId === "page-fail-recent")).toBe(false);
+      expect(jobs.some((j) => j.pageId === "page-fail-old")).toBe(true);
+    });
+
+    it("applies stepped backoff for 'auth_required' (24h first time, 7d if persistent) (Item 8)", async () => {
+      const now = Date.now();
+      const twelveHoursAgo = new Date(now - 12 * 60 * 60 * 1000);
+      const twentyFiveHoursAgo = new Date(now - 25 * 60 * 60 * 1000);
+
+      // Single auth failure (24h backoff), crawled 12h ago -> should NOT be due
+      const pageAuth12h = {
+        id: "page-auth-12h",
+        domainId: "domain-1",
+        url: "https://stripe.com/dashboard/private",
+        pageType: "pricing",
+        crawlFrequency: 60,
+        isDiscovered: false,
+        lastCrawlStatus: "auth_required",
+        lastCrawledAt: twelveHoursAgo,
+        snapshots: [{ httpStatus: 401 }],
+        domain: {
+          id: "domain-1",
+          canonicalDomain: "stripe.com",
+          name: "Stripe",
+          trackedBy: [{ userId: "u1" }],
+        },
+      };
+
+      // Single auth failure (24h backoff), crawled 25h ago -> SHOULD be due
+      const pageAuth25h = {
+        id: "page-auth-25h",
+        domainId: "domain-2",
+        url: "https://paddle.com/dashboard/private",
+        pageType: "pricing",
+        crawlFrequency: 60,
+        isDiscovered: false,
+        lastCrawlStatus: "auth_required",
+        lastCrawledAt: twentyFiveHoursAgo,
+        snapshots: [{ httpStatus: 401 }],
+        domain: {
+          id: "domain-2",
+          canonicalDomain: "paddle.com",
+          name: "Paddle",
+          trackedBy: [{ userId: "u1" }],
+        },
+      };
+
+      vi.mocked(prisma.page.findMany).mockResolvedValue([
+        pageAuth12h,
+        pageAuth25h,
+      ] as any);
+
+      const jobs = await getActivePagesForCrawling();
+
+      expect(jobs.some((j) => j.pageId === "page-auth-12h")).toBe(false);
+      expect(jobs.some((j) => j.pageId === "page-auth-25h")).toBe(true);
+    });
   });
 });

@@ -92,4 +92,32 @@ describe("POST /api/domains/add (Subscription Gating)", () => {
       }),
     );
   });
+
+  it("rejects malicious SSRF / cloud-metadata sitemapUrl inputs with 400 Bad Request (Item 20)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      id: "user-pro-1",
+      email: "pro@example.com",
+    } as any);
+
+    vi.mocked(getUserProfile).mockResolvedValue({
+      id: "user-pro-1",
+      email: "pro@example.com",
+      plan: "pro",
+      subscriptionStatus: "active",
+    } as any);
+
+    const req = new Request("http://localhost:3000/api/domains/add", {
+      method: "POST",
+      body: JSON.stringify({
+        domain: "stripe.com",
+        sitemapUrl: "http://169.254.169.254/latest/meta-data",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toContain("Invalid sitemap URL");
+    expect(enrollDomainForUser).not.toHaveBeenCalled();
+  });
 });
