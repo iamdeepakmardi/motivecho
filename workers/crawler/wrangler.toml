@@ -29,8 +29,17 @@ max_batch_timeout = 20
 max_retries = 3
 dead_letter_queue = "crawl-jobs-dlq"
 
+# Item 14: Consumer for dead-letter queue to drain and report unrecoverable failures to Vercel
+[[queues.consumers]]
+queue = "crawl-jobs-dlq"
+max_batch_size = 5
+max_batch_timeout = 30
+
 [vars]
 ENVIRONMENT = "production"
 API_BASE_URL = "https://www.motivecho.com"
 # SUPABASE_URL should be configured as a secret via `wrangler secret put SUPABASE_URL`
 SUPABASE_STORAGE_BUCKET = "competitor-snapshots"
+# SENTRY_DSN should be set via `wrangler secret put SENTRY_DSN` or declared here
+# CRON_HEARTBEAT_URL should be set via `wrangler secret put CRON_HEARTBEAT_URL` for external dead-man's snitch (BetterStack/Cronitor)
+

@@ -37,14 +37,14 @@ export async function triggerWorkerCrawl(params: {
   previousHash?: string | null;
   previousText?: string | null;
   previousScreenshotUrl?: string | null;
-}) {
+}): Promise<{ success: boolean; error?: string }> {
   const crawlerUrl =
     process.env.INTERNAL_CRAWLER_URL ||
     "https://motivecho-crawler.deepakmardi22.workers.dev";
   const secret = process.env.INTERNAL_API_SECRET;
 
   try {
-    await fetch(`${crawlerUrl}/crawl`, {
+    const res = await fetch(`${crawlerUrl}/crawl`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -64,16 +64,29 @@ export async function triggerWorkerCrawl(params: {
       }),
       signal: AbortSignal.timeout(15000),
     });
-  } catch (err) {
-    console.warn("[Crawler Worker Dispatch Warning]:", err);
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      const errorMsg = `Crawler worker returned ${res.status}: ${errText}`;
+      console.warn("[Crawler Worker Dispatch Error]:", errorMsg);
+      return { success: false, error: errorMsg };
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.warn("[Crawler Worker Dispatch Warning]:", errorMsg);
+    return { success: false, error: errorMsg };
   }
 }
 
 /**
  * Priority-Driven Crawl Selection:
  * Retrieves active monitored pages (isDiscovered: false) due for crawling.
- * Pages within each domain are strictly ordered by priority score descending
- * (pricing: 98, changelog_hub: 95, homepage: 90, etc.), tie-broken by lastCrawledAt ascending (nulls first).
+ * Pages within each domain are strictly ordered with dynamic priority aging
+ * (overdue surfaces gain priority points to prevent starvation by pricing hubs),
+ * tie-broken by lastCrawledAt ascending (nulls first).
+ * Excludes extractedText from initial candidate query to prevent Vercel memory/timeouts (Item 12).
  * Enforces per-domain budget cap and overall batchLimit.
  */
 export async function getActivePagesForCrawling({
@@ -86,6 +99,7 @@ export async function getActivePagesForCrawling({
   const now = new Date();
 
   // Query only actively monitored pages (catalog pages are shielded)
+  // NOTE (Item 12): extractedText is NOT selected here across all candidate pages to protect memory & avoid 30s timeouts
   const candidatePages = await prisma.page.findMany({
     where: {
       isDiscovered: false,
@@ -109,8 +123,8 @@ export async function getActivePagesForCrawling({
         take: 3,
         orderBy: { createdAt: "desc" },
         select: {
+          id: true,
           sha256Hash: true,
-          extractedText: true,
           screenshotUrl: true,
           httpStatus: true,
         },
@@ -157,13 +171,28 @@ export async function getActivePagesForCrawling({
     pagesByDomain.get(dId)!.push(page);
   }
 
-  // Sort pages within each domain by priority descending (tie-broken by lastCrawledAt ascending / nulls first)
+  // Sort pages within each domain with dynamic priority aging (Item 9)
   // and cap each domain to maxPerDomain
   const domainQueues = new Map<string, typeof duePages>();
   for (const [dId, pages] of pagesByDomain.entries()) {
     pages.sort((a, b) => {
-      const priorityDiff =
-        getPagePriority(b.pageType) - getPagePriority(a.pageType);
+      // Dynamic priority aging: factor elapsed hours since lastCrawledAt
+      // Overdue surfaces gain priority points (up to +40) so secondary pages do not starve behind hubs
+      const aElapsedHours = a.lastCrawledAt
+        ? (now.getTime() - new Date(a.lastCrawledAt).getTime()) / 3600000
+        : 72; // un-crawled treated as 72h overdue
+      const bElapsedHours = b.lastCrawledAt
+        ? (now.getTime() - new Date(b.lastCrawledAt).getTime()) / 3600000
+        : 72;
+
+      const aScore =
+        getPagePriority(a.pageType) +
+        Math.min(40, Math.floor(aElapsedHours * 2));
+      const bScore =
+        getPagePriority(b.pageType) +
+        Math.min(40, Math.floor(bElapsedHours * 2));
+
+      const priorityDiff = bScore - aScore;
       if (priorityDiff !== 0) return priorityDiff;
 
       // Tie-breaker: lastCrawledAt ascending (nulls first so newly added pages crawl immediately)
@@ -180,7 +209,7 @@ export async function getActivePagesForCrawling({
   }
 
   // Tenant Fairness (Item 16): Group domains by primary tenant (user)
-  // Prevents a single heavy user with 20+ competitors from starving all other users' batches.
+  // Rotate tenants deterministically by current hour to prevent starvation of later tenants
   interface TenantState {
     tenantId: string;
     domainIds: string[];
@@ -205,9 +234,17 @@ export async function getActivePagesForCrawling({
     tenantMap.get(tenantId)!.domainIds.push(dId);
   }
 
-  // Multi-tier round-robin: Interleave across tenants, and within each tenant cycle across their domains
+  // Multi-tier round-robin: Interleave across tenants, rotated by current hour
   const finalBatch: typeof duePages = [];
-  const tenants = Array.from(tenantMap.values());
+  const rawTenants = Array.from(tenantMap.values());
+  const tenantOffset =
+    rawTenants.length > 0
+      ? Math.floor(now.getTime() / (1000 * 60 * 60)) % rawTenants.length
+      : 0;
+  const tenants = [
+    ...rawTenants.slice(tenantOffset),
+    ...rawTenants.slice(0, tenantOffset),
+  ];
 
   let hasRemaining = true;
   while (finalBatch.length < batchLimit && hasRemaining) {
@@ -240,21 +277,44 @@ export async function getActivePagesForCrawling({
     }
   }
 
-  return finalBatch.map((page) => ({
-    jobId: `job-${page.id}-${Date.now()}`,
-    domainId: page.domain.id,
-    canonicalDomain: page.domain.canonicalDomain,
-    domainName: page.domain.name,
-    pageId: page.id,
-    url: page.url,
-    pageType: page.pageType,
-    previousHash: page.snapshots[0]?.sha256Hash,
-    previousText: page.snapshots[0]?.extractedText,
-    previousScreenshotUrl: page.snapshots[0]?.screenshotUrl,
-    relevancePrompt:
-      page.domain.trackedBy?.find((t) => t.relevancePrompt)?.relevancePrompt ||
-      undefined,
-  }));
+  // Item 12: Fetch extractedText only for the selected finalBatch pages' latest snapshots
+  const latestSnapshotIds = finalBatch
+    .map((p) => p.snapshots[0]?.id)
+    .filter((id): id is string => Boolean(id));
+
+  const extractedTextMap = new Map<string, string>();
+  if (latestSnapshotIds.length > 0) {
+    const snapshotsWithText = await prisma.snapshot.findMany({
+      where: { id: { in: latestSnapshotIds } },
+      select: { id: true, extractedText: true },
+    });
+    for (const snap of snapshotsWithText) {
+      if (snap.extractedText) {
+        extractedTextMap.set(snap.id, snap.extractedText);
+      }
+    }
+  }
+
+  return finalBatch.map((page) => {
+    const latestSnap = page.snapshots[0];
+    return {
+      jobId: `job-${page.id}-${Date.now()}`,
+      domainId: page.domain.id,
+      canonicalDomain: page.domain.canonicalDomain,
+      domainName: page.domain.name,
+      pageId: page.id,
+      url: page.url,
+      pageType: page.pageType,
+      previousHash: latestSnap?.sha256Hash,
+      previousText: latestSnap
+        ? extractedTextMap.get(latestSnap.id) || null
+        : null,
+      previousScreenshotUrl: latestSnap?.screenshotUrl,
+      relevancePrompt:
+        page.domain.trackedBy?.find((t) => t.relevancePrompt)
+          ?.relevancePrompt || undefined,
+    };
+  });
 }
 
 /**
@@ -322,14 +382,20 @@ export async function promoteVaultPageToMonitored(
   });
 
   // Trigger worker crawl immediately for initial snapshot capture
-  await triggerWorkerCrawl({
+  const crawlRes = await triggerWorkerCrawl({
     domainId: page.domain.id,
     canonicalDomain: page.domain.canonicalDomain,
     domainName: page.domain.name,
     pageId: updatedPage.id,
     url: updatedPage.url,
     pageType: updatedPage.pageType,
-  }).catch((err) => console.warn("[Immediate Crawl Dispatch Error]:", err));
+  }).catch((err) => ({ success: false, error: String(err) }));
+
+  if (!crawlRes.success) {
+    console.warn(
+      `[Immediate Crawl Dispatch Notice] Crawl for ${updatedPage.url} deferred to next cron run: ${crawlRes.error}`,
+    );
+  }
 
   return {
     success: true,

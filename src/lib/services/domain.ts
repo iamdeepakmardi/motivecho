@@ -257,19 +257,25 @@ export async function enrollDomainForUser({
 
         // Immediately crawl user active pages
         if (isActive) {
-          await triggerWorkerCrawl({
+          const res = await triggerWorkerCrawl({
             domainId: domain.id,
             canonicalDomain: canonical,
             domainName,
             pageId: createdPage.id,
             url: pageItem.url,
             pageType: pageItem.pageType,
-          }).catch((err) => console.warn("[Crawler Dispatch Warning]:", err));
+          }).catch((err) => ({ success: false, error: String(err) }));
+          if (res?.success === false) {
+            console.warn(
+              `[Crawler Dispatch Warning] Deferred crawl for ${pageItem.url}: ${res.error}`,
+            );
+          }
         }
       }
     }
 
     // For existing pages that are active surfaces, trigger immediate re-crawl
+    let anyReEnrollCrawlFailed = false;
     for (const page of domain.pages) {
       if (activeUrlsSet.has(page.url) && page.isDiscovered) {
         // Promote catalog page to active monitored surface
@@ -281,7 +287,7 @@ export async function enrollDomainForUser({
             lastCrawlStatus: "idle",
           },
         });
-        await triggerWorkerCrawl({
+        const res = await triggerWorkerCrawl({
           domainId: domain.id,
           canonicalDomain: canonical,
           domainName,
@@ -289,10 +295,11 @@ export async function enrollDomainForUser({
           url: page.url,
           pageType: page.pageType,
           previousHash: page.snapshots?.[0]?.sha256Hash,
-        }).catch((err) => console.warn("[Re-enroll Crawl Dispatch Warning]:", err));
+        }).catch((err) => ({ success: false, error: String(err) }));
+        if (res?.success === false) anyReEnrollCrawlFailed = true;
       } else if (activeUrlsSet.has(page.url) && !page.isDiscovered) {
         // Already active — just trigger a fresh crawl
-        await triggerWorkerCrawl({
+        const res = await triggerWorkerCrawl({
           domainId: domain.id,
           canonicalDomain: canonical,
           domainName,
@@ -300,8 +307,18 @@ export async function enrollDomainForUser({
           url: page.url,
           pageType: page.pageType,
           previousHash: page.snapshots?.[0]?.sha256Hash,
-        }).catch((err) => console.warn("[Re-enroll Crawl Dispatch Warning]:", err));
+        }).catch((err) => ({ success: false, error: String(err) }));
+        if (res?.success === false) anyReEnrollCrawlFailed = true;
       }
+    }
+    if (anyReEnrollCrawlFailed) {
+      await prisma.domain.update({
+        where: { id: domain.id },
+        data: {
+          lastError:
+            "Initial crawl dispatch deferred. Scheduled for next hourly run.",
+        },
+      });
     }
   } else {
     // Brand new domain: create Domain and initialize full Vault sitemap directory
@@ -342,17 +359,31 @@ export async function enrollDomainForUser({
     });
 
     // Immediately trigger initial crawl for the user's active pages
+    let anyInitialCrawlFailed = false;
     for (const page of domain.pages) {
       if (activeUrlsSet.has(page.url)) {
-        await triggerWorkerCrawl({
+        const res = await triggerWorkerCrawl({
           domainId: domain.id,
           canonicalDomain: canonical,
           domainName,
           pageId: page.id,
           url: page.url,
           pageType: page.pageType,
-        }).catch((err) => console.warn("[Crawler Dispatch Warning]:", err));
+        }).catch((err) => ({ success: false, error: String(err) }));
+        if (res?.success === false) {
+          anyInitialCrawlFailed = true;
+        }
       }
+    }
+
+    if (anyInitialCrawlFailed) {
+      await prisma.domain.update({
+        where: { id: domain.id },
+        data: {
+          lastError:
+            "Initial crawl dispatch deferred. Scheduled for next hourly run.",
+        },
+      });
     }
   }
 

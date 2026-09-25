@@ -154,3 +154,32 @@ model WebhookEvent {
   processedAt  DateTime     @default(now())
   payload      Json
 }
+
+model CronRunAudit {
+  id                String       @id @default(cuid())
+  triggeredAt       DateTime     @default(now())
+  jobCount          Int
+  stuckDomainsReset Int          @default(0)
+  executionMs       Int
+  status            String       @default("success") // "success" | "error"
+  error             String?
+
+  @@index([triggeredAt])
+}
+
+model CrawlMetric {
+  id                 String       @id @default(cuid())
+  timestamp          DateTime     @default(now())
+  domainId           String
+  pageId             String?
+  httpStatus         Int
+  hasChange          Boolean      @default(false)
+  screenshotCaptured Boolean      @default(false)
+  isBaseline         Boolean      @default(false)
+  durationMs         Int?
+  error              String?
+
+  @@index([timestamp])
+  @@index([domainId])
+}
+

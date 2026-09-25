@@ -13,11 +13,36 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startTime = Date.now();
   try {
     const now = new Date();
 
-    // Watchdog: reset domains stuck in "crawling" > 90 minutes with no snapshots
+    // Watchdog (Item 7): Fix permanent "crawling" trap
     const ninetyMinutesAgo = new Date(now.getTime() - 90 * 60 * 1000);
+
+    // 1. Domains stuck in "crawling" > 90m that ALREADY have at least one snapshot -> recover to "active"
+    const recoveredDomains = await prisma.domain.findMany({
+      where: {
+        crawlStatus: "crawling",
+        firstSeenAt: { lte: ninetyMinutesAgo },
+        pages: { some: { snapshots: { some: {} } } },
+      },
+      select: { id: true },
+    });
+    if (recoveredDomains.length > 0) {
+      await prisma.domain.updateMany({
+        where: { id: { in: recoveredDomains.map((d) => d.id) } },
+        data: {
+          crawlStatus: "active",
+          lastError: null,
+        },
+      });
+      console.log(
+        `[Watchdog] Recovered ${recoveredDomains.length} domain(s) stuck in "crawling" with existing snapshots to "active".`,
+      );
+    }
+
+    // 2. Domains stuck in "crawling" > 90m with NO snapshots at all -> mark "failed"
     const stuckDomains = await prisma.domain.findMany({
       where: {
         crawlStatus: "crawling",
@@ -46,11 +71,34 @@ export async function GET(request: Request) {
       batchLimit: 50,
     });
 
+    const executionMs = Date.now() - startTime;
+
+    // Cron Run Audit Trail (Item 23): Persist audit record in Postgres
+    if (prisma.cronRunAudit?.create) {
+      await prisma.cronRunAudit
+        .create({
+          data: {
+            jobCount: jobs.length,
+            stuckDomainsReset: stuckDomains.length + recoveredDomains.length,
+            executionMs,
+            status: "success",
+          },
+        })
+        .catch((err) =>
+          console.warn(
+            "[CronRunAudit Warning] Failed to persist audit row:",
+            err,
+          ),
+        );
+    }
+
     console.log(
       JSON.stringify({
         event: "cron_jobs_fetched",
         count: jobs.length,
         stuckDomainsReset: stuckDomains.length,
+        recoveredDomains: recoveredDomains.length,
+        executionMs,
         timestamp: new Date().toISOString(),
       }),
     );
@@ -58,6 +106,19 @@ export async function GET(request: Request) {
     return NextResponse.json({ jobs, count: jobs.length });
   } catch (error: any) {
     console.error("[API crawler/jobs] Error:", error);
+    if (prisma.cronRunAudit?.create) {
+      await prisma.cronRunAudit
+        .create({
+          data: {
+            jobCount: 0,
+            stuckDomainsReset: 0,
+            executionMs: Date.now() - startTime,
+            status: "error",
+            error: error.message || "Failed to fetch jobs",
+          },
+        })
+        .catch(() => {});
+    }
     return NextResponse.json(
       { error: error.message || "Failed to fetch jobs" },
       { status: 500 },

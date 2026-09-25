@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,24 @@ export async function POST(request: Request) {
       timestamp: timestamp || new Date().toISOString(),
       ...details,
     });
+
+    const pageId = body.pageId || details.pageId;
+    if (pageId) {
+      await prisma.page
+        .update({
+          where: { id: pageId },
+          data: {
+            lastCrawlStatus: "crawl_failed",
+            lastCrawledAt: new Date(),
+          },
+        })
+        .catch((err: any) =>
+          console.warn(
+            `[Crawler DLQ Alert] Failed to mark page ${pageId} as crawl_failed:`,
+            err,
+          ),
+        );
+    }
 
     Sentry.captureMessage(
       `[Crawler DLQ Alert] Jobs in crawler dead-letter queue require attention (${source || "dlq-drain"})`,

@@ -19,6 +19,76 @@ export interface CrawlResult {
   };
 }
 
+export function isPrivateOrInternalHost(rawHost: string): boolean {
+  if (!rawHost) return true;
+
+  const host = rawHost
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
+
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".lan") ||
+    host.endsWith(".home.arpa") ||
+    host === "metadata.google.internal"
+  ) {
+    return true;
+  }
+
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const octets = [
+      parseInt(ipv4Match[1], 10),
+      parseInt(ipv4Match[2], 10),
+      parseInt(ipv4Match[3], 10),
+      parseInt(ipv4Match[4], 10),
+    ];
+    if (octets.some((o) => o < 0 || o > 255)) return true;
+
+    const [a, b] = octets;
+    if (a === 0) return true;
+    if (a === 10) return true;
+    if (a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+    if (a >= 224) return true;
+
+    return false;
+  }
+
+  if (
+    host === "::1" ||
+    host === "::" ||
+    host === "0000:0000:0000:0000:0000:0000:0001"
+  ) {
+    return true;
+  }
+  if (host.startsWith("fc") || host.startsWith("fd")) {
+    return true;
+  }
+  if (
+    host.startsWith("fe80:") ||
+    host.startsWith("fe90:") ||
+    host.startsWith("fea0:") ||
+    host.startsWith("feb0:")
+  ) {
+    return true;
+  }
+  if (host.startsWith("::ffff:")) {
+    const mappedIpv4 = host.replace(/^::ffff:/, "");
+    return isPrivateOrInternalHost(mappedIpv4);
+  }
+
+  return false;
+}
+
 export async function captureScreenshot(
   url: string,
   env: Env,
@@ -30,6 +100,19 @@ export async function captureScreenshot(
   visualDiff?: { visualDiffPercentage: number; isVisuallyChanged: boolean };
 }> {
   if (!env.BROWSER) throw new Error("BROWSER binding not configured");
+
+  // SSRF guard on target destination (Item 20)
+  try {
+    const parsedTarget = new URL(url);
+    if (isPrivateOrInternalHost(parsedTarget.hostname)) {
+      throw new Error(
+        `SSRF guard: Target hostname "${parsedTarget.hostname}" is a private or internal network address`,
+      );
+    }
+  } catch (urlErr: any) {
+    throw new Error(`Invalid or blocked target URL: ${urlErr.message}`);
+  }
+
   let browser;
   try {
     browser = await puppeteer.launch(env.BROWSER);
@@ -68,6 +151,22 @@ export async function captureScreenshot(
     await page.setExtraHTTPHeaders({
       "ngrok-skip-browser-warning": "true",
     });
+
+    // SSRF & DNS rebinding protection (Item 20): Intercept requests and abort private destinations
+    await page.setRequestInterception(true);
+    page.on("request", (req: any) => {
+      try {
+        const reqUrl = new URL(req.url());
+        if (isPrivateOrInternalHost(reqUrl.hostname)) {
+          req.abort();
+          return;
+        }
+        req.continue();
+      } catch {
+        req.continue();
+      }
+    });
+
     await injectStealthScripts(page);
     await page.setViewport({ width: 1440, height: 900 });
     await page.setUserAgent(
@@ -117,6 +216,36 @@ export async function executeCrawl(
   const targetUrl = (env as unknown as { PROXY_URL?: string }).PROXY_URL
     ? `${(env as unknown as { PROXY_URL?: string }).PROXY_URL}${encodeURIComponent(job.url)}`
     : job.url;
+
+  // SSRF guard on target destination (Item 20)
+  try {
+    const parsedTarget = new URL(job.url);
+    if (isPrivateOrInternalHost(parsedTarget.hostname)) {
+      console.warn(
+        `[Crawler SSRF Guard] Blocked private destination for ${job.url}`,
+      );
+      return {
+        rawHtml: "",
+        cleanText: "",
+        sha256Hash: job.previousHash || "",
+        screenshotBuffer: undefined,
+        screenshotError:
+          "Target URL rejected: resolves to private/internal network",
+        httpStatus: 400,
+        usedBrowser: false,
+      };
+    }
+  } catch {
+    return {
+      rawHtml: "",
+      cleanText: "",
+      sha256Hash: job.previousHash || "",
+      screenshotBuffer: undefined,
+      screenshotError: "Invalid URL",
+      httpStatus: 400,
+      usedBrowser: false,
+    };
+  }
 
   // ---------------------------------------------------------------------------
   // FAST PATH: sitemap / robots — plain text fetch, no browser rendering budget
@@ -202,24 +331,50 @@ export async function executeCrawl(
     httpStatus = 502; // network-level failure
   }
 
-  // Detect Cloudflare Bot Fight Mode / Under Attack Mode challenge pages
-  const isCfBotChallenge =
+  // Detect Bot Challenge Pages (Item 28: Cloudflare, DataDome, PerimeterX/HUMAN, Akamai, AWS WAF)
+  const isCfChallenge =
     rawHtml.includes("cf-browser-verification") ||
     rawHtml.includes("cf-turnstile") ||
     rawHtml.includes("Just a moment...") ||
     rawHtml.includes("Attention Required! | Cloudflare") ||
     (rawHtml.includes("_cf_chl") && rawHtml.length < 15000);
 
-  if (isCfBotChallenge) {
+  const isDataDomeChallenge =
+    rawHtml.includes("datadome.js") ||
+    rawHtml.includes("captcha-delivery.com") ||
+    rawHtml.includes("geo.captcha-delivery.com");
+
+  const isPerimeterXChallenge =
+    rawHtml.includes("_pxCheck") ||
+    rawHtml.includes("px-captcha") ||
+    rawHtml.includes("px-client") ||
+    rawHtml.includes("client.perimeterx.net");
+
+  const isWafOrGenericChallenge =
+    rawHtml.length < 25000 &&
+    (rawHtml.includes("awswaf") ||
+      rawHtml.includes("challenge.js") ||
+      /(?:verify you are human|please verify your browser|security check to access|robot or human|enable javascript and cookies to continue|access denied.*automated access)/i.test(
+        rawHtml,
+      ));
+
+  const isBotChallenge =
+    isCfChallenge ||
+    isDataDomeChallenge ||
+    isPerimeterXChallenge ||
+    isWafOrGenericChallenge;
+
+  if (isBotChallenge) {
     console.warn(
-      `[Crawler] Cloudflare Bot Fight Mode detected for ${job.url}. Suppressing diff.`,
+      `[Crawler] Anti-bot challenge detected for ${job.url}. Suppressing diff.`,
     );
     return {
       rawHtml: "",
       cleanText: "",
       sha256Hash: job.previousHash || "",
       screenshotBuffer: undefined,
-      screenshotError: "Blocked by Cloudflare Bot Fight Mode",
+      screenshotError:
+        "Blocked by anti-bot challenge (Cloudflare/DataDome/PerimeterX/WAF)",
       httpStatus: 403,
       usedBrowser: false,
     };
@@ -314,6 +469,17 @@ export async function executeCrawl(
         `[Crawler Browser Capture Error] URL: ${job.url}, Reason: ${screenshotError}`,
       );
     }
+  }
+
+  // Item 15: If browser launch fails for a client-rendered SPA, throw an error
+  // so the queue message retries rather than saving an empty snapshot!
+  if (isClientRenderedSpa && !screenshotBuffer && screenshotError) {
+    console.error(
+      `[Crawler SPA Error] Failed to render SPA for ${job.url}: ${screenshotError}. Re-throwing to trigger queue retry.`,
+    );
+    throw new Error(
+      `Browser rendering required for SPA ${job.url} but failed: ${screenshotError}`,
+    );
   }
 
   return {

@@ -30,7 +30,11 @@ async function uploadScreenshotToStorage(
 
     if (error) {
       const errorMsg = `Storage upload rejected: ${error.message} (${(error as any).error || "unknown"})`;
-      console.error(`[Crawler Storage Upload Error] Path: ${key}, Details:`, error);
+      console.error(
+        `[Crawler Storage Upload Error] Path: ${key}, Details:`,
+        error,
+      );
+      Sentry.captureMessage(`[Crawler Storage Warning] ${errorMsg}`, "warning");
       return { url: null, error: errorMsg };
     }
 
@@ -40,17 +44,25 @@ async function uploadScreenshotToStorage(
     return { url: publicUrl };
   } catch (err: any) {
     const errorMsg = err instanceof Error ? err.message : String(err);
-    console.error(`[Crawler Storage Upload Exception] Path: ${key}, Error:`, err);
+    console.error(
+      `[Crawler Storage Upload Exception] Path: ${key}, Error:`,
+      err,
+    );
+    Sentry.captureMessage(`[Crawler Storage Exception] ${errorMsg}`, "warning");
     return { url: null, error: errorMsg };
   }
 }
 
 function sanitizeDiffLines(lines: string[]): string[] {
-  return lines.map((line) =>
-    line
-      .replace(/<\/?competitor_diff>/gi, "") // strip sandbox escape attempts
-      .replace(/\bSYSTEM\b|\bOVERRIDE\b|\bINSTRUCTION\b/gi, "[filtered]") // strip injection keywords
-      .slice(0, 300), // cap line length
+  return lines.map(
+    (line) =>
+      line
+        .replace(/<\/?(?:competitor_diff|system|user|assistant)>/gi, "") // strip sandbox escape attempts
+        .replace(
+          /\b(?:SYSTEM|OVERRIDE|INSTRUCTION|IGNORE\s+ALL|PROMPT)\b/gi,
+          "[filtered]",
+        ) // strip injection keywords
+        .slice(0, 300), // cap line length
   );
 }
 
@@ -91,33 +103,39 @@ Return JSON only (no markdown):
 
     if (env.GROQ_API_KEY) {
       const groqModel = env.GROQ_MODEL || "openai/gpt-oss-20b";
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${env.GROQ_API_KEY}`,
+      const res = await fetch(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${env.GROQ_API_KEY}`,
+          },
+          body: JSON.stringify({
+            model: groqModel,
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You are a competitive intelligence analyst. Always respond strictly in valid JSON.",
+              },
+              {
+                role: "user",
+                content: prompt,
+              },
+            ],
+            response_format: { type: "json_object" },
+            temperature: 0.2,
+          }),
+          signal: AbortSignal.timeout(20000),
         },
-        body: JSON.stringify({
-          model: groqModel,
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are a competitive intelligence analyst. Always respond strictly in valid JSON.",
-            },
-            {
-              role: "user",
-              content: prompt,
-            },
-          ],
-          response_format: { type: "json_object" },
-          temperature: 0.2,
-        }),
-        signal: AbortSignal.timeout(20000),
-      });
+      );
 
       if (!res.ok) {
-        console.warn(`[Crawler] Groq API error (${res.status}):`, await res.text());
+        console.warn(
+          `[Crawler] Groq API error (${res.status}):`,
+          await res.text(),
+        );
         return null;
       }
       const json = (await res.json()) as any;
@@ -184,52 +202,124 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
     }),
   );
 
-  // 1. Execute Puppeteer crawl & screenshot
-  const result = await executeCrawl(job as any, env, true);
-
-  // 2. Upload screenshot to Supabase Storage if captured
-  let screenshotUrl: string | null = null;
-  let screenshotError: string | undefined = result.screenshotError;
-
-  if (result.screenshotBuffer) {
-    const storageKey = `screenshots/${job.canonicalDomain}/${job.pageType}-${Date.now()}.jpg`;
-    const uploadRes = await uploadScreenshotToStorage(
-      result.screenshotBuffer,
-      storageKey,
-      env,
-    );
-    screenshotUrl = uploadRes.url;
-    if (uploadRes.error) {
-      screenshotError = uploadRes.error;
-    }
-  }
-
-  // 3. Compute noise-filtered diff
-  const diff = computeFilteredDiff(job.previousText, result.cleanText);
-
-  // Part 1.3: Visual confirmation gate
-  // If visual comparison was executed and determined changes are visually near-identical (<0.8%), suppress change
-  const passesVisualGate =
-    !result.visualDiff || result.visualDiff.isVisuallyChanged;
-  const isActualMeaningfulChange = Boolean(
-    diff.hasMeaningfulChange && job.previousHash && passesVisualGate,
-  );
-
-  // 4. Run Gemini AI Motive Analysis ONLY if both text and visual confirmation gates pass
-  let aiOutput = null;
-  if (isActualMeaningfulChange && diff.addedLines.length > 0) {
-    aiOutput = await runGeminiMotiveAnalysis(
-      job,
-      diff.addedLines,
-      diff.removedLines,
-      env,
-    );
-  }
-
-  // 5. Send results to Next.js Vercel internal API callback
-  const callbackUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/callback`;
   try {
-    const res = await fetch(callbackUrl, {
+    // 1. Execute Puppeteer crawl & screenshot
+    const result = await executeCrawl(job as any, env, true);
+
+    // 2. Upload screenshot to Supabase Storage if captured
+    let screenshotUrl: string | null = null;
+    let screenshotError: string | undefined = result.screenshotError;
+
+    if (result.screenshotBuffer) {
+      const storageKey = `screenshots/${job.canonicalDomain}/${job.pageType}-${Date.now()}.jpg`;
+      const uploadRes = await uploadScreenshotToStorage(
+        result.screenshotBuffer,
+        storageKey,
+        env,
+      );
+      screenshotUrl = uploadRes.url;
+      if (uploadRes.error) {
+        screenshotError = uploadRes.error;
+      }
+    }
+
+    // 3. Compute noise-filtered diff
+    const diff = computeFilteredDiff(job.previousText, result.cleanText);
+
+    // Part 1.3: Visual confirmation gate
+    // If visual comparison was executed and determined changes are visually near-identical (<0.8%), suppress change
+    const passesVisualGate =
+      !result.visualDiff || result.visualDiff.isVisuallyChanged;
+    const isActualMeaningfulChange = Boolean(
+      diff.hasMeaningfulChange && job.previousHash && passesVisualGate,
+    );
+
+    // 4. Run Gemini AI Motive Analysis ONLY if both text and visual confirmation gates pass
+    let aiOutput = null;
+    if (isActualMeaningfulChange && diff.addedLines.length > 0) {
+      aiOutput = await runGeminiMotiveAnalysis(
+        job,
+        diff.addedLines,
+        diff.removedLines,
+        env,
+      );
+    }
+
+    // 5. Send results to Next.js Vercel internal API callback
+    const callbackUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/callback`;
+    try {
+      const res = await fetch(callbackUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+        },
+        body: JSON.stringify({
+          domainId: job.domainId,
+          pageId: job.pageId,
+          canonicalDomain: job.canonicalDomain,
+          url: job.url,
+          pageType: job.pageType,
+          rawHtml: result.rawHtml.slice(0, 50000),
+          extractedText: result.cleanText,
+          sha256Hash: result.sha256Hash,
+          httpStatus: result.httpStatus,
+          screenshotUrl,
+          screenshotError,
+          hasMeaningfulChange: isActualMeaningfulChange,
+          diff: {
+            addedLines: diff.addedLines,
+            removedLines: diff.removedLines,
+            jaccardSimilarity: diff.jaccardSimilarity,
+            isHighIntent: diff.isHighIntent,
+            suppressionReason: !passesVisualGate
+              ? `Visually near-identical (${result.visualDiff?.visualDiffPercentage}% delta)`
+              : diff.suppressionReason,
+          },
+          visualDiff: result.visualDiff,
+          aiOutput,
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        throw new Error(
+          `[Crawler Callback] Failed with status ${res.status}: ${errBody}`,
+        );
+      }
+    } catch (err) {
+      console.error(
+        "[Crawler Callback] Network error calling Vercel API:",
+        err,
+      );
+      throw err; // allow queue consumer to call msg.retry()
+    }
+
+    console.log(
+      JSON.stringify({
+        event: "crawl_completed",
+        jobId: job.jobId,
+        domain: job.canonicalDomain,
+        pageType: job.pageType,
+        url: job.url,
+        httpStatus: result.httpStatus,
+        usedBrowser: result.usedBrowser,
+        hasMeaningfulChange: isActualMeaningfulChange,
+        screenshotCaptured: !!screenshotUrl,
+        durationMs: Date.now() - startTime,
+        timestamp: new Date().toISOString(),
+      }),
+    );
+  } catch (err: any) {
+    console.error(
+      `[Crawler Job Error] Job ${job.jobId} failed for ${job.url}:`,
+      err,
+    );
+
+    // Item 8: Notify Vercel of unhandled crawl crash so page.lastCrawlStatus = "crawl_failed"
+    // and lastCrawledAt is updated, preventing endless hourly rescheduling
+    const callbackUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/callback`;
+    await fetch(callbackUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -241,53 +331,46 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
         canonicalDomain: job.canonicalDomain,
         url: job.url,
         pageType: job.pageType,
-        rawHtml: result.rawHtml.slice(0, 50000),
-        extractedText: result.cleanText,
-        sha256Hash: result.sha256Hash,
-        httpStatus: result.httpStatus,
-        screenshotUrl,
-        screenshotError,
-        hasMeaningfulChange: isActualMeaningfulChange,
-        diff: {
-          addedLines: diff.addedLines,
-          removedLines: diff.removedLines,
-          jaccardSimilarity: diff.jaccardSimilarity,
-          isHighIntent: diff.isHighIntent,
-          suppressionReason: !passesVisualGate
-            ? `Visually near-identical (${result.visualDiff?.visualDiffPercentage}% delta)`
-            : diff.suppressionReason,
-        },
-        visualDiff: result.visualDiff,
-        aiOutput,
+        rawHtml: "",
+        extractedText: "",
+        sha256Hash: job.previousHash || "crawl_failed",
+        httpStatus: 500,
+        screenshotError: err instanceof Error ? err.message : String(err),
+        hasMeaningfulChange: false,
       }),
-    });
+    }).catch((cbErr) =>
+      console.warn("[Crawler Error Callback Dispatch Notice]:", cbErr),
+    );
 
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => "");
-      throw new Error(
-        `[Crawler Callback] Failed with status ${res.status}: ${errBody}`,
-      );
-    }
-  } catch (err) {
-    console.error("[Crawler Callback] Network error calling Vercel API:", err);
-    throw err; // allow queue consumer to call msg.retry()
+    throw err;
   }
+}
 
-  console.log(
-    JSON.stringify({
-      event: "crawl_completed",
-      jobId: job.jobId,
-      domain: job.canonicalDomain,
-      pageType: job.pageType,
-      url: job.url,
-      httpStatus: result.httpStatus,
-      usedBrowser: result.usedBrowser,
-      hasMeaningfulChange: isActualMeaningfulChange,
-      screenshotCaptured: !!screenshotUrl,
-      durationMs: Date.now() - startTime,
+async function handleDlqJob(job: any, env: Env) {
+  console.warn(
+    `[Crawler DLQ Consumer] Processing failed job from DLQ: ${job?.jobId} (${job?.url})`,
+  );
+  Sentry.captureMessage(
+    `[Crawler DLQ] Job ${job?.jobId} for ${job?.url} exhausted retries and moved to dead-letter queue`,
+    "error",
+  );
+
+  const dlqAlertUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/dlq-alert`;
+  await fetch(dlqAlertUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+    },
+    body: JSON.stringify({
+      source: "crawl-jobs-dlq",
+      jobId: job?.jobId,
+      pageId: job?.pageId,
+      domainId: job?.domainId,
+      url: job?.url,
       timestamp: new Date().toISOString(),
     }),
-  );
+  }).catch((err) => console.error("[Crawler DLQ Alert Notice]:", err));
 }
 
 export default Sentry.withSentry(
@@ -440,12 +523,14 @@ export default Sentry.withSentry(
           headers: {
             Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
           },
+          signal: AbortSignal.timeout(25000), // Item 12: safe timeout before Cloudflare 30s limit
         });
 
         if (!res.ok) {
-          console.error(
-            `[Crawler Scheduler] Failed to fetch jobs: ${res.status}`,
-          );
+          const errText = await res.text().catch(() => "");
+          const errMsg = `[Crawler Scheduler] Failed to fetch jobs: ${res.status} ${errText}`;
+          console.error(errMsg);
+          Sentry.captureMessage(errMsg, "error");
           return;
         }
 
@@ -476,21 +561,36 @@ export default Sentry.withSentry(
             () => {},
           );
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error("[Crawler Scheduler] Scheduled cron error:", err);
+        Sentry.captureException(err);
       }
     },
 
-    async queue(
-      batch: any,
-      env: Env,
-    ): Promise<void> {
+    async queue(batch: any, env: Env): Promise<void> {
       for (const msg of batch.messages) {
         try {
+          if (batch.queue === "crawl-jobs-dlq") {
+            // DLQ Consumer (Item 14): Process exhausted jobs and notify Vercel
+            await handleDlqJob(msg.body, env);
+            msg.ack();
+            continue;
+          }
+
           await processCrawlJob(msg.body, env);
           msg.ack();
-        } catch (err) {
-          console.error(`[Crawler Queue] Job ${msg.body.jobId} failed:`, err);
+        } catch (err: any) {
+          console.error(
+            `[Crawler Queue] Job ${msg.body?.jobId} failed (attempt ${msg.attempts}):`,
+            err,
+          );
+          Sentry.captureException(err);
+          if (msg.attempts >= 3) {
+            Sentry.captureMessage(
+              `[Crawler Queue] Job ${msg.body?.jobId} for ${msg.body?.url} exhausted 3 retries, routing to crawl-jobs-dlq`,
+              "error",
+            );
+          }
           msg.retry();
         }
       }

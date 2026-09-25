@@ -332,12 +332,25 @@ export async function normalizeHtml(
     sha256Hash = Math.abs(hash).toString(16).padStart(16, "0");
   }
 
-  // Soft-404 detection: page returned 200 but displays a "not found" message
+  // Soft-404 detection (Item 25):
+  // Check HTML <title> tags and <h1> headings for 404 indicators and expand length threshold to 3,000 characters
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(rawHtml);
+  const pageTitle = titleMatch ? decodeHtmlEntities(titleMatch[1]).trim() : "";
+  const h1Match = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(rawHtml);
+  const h1Text = h1Match
+    ? decodeHtmlEntities(h1Match[1].replace(/<[^>]+>/g, " ")).trim()
+    : "";
+
+  const notFoundRegex =
+    /(?:404|page\s*not\s*found|path\s*not\s*found|page\s*doesn't\s*exist|no\s*longer\s*exists|has\s*been\s*moved|resource\s*not\s*found)/i;
+  const titleIndicates404 = notFoundRegex.test(pageTitle);
+  const h1Indicates404 = notFoundRegex.test(h1Text);
+
   const isSoft404 =
-    cleanText.length < 800 &&
-    /(?:404|page not found|path not found|page doesn't exist|no longer exists|has been moved|resource not found)/i.test(
-      cleanText,
-    );
+    (cleanText.length < 800 && notFoundRegex.test(cleanText)) ||
+    ((titleIndicates404 || h1Indicates404) &&
+      (cleanText.length < 3000 ||
+        notFoundRegex.test(cleanText.slice(0, 1000))));
 
   return {
     cleanHtml: text.slice(0, 2000), // lightweight summary snippet

@@ -88,6 +88,16 @@ export interface HighImpactAlertEmailParams {
   changeUrl: string;
 }
 
+function escapeHtml(str?: string | null): string {
+  if (!str) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * Dispatches high-impact alert email via Resend.
  * Ported from legacy/src/lib/services/email/resend.ts
@@ -99,6 +109,13 @@ export async function sendHighImpactAlertEmail(
   const fromEmail = getFromEmail();
   const unsubscribeToken = generateUnsubscribeToken(params.to);
   const settingsUrl = `${getAppUrl()}/app/settings`;
+
+  const safeCompetitorName = escapeHtml(params.competitorName);
+  const safeChangeTitle = escapeHtml(params.changeTitle);
+  const safeCompetitorDomain = escapeHtml(params.competitorDomain);
+  const safeChangeType = escapeHtml(params.changeType);
+  const safeMotiveDecoded = escapeHtml(params.motiveDecoded);
+  const safeSalesCounterScript = escapeHtml(params.salesCounterScript);
 
   const impactColor =
     params.impact === "high" || (params.threatScore && params.threatScore > 75)
@@ -137,12 +154,12 @@ export async function sendHighImpactAlertEmail(
           </div>
 
           <h1 style="font-size: 20px; color: #fafafa; margin: 0 0 12px; line-height: 1.4;">
-            ${params.competitorName}: ${params.changeTitle}
+            ${safeCompetitorName}: ${safeChangeTitle}
           </h1>
 
           <div style="margin-bottom: 16px; font-size: 13px; color: #a1a1aa;">
-            <span>Domain: <strong style="color: #f4f4f5;">${params.competitorDomain}</strong></span> &bull; 
-            <span>Type: <strong style="color: #f4f4f5;">${params.changeType.toUpperCase()}</strong></span>
+            <span>Domain: <strong style="color: #f4f4f5;">${safeCompetitorDomain}</strong></span> &bull; 
+            <span>Type: <strong style="color: #f4f4f5;">${safeChangeType.toUpperCase()}</strong></span>
           </div>
 
           ${
@@ -150,7 +167,7 @@ export async function sendHighImpactAlertEmail(
               ? `
           <div style="background: #2e106525; border: 1px solid #9333ea40; border-radius: 8px; padding: 16px; margin-bottom: 16px;">
             <p style="font-size: 11px; font-weight: 700; color: #c084fc; text-transform: uppercase; margin: 0 0 6px;">🧠 Motive Decoded (Why They Moved)</p>
-            <p style="color: #f3e8ff; font-size: 14px; margin: 0; line-height: 1.5;">${params.motiveDecoded}</p>
+            <p style="color: #f3e8ff; font-size: 14px; margin: 0; line-height: 1.5;">${safeMotiveDecoded}</p>
           </div>
           `
               : ""
@@ -161,7 +178,7 @@ export async function sendHighImpactAlertEmail(
               ? `
           <div style="background: #451a0325; border: 1px solid #d9770640; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
             <p style="font-size: 11px; font-weight: 700; color: #fbbf24; text-transform: uppercase; margin: 0 0 6px;">🎯 Sales Counter-Script & Talking Points</p>
-            <p style="color: #fef3c7; font-size: 14px; margin: 0; line-height: 1.5;">${params.salesCounterScript}</p>
+            <p style="color: #fef3c7; font-size: 14px; margin: 0; line-height: 1.5;">${safeSalesCounterScript}</p>
           </div>
           `
               : ""

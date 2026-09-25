@@ -303,8 +303,11 @@ export async function discoverSitemapAndPages(
     );
   }
 
-  const { canonicalDomain, pathname: specifiedPath, fullUrl: specifiedUrl } =
-    extractDomainAndPath(rawInput);
+  const {
+    canonicalDomain,
+    pathname: specifiedPath,
+    fullUrl: specifiedUrl,
+  } = extractDomainAndPath(rawInput);
 
   if (!canonicalDomain || !canonicalDomain.includes(".")) {
     throw new Error(
@@ -813,17 +816,18 @@ export async function syncDomainSitemap(domainId: string): Promise<{
         });
       }
     }
+
+    // Update lastSitemapSyncAt ONLY upon confirmed retrieval and sync (Item 6)
+    await prisma.domain.update({
+      where: { id: domainId },
+      data: { lastSitemapSyncAt: new Date() },
+    });
   } catch (err) {
     console.error(
       `[Sitemap Sync Error] Failed for domain ${domain.canonicalDomain}:`,
       err,
     );
-  } finally {
-    // Update lastSitemapSyncAt
-    await prisma.domain.update({
-      where: { id: domainId },
-      data: { lastSitemapSyncAt: new Date() },
-    });
+    throw err;
   }
 
   return {

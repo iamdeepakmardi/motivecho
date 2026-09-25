@@ -26,6 +26,7 @@ async function handleSyncSitemaps(request: Request) {
 
   try {
     // Select active domains least-recently synced (nulls first, then oldest timestamp)
+    // Capped to 10 domains (Item 27) with concurrent execution to prevent Vercel 60s timeout
     const activeDomains = await prisma.domain.findMany({
       where: {
         crawlStatus: { not: "paused" },
@@ -34,26 +35,39 @@ async function handleSyncSitemaps(request: Request) {
       orderBy: {
         lastSitemapSyncAt: "asc",
       },
-      take: 20,
+      take: 10,
     });
 
-    const results = [];
-    for (const domain of activeDomains) {
-      try {
-        const res = await syncDomainSitemap(domain.id);
-        results.push({
-          domain: domain.canonicalDomain,
-          ...res,
-        });
-      } catch (domainErr: any) {
-        console.error(
-          `[API crawler/sync-sitemaps] Failed sync for domain ${domain.canonicalDomain}:`,
-          domainErr,
-        );
-        results.push({
-          domain: domain.canonicalDomain,
-          error: domainErr.message || "Domain sitemap sync failed",
-        });
+    const chunkSize = 5;
+    const results: any[] = [];
+    for (let i = 0; i < activeDomains.length; i += chunkSize) {
+      const chunk = activeDomains.slice(i, i + chunkSize);
+      const chunkResults = await Promise.allSettled(
+        chunk.map(async (domain) => {
+          try {
+            const res = await syncDomainSitemap(domain.id);
+            return {
+              domain: domain.canonicalDomain,
+              ...res,
+            };
+          } catch (domainErr: any) {
+            console.error(
+              `[API crawler/sync-sitemaps] Failed sync for domain ${domain.canonicalDomain}:`,
+              domainErr,
+            );
+            return {
+              domain: domain.canonicalDomain,
+              error: domainErr.message || "Domain sitemap sync failed",
+            };
+          }
+        }),
+      );
+      for (const cr of chunkResults) {
+        if (cr.status === "fulfilled") {
+          results.push(cr.value);
+        } else {
+          results.push({ error: cr.reason?.message || "Sync execution error" });
+        }
       }
     }
 
@@ -65,11 +79,18 @@ async function handleSyncSitemaps(request: Request) {
       }),
     );
 
-    return NextResponse.json({
-      success: true,
-      syncedCount: results.length,
-      results,
-    });
+    const allFailed = results.length > 0 && results.every((r) => r.error);
+    const hasFailures = results.some((r) => r.error);
+    const status = allFailed ? 500 : hasFailures ? 207 : 200;
+
+    return NextResponse.json(
+      {
+        success: !allFailed,
+        syncedCount: results.length,
+        results,
+      },
+      { status },
+    );
   } catch (error: any) {
     console.error("[API crawler/sync-sitemaps] Error:", error);
     return NextResponse.json(
