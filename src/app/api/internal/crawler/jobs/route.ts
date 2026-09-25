@@ -65,10 +65,15 @@ export async function GET(request: Request) {
       );
     }
 
-    // Query active pages using priority-driven crawl budget selection
+    // Query active pages using priority-driven crawl budget selection.
+    //
+    // Free Tier Budget: CF Browser Run = 600 seconds/day. Each browser screenshot ≈ 5s.
+    // Max daily screenshots ≈ 120. With hourly crons that's ≈5 screenshots per cron run.
+    // maxPerDomain=3: limits a single competitor from consuming all browser budget in one cron run.
+    // batchLimit=20: limits total queue messages dispatched per cron to prevent queue backlog explosion.
     const jobs = await getActivePagesForCrawling({
-      maxPerDomain: 10,
-      batchLimit: 50,
+      maxPerDomain: 3,
+      batchLimit: 20,
     });
 
     const executionMs = Date.now() - startTime;

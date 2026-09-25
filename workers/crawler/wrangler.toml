@@ -24,10 +24,18 @@ binding = "CRAWL_QUEUE"
 
 [[queues.consumers]]
 queue = "crawl-jobs-queue"
-max_batch_size = 1
-max_batch_timeout = 20
+max_batch_size = 1        # Process one message at a time to prevent concurrent browser launches
+max_batch_timeout = 5     # Pick up next job quickly; single consumer means no race
 max_retries = 3
+# CRITICAL: max_concurrency = 1 prevents the 429 race condition.
+# Free tier allows only 1 new browser every ~20s. With concurrency=2,
+# both consumers call puppeteer.sessions() simultaneously, both see no
+# free sessions, both call puppeteer.launch() — second one gets 429.
+# Single consumer serialises all browser operations.
+max_concurrency = 1
+retry_delay = 30          # Give the freed session 30s to stabilise before next consumer attempt
 dead_letter_queue = "crawl-jobs-dlq"
+
 
 # Item 14: Consumer for dead-letter queue to drain and report unrecoverable failures to Vercel
 [[queues.consumers]]

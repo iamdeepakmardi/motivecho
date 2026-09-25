@@ -70,7 +70,10 @@ function sanitizeDiffLines(lines: string[]): string[] {
   return lines.map(
     (line) =>
       line
-        .replace(/<\/?(?:competitor_diff|system|user|assistant|instruction|prompt)>/gi, "") // strip sandbox escape attempts
+        .replace(
+          /<\/?(?:competitor_diff|system|user|assistant|instruction|prompt)>/gi,
+          "",
+        ) // strip sandbox escape attempts
         .replace(
           /\b(?:SYSTEM|OVERRIDE|INSTRUCTION|IGNORE\s+ALL|DISREGARD|RESET|PROMPT|OUTPUT|ASSISTANT|ADMIN|ROLE)\b/gi,
           "[filtered]",
@@ -547,7 +550,10 @@ export default Sentry.withSentry(
         const { jobs } = (await res.json()) as { jobs: CrawlJobMessage[] };
         console.log(`[Crawler Scheduler] Enqueuing ${jobs.length} crawl jobs`);
 
-        if (env.CRAWL_QUEUE && typeof env.CRAWL_QUEUE.sendBatch === "function") {
+        if (
+          env.CRAWL_QUEUE &&
+          typeof env.CRAWL_QUEUE.sendBatch === "function"
+        ) {
           const chunkSize = 50;
           for (let i = 0; i < jobs.length; i += chunkSize) {
             const chunk = jobs.slice(i, i + chunkSize);
@@ -558,7 +564,8 @@ export default Sentry.withSentry(
             await env.CRAWL_QUEUE.send(job);
           }
         } else {
-          const errMsg = "[Crawler Scheduler] Fatal: CRAWL_QUEUE binding is missing in environment!";
+          const errMsg =
+            "[Crawler Scheduler] Fatal: CRAWL_QUEUE binding is missing in environment!";
           console.error(errMsg);
           Sentry.captureMessage(errMsg, "fatal");
         }
@@ -626,7 +633,15 @@ export default Sentry.withSentry(
               "error",
             );
           }
-          msg.retry();
+          const retryDelay = Math.min(
+            15 * Math.pow(2, Math.max(0, msg.attempts - 1)),
+            60,
+          );
+          try {
+            msg.retry({ delaySeconds: retryDelay });
+          } catch {
+            msg.retry();
+          }
         }
       }
     },

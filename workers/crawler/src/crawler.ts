@@ -89,6 +89,109 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
   return false;
 }
 
+/**
+ * Acquire a browser session from Cloudflare Browser Run.
+ *
+ * Strategies:
+ * 1. Warm Session Reconnection: Reconnect to an existing idle session if available
+ *    via `puppeteer.sessions(env.BROWSER)`. This provides instant execution (<50ms)
+ *    and completely bypasses new browser creation rate limits (HTTP 429).
+ * 2. Exponential Backoff with Jitter for 429: If launching a new browser hits Cloudflare's
+ *    new browser rate limit (e.g. 1/sec or free-tier 1/20s), back off with randomized jitter,
+ *    and poll for an idle session that may have just been freed by another worker before retrying.
+ */
+async function acquireBrowserSession(env: Env): Promise<{
+  browser: any;
+  isReused: boolean;
+}> {
+  // 1. Try to reconnect to an existing idle session
+  try {
+    const activeSessions = await puppeteer.sessions(env.BROWSER);
+    if (Array.isArray(activeSessions)) {
+      const freeSessions = activeSessions.filter((s) => !s.connectionId);
+      if (freeSessions.length > 0) {
+        // Pick a random free session to distribute across concurrent workers
+        const picked =
+          freeSessions[Math.floor(Math.random() * freeSessions.length)];
+        const connected = await puppeteer.connect(
+          env.BROWSER,
+          picked.sessionId,
+        );
+        if (connected) {
+          console.log(
+            `[Crawler] Reused warm browser session: ${picked.sessionId}`,
+          );
+          return { browser: connected, isReused: true };
+        }
+      }
+    }
+  } catch (sessErr: any) {
+    console.warn(
+      `[Crawler] Session discovery notice (launching fresh): ${sessErr?.message || sessErr}`,
+    );
+  }
+
+  // 2. Launch a new browser session with rate-limit-aware backoff.
+  //
+  // Cloudflare Free Tier constraint: maximum 1 new browser instance every ~20 seconds.
+  // With max_concurrency=1 in wrangler.toml, launches are serialised at the Queue level,
+  // but if this particular job's baseline launch fails we must wait ≥22s before retrying
+  // within the same consumer to respect the hard rate limit.
+  let lastErr: any;
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const browser = await puppeteer.launch(env.BROWSER);
+      return { browser, isReused: false };
+    } catch (launchErr: any) {
+      lastErr = launchErr;
+      const isRateLimited =
+        launchErr?.message?.includes("429") ||
+        /rate\s*limit/i.test(launchErr?.message || "");
+
+      // Free tier: minimum 22s between launch attempts (hard limit is 1/20s).
+      // Non-rate-limit errors use a shorter backoff (1.5s × attempt).
+      const minDelay = isRateLimited ? 22000 : 1500 * attempt;
+      const jitter = Math.random() * (isRateLimited ? 5000 : 1000);
+      const delay = Math.round(minDelay + jitter);
+
+      console.warn(
+        `[Crawler] Browser launch failed (${launchErr?.message}) — retry ${attempt}/${maxAttempts} after ${delay}ms`,
+      );
+
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, delay));
+
+        // Before retrying launch, check if another job freed a warm session
+        try {
+          const sessionsNow = await puppeteer.sessions(env.BROWSER);
+          if (Array.isArray(sessionsNow)) {
+            const freeNow = sessionsNow.filter((s) => !s.connectionId);
+            if (freeNow.length > 0) {
+              const picked =
+                freeNow[Math.floor(Math.random() * freeNow.length)];
+              const connected = await puppeteer.connect(
+                env.BROWSER,
+                picked.sessionId,
+              );
+              if (connected) {
+                console.log(
+                  `[Crawler] Reconnected to freed session during backoff: ${picked.sessionId}`,
+                );
+                return { browser: connected, isReused: true };
+              }
+            }
+          }
+        } catch {
+          // ignore session reconnect failure during retry
+        }
+      }
+    }
+  }
+
+  throw lastErr || new Error("Failed to acquire or launch browser session");
+}
+
 export async function captureScreenshot(
   url: string,
   env: Env,
@@ -113,32 +216,10 @@ export async function captureScreenshot(
     throw new Error(`Invalid or blocked target URL: ${urlErr.message}`);
   }
 
-  let browser;
-  try {
-    browser = await puppeteer.launch(env.BROWSER);
-  } catch (launchErr: any) {
-    let launched = false;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      const delay = Math.min(
-        1000 * Math.pow(2, attempt) + Math.random() * 2000,
-        10000,
-      );
-      console.warn(
-        `[Crawler] Browser launch failed (${launchErr?.message}) — retry ${attempt}/3 after ${Math.round(delay)}ms`,
-      );
-      await new Promise((r) => setTimeout(r, delay));
-      try {
-        browser = await puppeteer.launch(env.BROWSER);
-        launched = true;
-        break;
-      } catch (retryErr: any) {
-        if (attempt === 3) throw retryErr;
-      }
-    }
-    if (!launched) throw launchErr;
-  }
-  if (!browser) throw new Error("Failed to launch browser");
-  let page;
+  const { browser } = await acquireBrowserSession(env);
+  let page: any;
+  let browserCrashed = false;
+
   try {
     page = await browser.newPage();
     await page.setExtraHTTPHeaders({
@@ -190,11 +271,29 @@ export async function captureScreenshot(
       visibleText: captureResult.visibleText,
       visualDiff: captureResult.visualDiff,
     };
+  } catch (err: any) {
+    if (
+      /disconnected|closed|crash|target destroyed|session/i.test(
+        err?.message || "",
+      )
+    ) {
+      browserCrashed = true;
+    }
+    throw err;
   } finally {
     if (page) {
       await page.close().catch(() => {});
     }
-    await browser.close().catch(() => {});
+    if (browser) {
+      if (browserCrashed) {
+        await browser.close().catch(() => {});
+      } else {
+        // Disconnect to keep session warm and available for reuse by the next job!
+        await browser.disconnect().catch(() => {
+          return browser.close().catch(() => {});
+        });
+      }
+    }
   }
 }
 
