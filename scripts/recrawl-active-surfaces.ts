@@ -22,7 +22,9 @@ async function main() {
   const canonicalFilter = isAll ? undefined : canonicalizeDomain(targetArg);
 
   console.log(`\n======================================================`);
-  console.log(`[Recrawl & Screenshot Backfill] Target: ${isAll ? "ALL ACTIVE DOMAINS" : canonicalFilter}`);
+  console.log(
+    `[Recrawl & Screenshot Backfill] Target: ${isAll ? "ALL ACTIVE DOMAINS" : canonicalFilter}`,
+  );
   console.log(`======================================================\n`);
 
   const domains = await prisma.domain.findMany({
@@ -59,18 +61,26 @@ async function main() {
   let totalUpToDate = 0;
 
   for (const domain of domains) {
-    console.log(`\nChecking Domain: ${domain.name} (${domain.canonicalDomain}) — ${domain.pages.length} active surfaces`);
+    console.log(
+      `\nChecking Domain: ${domain.name} (${domain.canonicalDomain}) — ${domain.pages.length} active surfaces`,
+    );
 
     for (const page of domain.pages) {
       const latestSnapshot = page.snapshots[0];
       const hasValidScreenshot = Boolean(latestSnapshot?.screenshotUrl);
 
       if (!latestSnapshot) {
-        console.log(`  [MISSING BASELINE] ${page.url} (${page.pageType}) — 0 snapshots. Triggering crawl...`);
+        console.log(
+          `  [MISSING BASELINE] ${page.url} (${page.pageType}) — 0 snapshots. Triggering crawl...`,
+        );
       } else if (!hasValidScreenshot) {
-        console.log(`  [MISSING SCREENSHOT] ${page.url} (${page.pageType}) — snapshot ${latestSnapshot.id} has null screenshot. Triggering fresh crawl...`);
+        console.log(
+          `  [MISSING SCREENSHOT] ${page.url} (${page.pageType}) — snapshot ${latestSnapshot.id} has null screenshot. Triggering fresh crawl...`,
+        );
       } else {
-        console.log(`  [OK] ${page.url} (${page.pageType}) — Screenshot present: ${latestSnapshot.screenshotUrl.slice(0, 50)}...`);
+        console.log(
+          `  [OK] ${page.url} (${page.pageType}) — Screenshot present: ${latestSnapshot.screenshotUrl.slice(0, 50)}...`,
+        );
         totalUpToDate++;
         continue;
       }
@@ -82,8 +92,12 @@ async function main() {
         pageId: page.id,
         url: page.url,
         pageType: page.pageType,
-        previousHash: latestSnapshot?.sha256Hash || null,
-        previousText: latestSnapshot?.extractedText || null,
+        previousHash: hasValidScreenshot
+          ? latestSnapshot?.sha256Hash || null
+          : null,
+        previousText: hasValidScreenshot
+          ? latestSnapshot?.extractedText || null
+          : null,
         previousScreenshotUrl: latestSnapshot?.screenshotUrl || null,
       });
 

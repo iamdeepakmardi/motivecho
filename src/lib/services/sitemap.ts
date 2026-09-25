@@ -5,6 +5,7 @@ import {
   extractDomainAndPath,
   normalizePageUrl,
   validateCandidateUrl,
+  validateSitemapUrl,
   isPrivateOrInternalHost,
 } from "@/lib/utils/canonicalize";
 import { sendHighImpactAlertEmail } from "@/lib/services/email";
@@ -296,7 +297,10 @@ export async function discoverSitemapAndPages(
   rawInput: string,
   maxPages: number = 50,
 ): Promise<DiscoveryResult> {
-  const validation = validateCandidateUrl(rawInput);
+  const isXmlInput = rawInput.trim().toLowerCase().endsWith(".xml");
+  const validation = isXmlInput
+    ? validateSitemapUrl(rawInput)
+    : validateCandidateUrl(rawInput);
   if (!validation.isValid) {
     throw new Error(
       validation.error ||

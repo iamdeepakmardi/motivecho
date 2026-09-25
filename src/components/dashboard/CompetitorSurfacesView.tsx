@@ -17,6 +17,7 @@ import {
   Plus,
   Loader2,
   AlertCircle,
+  RotateCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatRelativeTime } from "@/lib/utils";
@@ -74,6 +75,7 @@ export function CompetitorSurfacesView({
   // Action progress states
   const [demotingId, setDemotingId] = useState<string | null>(null);
   const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [recrawlingId, setRecrawlingId] = useState<string | null>(null);
 
   // Vault drawer search & filter
   const [searchQuery, setSearchQuery] = useState("");
@@ -126,6 +128,34 @@ export function CompetitorSurfacesView({
       toast.error(err.message || "Failed to demote surface");
     } finally {
       setDemotingId(null);
+    }
+  };
+
+  // Recrawl an active surface immediately and capture visual snapshot
+  const handleRecrawl = async (page: PageSurfaceData) => {
+    setRecrawlingId(page.id);
+    try {
+      const res = await fetch(
+        `/api/domains/${domainId}/pages/${page.id}/recrawl`,
+        { method: "POST" },
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to trigger recrawl");
+      }
+      toast.success(
+        "Capture initiated! Headless browser is capturing a fresh snapshot.",
+      );
+      setActiveList((prev) =>
+        prev.map((p) =>
+          p.id === page.id ? { ...p, lastCrawlStatus: "crawling" } : p,
+        ),
+      );
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to trigger recrawl");
+    } finally {
+      setRecrawlingId(null);
     }
   };
 
@@ -262,6 +292,29 @@ export function CompetitorSurfacesView({
             const hasMultipleSnapshots = validSnapshots.length >= 2;
             const hasScreenshot = Boolean(latestWithScreenshot);
             const isDemoting = demotingId === page.id;
+            const isRecrawling = recrawlingId === page.id;
+
+            const totalSnapshots = page.snapshots?.length || 0;
+            const latestSnapshot = page.snapshots?.[0];
+
+            const isNotFound =
+              page.lastCrawlStatus === "not_found" ||
+              latestSnapshot?.httpStatus === 404;
+
+            const isAuthRequired =
+              page.lastCrawlStatus === "auth_required" ||
+              latestSnapshot?.httpStatus === 401 ||
+              latestSnapshot?.httpStatus === 403;
+
+            const isCrawlFailed =
+              page.lastCrawlStatus === "crawl_failed" ||
+              (typeof latestSnapshot?.httpStatus === "number" &&
+                latestSnapshot.httpStatus >= 500);
+
+            const isActivelyCrawling =
+              isRecrawling ||
+              page.lastCrawlStatus === "crawling" ||
+              (!page.lastCrawledAt && totalSnapshots === 0);
 
             return (
               <div
@@ -333,18 +386,74 @@ export function CompetitorSurfacesView({
                         </span>
                       </div>
                     </div>
-                  ) : (
+                  ) : isNotFound ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-rose-50/50 border-b border-rose-100">
+                      <div className="h-10 w-10 rounded-xl bg-rose-100 flex items-center justify-center text-rose-500 mb-2">
+                        <AlertCircle className="h-5 w-5" />
+                      </div>
+                      <span className="text-xs font-semibold text-neutral-800">
+                        Surface Not Found (HTTP 404)
+                      </span>
+                      <p className="text-[11px] text-neutral-500 mt-1 max-w-xs">
+                        This URL returned 404. It may have been moved or removed by the competitor.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleDemote(page)}
+                        className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-700 hover:text-rose-900 bg-white border border-rose-200/80 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors cursor-pointer shadow-2xs"
+                      >
+                        <Archive className="h-3 w-3" />
+                        <span>Demote to Vault</span>
+                      </button>
+                    </div>
+                  ) : isAuthRequired ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-amber-50/50 border-b border-amber-100">
+                      <div className="h-10 w-10 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600 mb-2">
+                        <AlertCircle className="h-5 w-5" />
+                      </div>
+                      <span className="text-xs font-semibold text-neutral-800">
+                        Protected Surface (HTTP 401/403)
+                      </span>
+                      <p className="text-[11px] text-neutral-500 mt-1 max-w-xs">
+                        This surface requires authentication or automated requests are blocked.
+                      </p>
+                    </div>
+                  ) : isActivelyCrawling ? (
                     <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-neutral-50 border-b border-neutral-100">
                       <div className="h-10 w-10 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-400 mb-2">
                         <Camera className="h-5 w-5 animate-pulse" />
                       </div>
                       <span className="text-xs font-semibold text-neutral-700">
-                        Processing Visual Snapshot
+                        Generating Visual Baseline
                       </span>
                       <p className="text-[11px] text-neutral-500 mt-1 max-w-xs">
-                        Cloudflare headless browser is generating the baseline
-                        capture.
+                        Cloudflare headless browser is capturing the baseline snapshot.
                       </p>
+                    </div>
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-neutral-50 border-b border-neutral-100">
+                      <div className="h-10 w-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 mb-2">
+                        <CheckCircle2 className="h-5 w-5" />
+                      </div>
+                      <span className="text-xs font-semibold text-neutral-800">
+                        Active Monitoring (DOM & Text)
+                      </span>
+                      <p className="text-[11px] text-neutral-500 mt-1 max-w-xs">
+                        Content changes are actively tracked. Capture an immediate visual snapshot below.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isRecrawling}
+                        onClick={() => handleRecrawl(page)}
+                        className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-neutral-700 hover:text-neutral-900 bg-white border border-neutral-200 hover:bg-neutral-50 px-2.5 py-1 rounded-lg transition-colors cursor-pointer shadow-2xs"
+                      >
+                        {isRecrawling ? (
+                          <Loader2 className="h-3 w-3 animate-spin text-purple-600" />
+                        ) : (
+                          <Camera className="h-3 w-3 text-purple-600" />
+                        )}
+                        <span>Capture Visual Snapshot</span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -352,20 +461,36 @@ export function CompetitorSurfacesView({
                 {/* Footer Meta & Actions */}
                 <div className="p-3.5 bg-white flex items-center justify-between gap-3 text-xs border-t border-neutral-100">
                   <div className="flex items-center gap-2 flex-wrap">
-                    {hasScreenshot ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                        Live
+                    {isNotFound ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200/60 px-2 py-0.5 rounded-full">
+                        <AlertCircle className="h-3 w-3 text-rose-600" />
+                        404 Not Found
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+                    ) : isAuthRequired ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full">
+                        <AlertCircle className="h-3 w-3 text-amber-600" />
+                        Auth Required
+                      </span>
+                    ) : isCrawlFailed ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200/60 px-2 py-0.5 rounded-full">
+                        <AlertCircle className="h-3 w-3 text-red-600" />
+                        Crawl Failed
+                      </span>
+                    ) : isActivelyCrawling ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full">
                         <Clock className="h-3 w-3 text-amber-600 animate-spin" />
                         Crawling
                       </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full">
+                        <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                        Live
+                      </span>
                     )}
+
                     <span className="text-neutral-400 text-[11px]">
-                      {validSnapshots.length}{" "}
-                      {validSnapshots.length === 1 ? "snapshot" : "snapshots"}
+                      {totalSnapshots}{" "}
+                      {totalSnapshots === 1 ? "snapshot" : "snapshots"}
                     </span>
                   </div>
 
@@ -393,6 +518,22 @@ export function CompetitorSurfacesView({
                         )}
                       </button>
                     )}
+
+                    {/* Recrawl Button */}
+                    <button
+                      type="button"
+                      disabled={isRecrawling || isActivelyCrawling}
+                      onClick={() => handleRecrawl(page)}
+                      className="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-900 p-1.5 hover:bg-neutral-100 rounded-lg transition-colors cursor-pointer"
+                      title="Force fresh crawl and screenshot capture"
+                    >
+                      {isRecrawling ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-purple-600" />
+                      ) : (
+                        <RotateCw className="h-3.5 w-3.5" />
+                      )}
+                      <span className="hidden sm:inline">Recrawl</span>
+                    </button>
 
                     {/* Demote to Vault button */}
                     <button

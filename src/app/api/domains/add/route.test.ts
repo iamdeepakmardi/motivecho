@@ -120,4 +120,42 @@ describe("POST /api/domains/add (Subscription Gating)", () => {
     expect(json.error).toContain("Invalid sitemap URL");
     expect(enrollDomainForUser).not.toHaveBeenCalled();
   });
+
+  it("accepts valid XML sitemap URLs and proceeds with enrollment", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      id: "user-pro-1",
+      email: "pro@example.com",
+    } as any);
+
+    vi.mocked(getUserProfile).mockResolvedValue({
+      id: "user-pro-1",
+      email: "pro@example.com",
+      plan: "pro",
+      subscriptionStatus: "active",
+    } as any);
+
+    vi.mocked(enrollDomainForUser).mockResolvedValue({
+      success: true,
+      domain: { id: "domain-1", name: "Cloudflare" },
+    } as any);
+
+    const req = new Request("http://localhost:3000/api/domains/add", {
+      method: "POST",
+      body: JSON.stringify({
+        domain: "cloudflare.com",
+        sitemapUrl: "https://cloudflare.com/sitemap.xml",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.success).toBe(true);
+    expect(enrollDomainForUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rawDomain: "cloudflare.com",
+        sitemapUrl: "https://cloudflare.com/sitemap.xml",
+      }),
+    );
+  });
 });

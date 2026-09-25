@@ -117,32 +117,25 @@ export async function captureScreenshot(
   try {
     browser = await puppeteer.launch(env.BROWSER);
   } catch (launchErr: any) {
-    if (
-      launchErr?.message?.includes("429") ||
-      launchErr?.message?.includes("Rate limit")
-    ) {
-      let launched = false;
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        const delay = Math.min(
-          1000 * Math.pow(2, attempt) + Math.random() * 2000,
-          10000,
-        );
-        console.warn(
-          `[Crawler] Browser 429 — retry ${attempt}/3 after ${Math.round(delay)}ms`,
-        );
-        await new Promise((r) => setTimeout(r, delay));
-        try {
-          browser = await puppeteer.launch(env.BROWSER);
-          launched = true;
-          break;
-        } catch (retryErr: any) {
-          if (attempt === 3) throw retryErr;
-        }
+    let launched = false;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const delay = Math.min(
+        1000 * Math.pow(2, attempt) + Math.random() * 2000,
+        10000,
+      );
+      console.warn(
+        `[Crawler] Browser launch failed (${launchErr?.message}) — retry ${attempt}/3 after ${Math.round(delay)}ms`,
+      );
+      await new Promise((r) => setTimeout(r, delay));
+      try {
+        browser = await puppeteer.launch(env.BROWSER);
+        launched = true;
+        break;
+      } catch (retryErr: any) {
+        if (attempt === 3) throw retryErr;
       }
-      if (!launched) throw launchErr;
-    } else {
-      throw launchErr;
     }
+    if (!launched) throw launchErr;
   }
   if (!browser) throw new Error("Failed to launch browser");
   let page;
@@ -431,8 +424,11 @@ export async function executeCrawl(
     undefined;
   let usedBrowser = false;
 
+  const hasNoBaselineScreenshot = !job.previousScreenshotUrl;
   const isChangedOrInitial =
-    !job.previousHash || job.previousHash !== sha256Hash;
+    !job.previousHash ||
+    job.previousHash !== sha256Hash ||
+    hasNoBaselineScreenshot;
   const shouldRunBrowser =
     (isChangedOrInitial || isClientRenderedSpa) &&
     captureScreenshotIfChanged &&
@@ -471,15 +467,21 @@ export async function executeCrawl(
     }
   }
 
-  // Item 15: If browser was required and hit 429 rate limit or is a client-rendered SPA without capture,
+  // Item 15: If browser was required and hit rate limit, capacity, or missing baseline capture,
   // re-throw to allow Cloudflare Queues to retry with exponential backoff rather than saving a screenshot-less snapshot!
   if (shouldRunBrowser && !screenshotBuffer && screenshotError) {
     const isRateLimitedOrCapacity =
       screenshotError.includes("429") ||
       /rate\s*limit/i.test(screenshotError) ||
-      /capacity|concurrency|resource|timeout/i.test(screenshotError);
+      /capacity|concurrency|resource|timeout|closed|disconnected|launch/i.test(
+        screenshotError,
+      );
 
-    if (isClientRenderedSpa || isRateLimitedOrCapacity) {
+    if (
+      isClientRenderedSpa ||
+      isRateLimitedOrCapacity ||
+      hasNoBaselineScreenshot
+    ) {
       console.error(
         `[Crawler Browser Retry] Browser capture failed for ${job.url}: ${screenshotError}. Re-throwing to trigger queue retry.`,
       );

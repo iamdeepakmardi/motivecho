@@ -6,6 +6,7 @@ import {
   normalizePageUrl,
   extractDomainAndPath,
   validateCandidateUrl,
+  validateSitemapUrl,
 } from "./canonicalize";
 
 describe("canonicalizeDomain", () => {
@@ -151,6 +152,53 @@ describe("validateCandidateUrl", () => {
     // Internal domains
     expect(validateCandidateUrl("http://intranet.local").isValid).toBe(false);
     expect(validateCandidateUrl("http://service.internal").isValid).toBe(false);
+  });
+});
+
+describe("validateSitemapUrl", () => {
+  it("accepts valid XML and text sitemaps", () => {
+    expect(
+      validateSitemapUrl("https://cloudflare.com/sitemap.xml").isValid,
+    ).toBe(true);
+    expect(validateSitemapUrl("https://stripe.com/sitemap.xml").isValid).toBe(
+      true,
+    );
+    expect(
+      validateSitemapUrl("https://example.com/sitemap_index.xml.gz").isValid,
+    ).toBe(true);
+    expect(validateSitemapUrl("https://example.com/sitemap.txt").isValid).toBe(
+      true,
+    );
+    expect(validateSitemapUrl("https://example.com/sitemap").isValid).toBe(
+      true,
+    );
+  });
+
+  it("rejects dangerous or executable files", () => {
+    expect(validateSitemapUrl("https://example.com/script.js").isValid).toBe(
+      false,
+    );
+    expect(validateSitemapUrl("https://example.com/malware.exe").isValid).toBe(
+      false,
+    );
+    expect(validateSitemapUrl("https://example.com/archive.zip").isValid).toBe(
+      false,
+    );
+  });
+
+  it("blocks private IPs and cloud metadata endpoints (SSRF guard)", () => {
+    expect(
+      validateSitemapUrl("http://169.254.169.254/latest/meta-data").isValid,
+    ).toBe(false);
+    expect(validateSitemapUrl("http://127.0.0.1/sitemap.xml").isValid).toBe(
+      false,
+    );
+    expect(
+      validateSitemapUrl("http://localhost:3000/sitemap.xml").isValid,
+    ).toBe(false);
+    expect(
+      validateSitemapUrl("http://metadata.google.internal/sitemap.xml").isValid,
+    ).toBe(false);
   });
 });
 

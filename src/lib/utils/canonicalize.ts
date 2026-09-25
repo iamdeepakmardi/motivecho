@@ -308,6 +308,116 @@ export function validateCandidateUrl(input: string): {
 }
 
 /**
+ * Validates candidate sitemap URLs submitted for discovery/monitoring:
+ * - Checks for valid HTTP/HTTPS protocol
+ * - Blocks private networks, loopbacks, internal hostnames and cloud metadata endpoints (SSRF guard)
+ * - Allows .xml, .xml.gz, .gz, .txt, or standard web pathnames (e.g. /sitemap)
+ * - Rejects dangerous executable binaries (.exe, .dmg, .zip, etc.)
+ */
+export function validateSitemapUrl(input: string): {
+  isValid: boolean;
+  error?: string;
+  normalizedUrl?: string;
+} {
+  if (!input || !input.trim()) {
+    return { isValid: false, error: "Sitemap URL cannot be empty" };
+  }
+
+  const trimmed = input.trim();
+
+  // Reject unsupported protocols
+  if (/^(javascript|data|vbscript|file|ftp):/i.test(trimmed)) {
+    return {
+      isValid: false,
+      error: "Only standard HTTP and HTTPS sitemap URLs are supported.",
+    };
+  }
+
+  let parsed: URL;
+  try {
+    const withProto = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+    parsed = new URL(withProto);
+  } catch {
+    return {
+      isValid: false,
+      error:
+        "Please enter a valid sitemap URL (e.g. https://competitor.com/sitemap.xml)",
+    };
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return {
+      isValid: false,
+      error: "Only HTTP and HTTPS protocols are supported for sitemaps.",
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+  if (!host || !host.includes(".")) {
+    return {
+      isValid: false,
+      error: "Please enter a valid domain name for the sitemap.",
+    };
+  }
+
+  // SSRF Protection: Reject internal IPs, loopbacks, link-local, and cloud metadata endpoints
+  if (isPrivateOrInternalHost(host)) {
+    return {
+      isValid: false,
+      error:
+        "Private networks, loopback addresses, and cloud metadata endpoints cannot be accessed.",
+    };
+  }
+
+  // Rejects dangerous executable binaries and arbitrary non-sitemap media files
+  const pathname = parsed.pathname.toLowerCase();
+  const lastDot = pathname.lastIndexOf(".");
+  if (lastDot !== -1 && lastDot > pathname.lastIndexOf("/")) {
+    const ext = pathname.slice(lastDot + 1);
+    const DANGEROUS_EXTENSIONS = new Set([
+      "exe",
+      "dmg",
+      "bin",
+      "sh",
+      "bat",
+      "cmd",
+      "js",
+      "mjs",
+      "ts",
+      "mp3",
+      "mp4",
+      "webm",
+      "avi",
+      "mov",
+      "zip",
+      "tar",
+      "rar",
+      "7z",
+      "png",
+      "jpg",
+      "jpeg",
+      "gif",
+      "webp",
+      "ico",
+      "svg",
+      "pdf",
+      "docx",
+      "xlsx",
+    ]);
+    if (DANGEROUS_EXTENSIONS.has(ext)) {
+      return {
+        isValid: false,
+        error: `Cannot use .${ext} files as sitemap. Please provide an XML or text sitemap URL.`,
+      };
+    }
+  }
+
+  return { isValid: true, normalizedUrl: parsed.toString() };
+}
+
+/**
  * Normalizes a page URL for canonical database storage and deduplication:
  * - Ensures https:// protocol
  * - Lowercases hostname and strips www.

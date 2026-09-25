@@ -4,12 +4,12 @@ import {
   enrollDomainForUser,
   enrollMultipleDomainsForUser,
 } from "@/lib/services/domain";
-import { validateCandidateUrl } from "@/lib/utils/canonicalize";
+import { validateSitemapUrl } from "@/lib/utils/canonicalize";
 
 function validateSitemapInput(sitemapUrl?: string): string | undefined {
   if (!sitemapUrl || typeof sitemapUrl !== "string" || !sitemapUrl.trim())
     return undefined;
-  const validation = validateCandidateUrl(sitemapUrl);
+  const validation = validateSitemapUrl(sitemapUrl);
   if (!validation.isValid) {
     throw new Error(`Invalid sitemap URL: ${validation.error}`);
   }
