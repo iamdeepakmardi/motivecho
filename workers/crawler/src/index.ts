@@ -206,7 +206,7 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
   }
 
   // 5. Send results to Next.js Vercel internal API callback
-  const callbackUrl = `${env.API_BASE_URL || "https://motivecho.com"}/api/internal/crawler/callback`;
+  const callbackUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/callback`;
   try {
     const res = await fetch(callbackUrl, {
       method: "POST",
@@ -336,7 +336,7 @@ export default {
 
   async scheduled(event: any, env: Env, ctx: any) {
     console.log("[Crawler Scheduler] Running hourly cron crawl trigger");
-    const jobsUrl = `${env.API_BASE_URL || "https://motivecho.com"}/api/internal/crawler/jobs`;
+    const jobsUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/jobs`;
 
     try {
       const res = await fetch(jobsUrl, {

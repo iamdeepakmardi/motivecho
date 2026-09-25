@@ -31,6 +31,6 @@ dead_letter_queue = "crawl-jobs-dlq"
 
 [vars]
 ENVIRONMENT = "production"
-API_BASE_URL = "https://motivecho.com"
+API_BASE_URL = "https://www.motivecho.com"
 # SUPABASE_URL should be configured as a secret via `wrangler secret put SUPABASE_URL`
 SUPABASE_STORAGE_BUCKET = "competitor-snapshots"
