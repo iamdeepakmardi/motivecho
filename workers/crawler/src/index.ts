@@ -50,7 +50,7 @@ async function runGeminiMotiveAnalysis(
   removedLines: string[],
   env: Env,
 ) {
-  if (!env.GEMINI_API_KEY) return null;
+  if (!env.GROQ_API_KEY && !env.GEMINI_API_KEY) return null;
 
   try {
     const prompt = `You are a competitive intelligence analyst. Analyze this change on ${job.domainName} (${job.canonicalDomain}).
@@ -76,35 +76,84 @@ Evaluate:
 Return JSON only (no markdown):
 {"isMeaningfulChange":true,"relevanceScore":85,"relevanceReason":"Clear explanation","title":"Short headline","type":"pricing|product|messaging|content","impact":"low|medium|high","threatScore":85,"motiveDecoded":"Unfiltered strategic analysis of WHY the competitor made this move","salesCounterScript":"When prospect mentions this change, respond: \\"...specific talking points exposing competitor weaknesses or hidden trade-offs...\\"","counterMove":"Actionable counter-move for product & marketing leadership","aiExplanation":"Clear explanation","whyItMatters":"Strategic importance","competitiveImplication":"Impact on competition","recommendedAction":"Suggested counter-action","riskScoreDelta":5}`;
 
-    const geminiModel = env.GEMINI_MODEL || "gemini-3.6-flash";
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${env.GEMINI_API_KEY}`,
-      {
+    if (env.GROQ_API_KEY) {
+      const groqModel = env.GROQ_MODEL || "openai/gpt-oss-20b";
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${env.GROQ_API_KEY}`,
+        },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" },
+          model: groqModel,
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a competitive intelligence analyst. Always respond strictly in valid JSON.",
+            },
+            {
+              role: "user",
+              content: prompt,
+            },
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.2,
         }),
         signal: AbortSignal.timeout(20000),
-      },
-    );
+      });
 
-    if (!res.ok) return null;
-    const json = (await res.json()) as any;
-    const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) return null;
+      if (!res.ok) {
+        console.warn(`[Crawler] Groq API error (${res.status}):`, await res.text());
+        return null;
+      }
+      const json = (await res.json()) as any;
+      const text = json.choices?.[0]?.message?.content;
+      if (!text) return null;
 
-    let cleaned = text.trim();
-    if (cleaned.startsWith("```")) {
-      cleaned = cleaned
-        .replace(/^```(?:json)?\n?/, "")
-        .replace(/\n?```$/, "")
-        .trim();
+      let cleaned = text.trim();
+      if (cleaned.startsWith("```")) {
+        cleaned = cleaned
+          .replace(/^```(?:json)?\n?/, "")
+          .replace(/\n?```$/, "")
+          .trim();
+      }
+      return JSON.parse(cleaned);
     }
-    return JSON.parse(cleaned);
+
+    if (env.GEMINI_API_KEY) {
+      const geminiModel = env.GEMINI_MODEL || "gemini-2.5-flash";
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${env.GEMINI_API_KEY}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+          signal: AbortSignal.timeout(20000),
+        },
+      );
+
+      if (!res.ok) return null;
+      const json = (await res.json()) as any;
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) return null;
+
+      let cleaned = text.trim();
+      if (cleaned.startsWith("```")) {
+        cleaned = cleaned
+          .replace(/^```(?:json)?\n?/, "")
+          .replace(/\n?```$/, "")
+          .trim();
+      }
+      return JSON.parse(cleaned);
+    }
+
+    return null;
   } catch (err) {
-    console.warn("[Crawler] Gemini analysis notice:", err);
+    console.warn("[Crawler] AI motive analysis notice:", err);
     return null;
   }
 }

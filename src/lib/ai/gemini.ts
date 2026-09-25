@@ -1,52 +1,29 @@
-/**
- * Google Gemini 2.0 Flash Motive Analysis & Strategic Intelligence.
- * Ported directly from legacy/workers/crawler/src/index.ts (lines 480-506).
- *
- * Calls Gemini with structured JSON output schema to decode the motive behind
- * competitor website changes and produce sales battlecard counter-scripts.
- */
+import {
+  analyzeChangeMotiveWithGroq,
+  type AnalyzeDiffParams,
+  type MotiveAnalysisResult,
+} from "./groq";
 
-export interface AnalyzeDiffParams {
-  competitorName: string;
-  domain: string;
-  url: string;
-  pageType: string;
-  addedLines: string[];
-  removedLines: string[];
-  relevancePrompt?: string;
-}
-
-export interface MotiveAnalysisResult {
-  isMeaningfulChange: boolean;
-  relevanceScore?: number;
-  relevanceReason?: string;
-  title: string;
-  type: "pricing" | "product" | "messaging" | "content";
-  impact: "low" | "medium" | "high";
-  threatScore: number;
-  motiveDecoded: string;
-  salesCounterScript: string;
-  counterMove: string;
-  aiExplanation: string;
-  whyItMatters: string;
-  competitiveImplication: string;
-  recommendedAction: string;
-  riskScoreDelta: number;
-}
+export type { AnalyzeDiffParams, MotiveAnalysisResult };
 
 export async function analyzeChangeMotive(
   params: AnalyzeDiffParams,
 ): Promise<MotiveAnalysisResult> {
+  const groqApiKey = process.env.GROQ_API_KEY;
+  if (groqApiKey) {
+    return analyzeChangeMotiveWithGroq(params, groqApiKey);
+  }
+
   const apiKey =
     process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY;
 
   if (!apiKey) {
     throw new Error(
-      "GEMINI_API_KEY is not configured. Motive decoding requires a valid Google Gemini API key.",
+      "GROQ_API_KEY (or GEMINI_API_KEY) is not configured. Motive decoding requires a valid AI API key.",
     );
   }
 
-  const model = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
   const prompt = `You are a competitive intelligence analyst. Analyze this change on ${params.competitorName} (${params.domain}).
 Page: ${params.url} (${params.pageType})

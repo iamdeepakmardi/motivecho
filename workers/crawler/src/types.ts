@@ -3,6 +3,8 @@ export interface Env {
   CRAWL_QUEUE?: { send: (msg: CrawlJobMessage) => Promise<void> };
 
   // Environment variables
+  GROQ_API_KEY?: string;
+  GROQ_MODEL?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   API_BASE_URL?: string; // e.g. "https://motivecho.com"
