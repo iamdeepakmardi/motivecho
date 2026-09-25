@@ -34,7 +34,7 @@ import {
 
 export type BillingInterval = "month" | "year";
 
-/** Monthly plan: $50 list → 15% off = $42/mo */
+/** Monthly plan: $49/mo */
 export const PRO_PLAN_MONTHLY = {
   productId:
     process.env.NEXT_PUBLIC_DODO_PRODUCT_ID_MONTHLY ||
@@ -43,24 +43,24 @@ export const PRO_PLAN_MONTHLY = {
     process.env.DODO_PAYMENTS_PRODUCT_ID ||
     "pdt_0NoIw1FwgmDSydB1jGXpw",
   name: "Pro Intelligence — Monthly",
-  priceUsd: 42,
+  priceUsd: 49,
   billingInterval: "month" as BillingInterval,
   savingsPercent: 0,
-  label: "$42 / month",
+  label: "$49 / month",
 };
 
-/** Yearly plan: $600 list → 15% off = $510/yr = $42.50/mo */
+/** Yearly plan: $490/yr ($40.83/mo — 2 months free) */
 export const PRO_PLAN_YEARLY = {
   productId:
     process.env.NEXT_PUBLIC_DODO_PRODUCT_ID_YEARLY ||
     process.env.DODO_PAYMENTS_PRODUCT_ID_YEARLY ||
     "pdt_0NoIw1pjTWlD4YlJqEJFJ",
   name: "Pro Intelligence — Yearly",
-  priceUsd: 510,
-  pricePerMonthUsd: 42.5,
+  priceUsd: 490,
+  pricePerMonthUsd: 40.83,
   billingInterval: "year" as BillingInterval,
-  savingsPercent: 15,
-  label: "$510 / year",
+  savingsPercent: 17,
+  label: "$490 / year",
 };
 
 /** Legacy alias — defaults to monthly for backward compatibility */
@@ -97,7 +97,7 @@ export interface CreateCheckoutSessionParams {
 
 /**
  * Creates a Dodo Payments Hosted Checkout Session.
- * Supports monthly ($42/mo) and yearly ($510/yr) billing intervals.
+ * Supports monthly ($49/mo) and yearly ($490/yr) billing intervals.
  */
 export async function createProCheckoutSession({
   userId,

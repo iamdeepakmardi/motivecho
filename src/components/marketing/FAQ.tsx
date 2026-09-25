@@ -16,12 +16,12 @@ export function FAQ() {
       a: "Our crawler runs in isolated Cloudflare Workers with Puppeteer and headless browser rendering. It emulates realistic user agents, viewport settling, and stealth webdriver scripts to reliably render complex single-page apps (SPAs), Cloudflare Turnstile barriers, and modern React interfaces without getting blocked.",
     },
     {
-      q: "What is Instant Vault Backfill?",
-      a: "When you add a competitor that is already being monitored in our collective radar network, you don't start from zero. You immediately unlock months of historical visual snapshots, normalized DOM trees, and verified pricing pivots from our shared Radar Vault in under 60 seconds.",
-    },
-    {
       q: "Can I receive alerts in Slack or Discord?",
       a: "Yes. In your settings, simply paste your incoming Slack or Discord webhook URL. High-impact updates and sales battlecards will be posted directly to your team channel with severity badges and direct counter-scripts.",
+    },
+    {
+      q: "Is there really a free plan?",
+      a: "Yes! Motivecho offers a 100% free plan with zero credit card required. You can track up to 5 competitors with 5 surfaces each (25 surfaces total), receive daily automated crawls, and access full Google Gemini AI motive decoding and sales battlecards.",
     },
     {
       q: "Can I cancel or change my plan anytime?",

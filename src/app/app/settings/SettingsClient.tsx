@@ -381,10 +381,10 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
             <div className="flex items-baseline justify-between">
               <div>
                 <p className="font-display font-bold text-lg text-neutral-900">
-                  $42 / month
+                  $49 / month
                 </p>
                 <p className="text-xs text-neutral-600 mt-0.5">
-                  Up to 20 competitors, 10 active surfaces per competitor, and
+                  Up to 20 competitors, 5 active surfaces per competitor, and
                   hourly automated crawls.
                 </p>
               </div>
@@ -403,7 +403,7 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
               </li>
               <li className="flex items-center gap-1.5">
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>10 active surfaces per competitor</span>
+                <span>5 active surfaces per competitor</span>
               </li>
               <li className="flex items-center gap-1.5">
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -435,7 +435,7 @@ export function SettingsClient({ user, authInfo }: SettingsProps) {
                 </>
               ) : (
                 <>
-                  <span>Subscribe to Pro ($42/mo)</span>
+                  <span>Subscribe to Pro ($49/mo)</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </>
               )}

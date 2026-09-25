@@ -32,17 +32,10 @@ export function Comparison() {
       highlight: false,
     },
     {
-      capability: "Radar Vault Instant Backfill",
-      generic: "Zero historical data (cold start from day 1)",
-      enterprise: "Lengthy multi-month onboarding",
-      motivecho: "Retroactive historical diffs unlocked immediately",
-      highlight: true,
-    },
-    {
       capability: "Pricing & Commitment",
       generic: "$10 – $50/mo for basic page pings",
       enterprise: "$15,000+ / year with mandatory annual contracts",
-      motivecho: "From $42 / month &bull; Yearly at $510 &bull; Cancel anytime",
+      motivecho: "Free forever ($0) &bull; Pro at $49/mo &bull; Cancel anytime",
       highlight: true,
     },
   ];
@@ -70,7 +63,7 @@ export function Comparison() {
           <p className="mt-4 text-base sm:text-lg text-neutral-400 leading-relaxed">
             Generic website watchers overwhelm you with noisy alerts. Enterprise
             platforms cost $15k+/year and require full-time admins. Motivecho
-            gives growing software teams instant strategic clarity for $42/mo.
+            gives growing software teams instant strategic clarity for $49/mo.
           </p>
         </div>
 

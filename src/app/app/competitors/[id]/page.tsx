@@ -45,8 +45,12 @@ export default async function CompetitorDetailPage({
     maxSurfacesAllowed,
   } = surfacesDetail;
 
+  const activePageIds = activePages.map((p) => p.id);
   const changes = await prisma.change.findMany({
-    where: { domainId },
+    where: {
+      domainId,
+      ...(activePageIds.length > 0 ? { pageId: { in: activePageIds } } : {}),
+    },
     orderBy: { detectedAt: "desc" },
     take: 20,
     include: {

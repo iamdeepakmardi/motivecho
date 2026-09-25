@@ -24,6 +24,7 @@ model User {
   updatedAt            DateTime        @updatedAt
 
   trackedDomains       TrackedDomain[]
+  trackedPages         TrackedPage[]
   analyses             UserAnalysis[]
 }
 
@@ -42,6 +43,7 @@ model Domain {
   pages           Page[]
   changes         Change[]
   trackedBy       TrackedDomain[]
+  trackedPages    TrackedPage[]
 
   @@index([canonicalDomain])
   @@index([crawlStatus])
@@ -61,6 +63,7 @@ model Page {
 
   snapshots       Snapshot[]
   changes         Change[]
+  trackedPages    TrackedPage[]
 
   @@unique([domainId, url])
   @@index([domainId])
@@ -123,9 +126,29 @@ model TrackedDomain {
   addedAt             DateTime     @default(now())
   removedAt           DateTime?    // Soft untrack
 
+  trackedPages        TrackedPage[]
+
   @@unique([userId, domainId])
   @@index([userId, removedAt])
   @@index([domainId, removedAt])
+}
+
+model TrackedPage {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domainId        String
+  domain          Domain        @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  pageId          String
+  page            Page          @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  trackedDomainId String
+  trackedDomain   TrackedDomain @relation(fields: [trackedDomainId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now())
+
+  @@unique([userId, pageId])
+  @@index([userId, domainId])
+  @@index([pageId])
+  @@index([trackedDomainId])
 }
 
 model UserAnalysis {

@@ -1,16 +1,18 @@
 /**
  * Motivecho Plan Quotas & Crawler Priorities
- * Pro Plan: $42/mo (monthly) | $510/yr (annual, 15% off)
+ * Pro Plan: $49/mo (monthly) | $490/yr (annual, 2 months free)
  */
 
 export const MAX_COMPETITORS_PER_ACCOUNT = 20;
-export const MAX_SURFACES_PER_COMPETITOR = 10;
+export const MAX_COMPETITORS_FREE = 5;
+export const MAX_COMPETITORS_PRO = 20;
+export const MAX_SURFACES_PER_COMPETITOR = 5;
 
 /**
  * Crawl Frequencies (in minutes):
- * - Hourly (60 min): High-intent hubs where competitors push pricing changes, changelog releases, or homepage repositioning.
- * - 6-Hourly (360 min): Secondary commercial surfaces (features, security, compare, leaves).
- * - Daily (1440 min): Unmetered Radar Vault catalog pages.
+ * - Hourly (60 min): High-intent hubs for Pro subscribers.
+ * - 6-Hourly (360 min): Secondary commercial surfaces for Pro subscribers.
+ * - Daily (1440 min): Default crawl frequency for all free tier surfaces and catalog pages.
  */
 export const CRAWL_FREQUENCY = {
   HOURLY: 60,
@@ -18,7 +20,7 @@ export const CRAWL_FREQUENCY = {
   DAILY: 1440,
 } as const;
 
-export const DEFAULT_CRAWL_FREQUENCY_MINUTES = CRAWL_FREQUENCY.HOURLY; // Backwards-compatible fallback
+export const DEFAULT_CRAWL_FREQUENCY_MINUTES = CRAWL_FREQUENCY.DAILY;
 
 export const HUB_PAGE_TYPES = new Set([
   "pricing",
@@ -30,14 +32,20 @@ export const HUB_PAGE_TYPES = new Set([
 
 /**
  * Returns the crawl frequency in minutes for an active surface:
- * Hubs (pricing, changelog, homepage, custom) -> 60 min (Hourly)
- * Secondary surfaces (features, security, compare, leaves) -> 360 min (Every 6 hours)
+ * - Free tier: 1440 min (Daily), eliminating 429 rate limit pressure
+ * - Pro tier: 60 min (Hourly) for hubs, 360 min (6-Hourly) for secondary surfaces
  */
-export function getActiveSurfaceCrawlFrequency(pageType: string): number {
-  if (HUB_PAGE_TYPES.has(pageType)) {
-    return CRAWL_FREQUENCY.HOURLY;
+export function getActiveSurfaceCrawlFrequency(
+  pageType?: string,
+  isPro: boolean = false,
+): number {
+  if (isPro) {
+    if (pageType && HUB_PAGE_TYPES.has(pageType)) {
+      return CRAWL_FREQUENCY.HOURLY;
+    }
+    return CRAWL_FREQUENCY.SIX_HOURLY;
   }
-  return CRAWL_FREQUENCY.SIX_HOURLY;
+  return CRAWL_FREQUENCY.DAILY;
 }
 
 /**

@@ -167,16 +167,27 @@ export function inferPageCategory(pathname: string): {
     };
   }
 
-  if (/pricing|plans|pricing-enterprise|rates/i.test(p)) {
+  // 1. Inspect leaf paths (/changelog/*, /releases/*, /whats-new/*, /updates/*, /blog/*, /posts/*) first
+  // and mark isRecommended: false to eliminate false-positive recommendations (e.g. /changelog/lower-pricing-for-log-drains)
+  if (/(?:^|\/)(?:changelog|releases|whats-new|updates)\/.+/i.test(p)) {
     return {
-      pageType: "pricing",
-      label: "Pricing & Plans",
-      priority: 98,
-      isRecommended: true,
+      pageType: "changelog_leaf",
+      label: "Changelog Entry",
+      priority: 35,
+      isRecommended: false,
     };
   }
 
-  // Exact changelog hubs vs individual leaf entries
+  if (/(?:^|\/)(?:blog|posts|news|articles)\/.+/i.test(p)) {
+    return {
+      pageType: "content",
+      label: "Web Surface",
+      priority: 30,
+      isRecommended: false,
+    };
+  }
+
+  // 2. Exact changelog hubs vs individual leaf entries
   const isChangelogHub =
     p === "/changelog" ||
     p === "/releases" ||
@@ -188,6 +199,16 @@ export function inferPageCategory(pathname: string): {
       pageType: "changelog_hub",
       label: "Product Changelog",
       priority: 95,
+      isRecommended: true,
+    };
+  }
+
+  // 3. Tightened pricing regex
+  if (/(?:^|\/)(pricing|plans|rates)(?:[\/-]enterprise)?(?:\/|$)/i.test(p)) {
+    return {
+      pageType: "pricing",
+      label: "Pricing & Plans",
+      priority: 98,
       isRecommended: true,
     };
   }

@@ -122,7 +122,10 @@ export async function POST(request: Request) {
         );
       }
 
-      const normalizedUrl = normalizePageUrl(url, fetchedDomain.canonicalDomain);
+      const normalizedUrl = normalizePageUrl(
+        url,
+        fetchedDomain.canonicalDomain,
+      );
 
       const page = await prisma.page.findUnique({
         where: { domainId_url: { domainId, url: normalizedUrl } },
@@ -492,11 +495,15 @@ export async function POST(request: Request) {
             },
           });
 
-          activeTrackers = await tx.trackedDomain.findMany({
-            where: { domainId, removedAt: null },
+          activeTrackers = await tx.trackedPage.findMany({
+            where: {
+              pageId: resolvedPageId,
+              trackedDomain: { removedAt: null },
+            },
             include: {
               domain: true,
               user: true,
+              trackedDomain: true,
             },
           });
 
@@ -553,7 +560,10 @@ export async function POST(request: Request) {
       const changeUrl = `${appBaseUrl}/app/changes/${createdChange.id}`;
 
       for (const tracker of activeTrackers) {
-        const trackerThreshold = tracker.relevanceThreshold ?? 70;
+        const trackerThreshold =
+          tracker.trackedDomain?.relevanceThreshold ??
+          tracker.relevanceThreshold ??
+          70;
         const qualifiesForAlert =
           !isSilent && relevanceScore >= trackerThreshold;
 
@@ -569,7 +579,8 @@ export async function POST(request: Request) {
           await sendHighImpactAlertEmail({
             to: tracker.user.email,
             competitorName: tracker.domain?.name || canonicalDomain,
-            competitorDomain: tracker.domain?.canonicalDomain || canonicalDomain,
+            competitorDomain:
+              tracker.domain?.canonicalDomain || canonicalDomain,
             changeTitle: createdChange.title,
             changeType: createdChange.category,
             impact: createdChange.impact,

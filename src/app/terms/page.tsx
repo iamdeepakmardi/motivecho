@@ -61,16 +61,16 @@ export default function TermsOfServicePage() {
               <p className="mt-2">
                 The Service is offered under a single subscription plan (
                 <strong>Pro Intelligence</strong>). Available billing options:
-                <strong>$42 USD per month</strong> (monthly billing) or{" "}
-                <strong>$510 USD per year</strong> (annual billing, saving 15%),
-                which grants:
+                <strong>$49 USD per month</strong> (monthly billing) or{" "}
+                <strong>$490 USD per year</strong> (annual billing, 2 months
+                free), which grants:
               </p>
               <ul className="list-disc pl-5 space-y-1.5 mt-2">
                 <li>
                   Monitoring for up to twenty (20) simultaneous competitors.
                 </li>
                 <li>
-                  Up to ten (10) active monitored surfaces per competitor.
+                  Up to five (5) active monitored surfaces per competitor.
                 </li>
                 <li>
                   Hourly automated crawls for high-priority commercial hubs
@@ -79,7 +79,9 @@ export default function TermsOfServicePage() {
                 <li>
                   Google Gemini AI motive decoding and sales counter-scripts.
                 </li>
-                <li>Access to historical snapshots in the Radar Vault.</li>
+                <li>
+                  Access to historical snapshots and visual diff archives.
+                </li>
                 <li>
                   Real-time Slack, Discord, and email notification alerts.
                 </li>
@@ -103,8 +105,8 @@ export default function TermsOfServicePage() {
               <p className="mt-2">
                 <strong className="text-neutral-900">Recurring Billing:</strong>{" "}
                 Subscriptions automatically renew at the end of each billing
-                cycle at the original price ($42 USD/month for monthly
-                subscribers, $510 USD/year for annual subscribers) unless
+                cycle at the original price ($49 USD/month for monthly
+                subscribers, $490 USD/year for annual subscribers) unless
                 canceled prior to the end of the current billing cycle.
               </p>
               <p className="mt-2">

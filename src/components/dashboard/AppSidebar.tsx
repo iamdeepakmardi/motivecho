@@ -55,11 +55,6 @@ export function AppSidebar({
       icon: Flame,
     },
     {
-      name: "Radar Vault",
-      href: "/app/vault",
-      icon: Globe,
-    },
-    {
       name: "Settings & Alerts",
       href: "/app/settings",
       icon: Settings,

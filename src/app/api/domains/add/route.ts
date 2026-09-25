@@ -6,6 +6,12 @@ import {
 } from "@/lib/services/domain";
 import { validateSitemapUrl } from "@/lib/utils/canonicalize";
 
+import { prisma } from "@/lib/prisma";
+import {
+  MAX_COMPETITORS_FREE,
+  MAX_COMPETITORS_PRO,
+} from "@/lib/constants/quotas";
+
 function validateSitemapInput(sitemapUrl?: string): string | undefined {
   if (!sitemapUrl || typeof sitemapUrl !== "string" || !sitemapUrl.trim())
     return undefined;
@@ -23,16 +29,8 @@ export async function POST(request: Request) {
   }
 
   const profile = await getUserProfile(user.id, user.email);
-  if (profile?.subscriptionStatus !== "active") {
-    return NextResponse.json(
-      {
-        error:
-          "Active subscription required. Please subscribe to Pro to track competitors.",
-        code: "SUBSCRIPTION_REQUIRED",
-      },
-      { status: 403 },
-    );
-  }
+  const isPro = profile?.subscriptionStatus === "active";
+  const maxCompetitors = isPro ? MAX_COMPETITORS_PRO : MAX_COMPETITORS_FREE;
 
   try {
     const body = await request.json();
@@ -46,8 +44,24 @@ export async function POST(request: Request) {
       sitemapUrl,
     } = body;
 
+    // Check active competitor count for quotas
+    const activeTrackedCount = await prisma.trackedDomain.count({
+      where: { userId: user.id, removedAt: null },
+    });
+
     // Handle batch enrollment (e.g. from onboarding wizard)
     if (Array.isArray(domains) && domains.length > 0) {
+      if (activeTrackedCount + domains.length > maxCompetitors) {
+        return NextResponse.json(
+          {
+            error: isPro
+              ? `Competitor limit exceeded. You can track up to ${maxCompetitors} competitors.`
+              : `Free plan limit reached (${activeTrackedCount}/${maxCompetitors} competitors). Upgrade to Pro to track up to 20 competitors.`,
+            code: isPro ? "QUOTA_EXCEEDED" : "UPGRADE_REQUIRED",
+          },
+          { status: 403 },
+        );
+      }
       const items = domains.map((d: any) => ({
         rawDomain: d.domain || d.rawDomain,
         pageTypes:
@@ -80,6 +94,39 @@ export async function POST(request: Request) {
         { error: "Domain or URL is required" },
         { status: 400 },
       );
+    }
+
+    if (activeTrackedCount >= maxCompetitors) {
+      // Check if domain is already being actively tracked by user (in which case it's an update, not a new competitor)
+      const cleanInput = domain
+        .toLowerCase()
+        .trim()
+        .replace(/^(https?:\/\/)?(www\.)?/, "")
+        .split("/")[0]
+        .split("?")[0]
+        .split("#")[0];
+
+      const existingTracked = await prisma.trackedDomain.findFirst({
+        where: {
+          userId: user.id,
+          removedAt: null,
+          domain: {
+            canonicalDomain: cleanInput,
+          },
+        },
+      });
+
+      if (!existingTracked) {
+        return NextResponse.json(
+          {
+            error: isPro
+              ? `Competitor limit reached (${activeTrackedCount}/${maxCompetitors} competitors).`
+              : `Free plan limit reached (${activeTrackedCount}/${maxCompetitors} competitors). Upgrade to Pro to track up to 20 competitors.`,
+            code: isPro ? "QUOTA_EXCEEDED" : "UPGRADE_REQUIRED",
+          },
+          { status: 403 },
+        );
+      }
     }
 
     const result = await enrollDomainForUser({

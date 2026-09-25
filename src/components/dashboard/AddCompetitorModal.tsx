@@ -20,6 +20,7 @@ import {
   validateCandidateUrl,
   normalizePageUrl,
 } from "@/lib/utils/canonicalize";
+import { MAX_SURFACES_PER_COMPETITOR } from "@/lib/constants/quotas";
 
 interface DiscoveredPage {
   url: string;
@@ -97,18 +98,25 @@ export function AddCompetitorModal({
 
       setDiscoveryData(data);
 
-      // Pre-select recommended pages by default
+      // Pre-select recommended pages by default, capped at MAX_SURFACES_PER_COMPETITOR (5)
+      const sortedPages = [...(data.pages as DiscoveredPage[])].sort((a, b) => {
+        if (a.isRecommended && !b.isRecommended) return -1;
+        if (!a.isRecommended && b.isRecommended) return 1;
+        return (b.priority || 0) - (a.priority || 0);
+      });
+
       const defaultSelected = new Set<string>();
-      for (const page of data.pages as DiscoveredPage[]) {
+      for (const page of sortedPages) {
+        if (defaultSelected.size >= MAX_SURFACES_PER_COMPETITOR) break;
         if (page.isRecommended) {
           defaultSelected.add(page.url);
         }
       }
 
-      // If none was recommended, select at least the first 3
-      if (defaultSelected.size === 0 && data.pages.length > 0) {
-        data.pages
-          .slice(0, 3)
+      // If none was recommended, select at least the first up to 5
+      if (defaultSelected.size === 0 && sortedPages.length > 0) {
+        sortedPages
+          .slice(0, MAX_SURFACES_PER_COMPETITOR)
           .forEach((p: DiscoveredPage) => defaultSelected.add(p.url));
       }
 
@@ -121,30 +129,42 @@ export function AddCompetitorModal({
     }
   };
 
-  // Toggle page selection in checklist
+  // Toggle page selection in checklist with 5 surfaces cap
   const togglePageSelection = (url: string) => {
     setSelectedUrls((prev) => {
       const next = new Set(prev);
       if (next.has(url)) {
         next.delete(url);
       } else {
+        if (next.size >= MAX_SURFACES_PER_COMPETITOR) {
+          toast.error(
+            `Free tier includes up to ${MAX_SURFACES_PER_COMPETITOR} surfaces per competitor`,
+          );
+          return prev;
+        }
         next.add(url);
       }
       return next;
     });
   };
 
-  const handleSelectAll = () => {
+  const handleSelectTop5 = () => {
     if (!discoveryData) return;
-    const all = new Set(discoveryData.pages.map((p) => p.url));
-    setSelectedUrls(all);
-  };
-
-  const handleSelectRecommended = () => {
-    if (!discoveryData) return;
-    const rec = new Set(
-      discoveryData.pages.filter((p) => p.isRecommended).map((p) => p.url),
-    );
+    const sorted = [...discoveryData.pages].sort((a, b) => {
+      if (a.isRecommended && !b.isRecommended) return -1;
+      if (!a.isRecommended && b.isRecommended) return 1;
+      return (b.priority || 0) - (a.priority || 0);
+    });
+    const rec = new Set<string>();
+    for (const p of sorted) {
+      if (rec.size >= MAX_SURFACES_PER_COMPETITOR) break;
+      if (p.isRecommended) rec.add(p.url);
+    }
+    if (rec.size === 0) {
+      sorted
+        .slice(0, MAX_SURFACES_PER_COMPETITOR)
+        .forEach((p) => rec.add(p.url));
+    }
     setSelectedUrls(rec);
   };
 
@@ -178,7 +198,10 @@ export function AddCompetitorModal({
       return;
     }
 
-    const normalizedUrl = normalizePageUrl(newUrl, discoveryData.canonicalDomain);
+    const normalizedUrl = normalizePageUrl(
+      newUrl,
+      discoveryData.canonicalDomain,
+    );
 
     if (!discoveryData.pages.some((p) => p.url === normalizedUrl)) {
       const newPage: DiscoveredPage = {
@@ -411,33 +434,29 @@ export function AddCompetitorModal({
 
             {/* Checklist Controls */}
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-neutral-800 uppercase tracking-wider">
-                Select Pages to Monitor ({selectedUrls.size}/
-                {discoveryData.pages.length})
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-neutral-800 uppercase tracking-wider">
+                  Select Surfaces
+                </span>
+                <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                  {selectedUrls.size} / {MAX_SURFACES_PER_COMPETITOR} selected
+                </span>
+              </div>
               <div className="flex items-center gap-2 text-xs font-medium text-neutral-500">
                 <button
                   type="button"
-                  onClick={handleSelectRecommended}
-                  className="hover:text-neutral-900 transition-colors"
+                  onClick={handleSelectTop5}
+                  className="hover:text-neutral-900 transition-colors cursor-pointer"
                 >
-                  Recommended
-                </button>
-                <span>&bull;</span>
-                <button
-                  type="button"
-                  onClick={handleSelectAll}
-                  className="hover:text-neutral-900 transition-colors"
-                >
-                  All
+                  Select Top 5 Recommended
                 </button>
                 <span>&bull;</span>
                 <button
                   type="button"
                   onClick={handleClearSelection}
-                  className="hover:text-neutral-900 transition-colors"
+                  className="hover:text-neutral-900 transition-colors cursor-pointer"
                 >
-                  None
+                  Clear
                 </button>
               </div>
             </div>
@@ -446,10 +465,23 @@ export function AddCompetitorModal({
             <div className="rounded-xl border border-neutral-200 divide-y divide-neutral-100 max-h-64 overflow-y-auto">
               {discoveryData.pages.map((page) => {
                 const isSelected = selectedUrls.has(page.url);
+                const isCapped =
+                  !isSelected &&
+                  selectedUrls.size >= MAX_SURFACES_PER_COMPETITOR;
+
                 return (
                   <label
                     key={page.url}
-                    className={`flex items-center justify-between p-3 cursor-pointer transition-colors ${
+                    title={
+                      isCapped
+                        ? "Free tier includes up to 5 surfaces per competitor"
+                        : undefined
+                    }
+                    className={`flex items-center justify-between p-3 transition-colors ${
+                      isCapped
+                        ? "opacity-50 cursor-not-allowed bg-neutral-50/20"
+                        : "cursor-pointer"
+                    } ${
                       isSelected ? "bg-neutral-50/80" : "hover:bg-neutral-50/40"
                     }`}
                   >
@@ -457,8 +489,11 @@ export function AddCompetitorModal({
                       <input
                         type="checkbox"
                         checked={isSelected}
+                        disabled={isCapped}
                         onChange={() => togglePageSelection(page.url)}
-                        className="h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900 cursor-pointer"
+                        className={`h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900 ${
+                          isCapped ? "cursor-not-allowed" : "cursor-pointer"
+                        }`}
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">

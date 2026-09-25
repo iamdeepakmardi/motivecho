@@ -21,6 +21,13 @@ vi.mock("@/lib/prisma", () => ({
       count: vi.fn(),
       update: vi.fn(),
     },
+    trackedPage: {
+      count: vi.fn(),
+      upsert: vi.fn(),
+      findMany: vi.fn(),
+      deleteMany: vi.fn(),
+      findUnique: vi.fn(),
+    },
     trackedDomain: {
       findMany: vi.fn(),
       findUnique: vi.fn(),
@@ -38,7 +45,7 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
   });
 
   describe("promoteVaultPageToMonitored (Quota Enforcement)", () => {
-    it("rejects promotion if competitor has reached the 10-surface quota", async () => {
+    it("rejects promotion if competitor has reached the 5-surface quota", async () => {
       // Setup page belonging to tracked competitor
       vi.mocked(prisma.page.findUnique).mockResolvedValue({
         id: "page-new",
@@ -50,19 +57,19 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
           id: "domain-1",
           canonicalDomain: "linear.app",
           name: "Linear",
-          trackedBy: [{ userId: "user-1" }],
+          trackedBy: [{ id: "td-1", userId: "user-1" }],
         },
       } as any);
 
-      // Competitor already has 10 active surfaces (limit is 10)
-      vi.mocked(prisma.page.count).mockResolvedValue(
+      // Competitor already has 5 active surfaces (limit is 5)
+      vi.mocked(prisma.trackedPage.count).mockResolvedValue(
         MAX_SURFACES_PER_COMPETITOR,
       );
 
       await expect(
         promoteVaultPageToMonitored("page-new", "user-1"),
       ).rejects.toThrow(
-        `Surface quota reached (10/${MAX_SURFACES_PER_COMPETITOR}). You cannot monitor more than ${MAX_SURFACES_PER_COMPETITOR} active surfaces for this competitor.`,
+        `Surface quota reached (${MAX_SURFACES_PER_COMPETITOR}/${MAX_SURFACES_PER_COMPETITOR}). You cannot monitor more than ${MAX_SURFACES_PER_COMPETITOR} active surfaces for this competitor.`,
       );
 
       // Verify update was never called
@@ -80,12 +87,12 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
           id: "domain-1",
           canonicalDomain: "linear.app",
           name: "Linear",
-          trackedBy: [{ userId: "user-1" }],
+          trackedBy: [{ id: "td-1", userId: "user-1" }],
         },
       } as any);
 
       // 4 active surfaces currently monitored
-      vi.mocked(prisma.page.count).mockResolvedValue(4);
+      vi.mocked(prisma.trackedPage.count).mockResolvedValue(4);
 
       vi.mocked(prisma.page.update).mockResolvedValue({
         id: "page-pricing",
@@ -100,6 +107,7 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
       const result = await promoteVaultPageToMonitored(
         "page-pricing",
         "user-1",
+        true,
       );
 
       expect(result.success).toBe(true);
@@ -125,11 +133,11 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
           id: "domain-1",
           canonicalDomain: "linear.app",
           name: "Linear",
-          trackedBy: [{ userId: "user-1" }],
+          trackedBy: [{ id: "td-1", userId: "user-1" }],
         },
       } as any);
 
-      vi.mocked(prisma.page.count).mockResolvedValue(2);
+      vi.mocked(prisma.trackedPage.count).mockResolvedValue(2);
 
       vi.mocked(prisma.page.update).mockResolvedValue({
         id: "page-features",
@@ -144,6 +152,7 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
       const result = await promoteVaultPageToMonitored(
         "page-features",
         "user-1",
+        true,
       );
 
       expect(result.success).toBe(true);
@@ -196,6 +205,9 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
         },
       } as any);
 
+      vi.mocked(prisma.trackedPage.deleteMany).mockResolvedValue({ count: 1 } as any);
+      vi.mocked(prisma.trackedPage.count).mockResolvedValue(0);
+
       vi.mocked(prisma.page.update).mockResolvedValue({
         id: "page-features",
         domainId: "domain-1",
@@ -221,7 +233,7 @@ describe("Pages Service — Quotas, Priority Crawling & Vault Actions", () => {
         },
       });
       expect(result.message).toContain(
-        "Historical snapshots remain safely stored in the Vault",
+        "Historical snapshots remain safely stored",
       );
     });
   });

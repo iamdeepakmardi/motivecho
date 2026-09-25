@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { analyzeChangeMotive } from "@/lib/ai/gemini";
 
@@ -10,17 +10,6 @@ export async function POST(
   const user = await getAuthenticatedUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const profile = await getUserProfile(user.id, user.email);
-  if (profile?.subscriptionStatus !== "active") {
-    return NextResponse.json(
-      {
-        error: "Active subscription required to generate AI motive analysis.",
-        code: "SUBSCRIPTION_REQUIRED",
-      },
-      { status: 403 },
-    );
   }
 
   const { id: changeId } = await params;

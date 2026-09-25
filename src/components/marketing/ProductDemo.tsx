@@ -16,9 +16,7 @@ import {
 } from "lucide-react";
 
 export function ProductDemo() {
-  const [activeTab, setActiveTab] = useState<"detail" | "dashboard" | "vault">(
-    "detail",
-  );
+  const [activeTab, setActiveTab] = useState<"detail" | "dashboard">("detail");
   const [sliderPosition, setSliderPosition] = useState(50); // 0 to 100%
 
   return (
@@ -76,18 +74,6 @@ export function ProductDemo() {
             >
               <Layers className="h-4 w-4" />
               <span>Competitors Command Center</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab("vault")}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
-                activeTab === "vault"
-                  ? "bg-[#8655F6] text-white shadow-[0_0_20px_rgba(134,85,246,0.4)]"
-                  : "text-neutral-400 hover:text-white hover:bg-white/5"
-              }`}
-            >
-              <History className="h-4 w-4" />
-              <span>Radar Vault & Archive</span>
             </button>
           </div>
         </div>
@@ -496,106 +482,6 @@ export function ProductDemo() {
                   </tr>
                 </tbody>
               </table>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: Radar Vault Historical Archive */}
-        {activeTab === "vault" && (
-          <div className="glass-panel-elevated rounded-2xl border border-white/10 overflow-hidden shadow-2xl p-6 sm:p-8 animate-fade-in space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/10">
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#8655F6]/20 border border-[#8655F6]/40 text-xs font-mono text-[#C084FC] mb-2">
-                  <History className="h-3.5 w-3.5" />
-                  <span>SHARED COLLECTIVE INTELLIGENCE</span>
-                </div>
-                <h3 className="text-xl font-bold text-white">
-                  Radar Vault Instant Backfill
-                </h3>
-                <p className="text-xs sm:text-sm text-neutral-400 mt-1 max-w-xl">
-                  When you add a competitor already tracked in Motivecho&apos;s
-                  network, you don&apos;t wait for future crawls. You instantly
-                  unlock months of historical diffs, captured DOM trees, and
-                  pricing pivots.
-                </p>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-bold font-mono text-[#C084FC]">
-                  100% Retroactive
-                </div>
-                <div className="text-xs text-neutral-500">
-                  Zero cold-start delay
-                </div>
-              </div>
-            </div>
-
-            {/* Timeline Archive Demo */}
-            <div className="space-y-4">
-              <div className="text-xs font-mono text-neutral-400 uppercase tracking-wider">
-                Historical Snapshot Timeline &bull; stripe.com/pricing
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xl bg-[#8655F6]/15 border border-[#8655F6]/50 space-y-2">
-                  <div className="text-xs font-bold text-[#C084FC]">
-                    CURRENT VERSION
-                  </div>
-                  <div className="text-sm font-semibold text-white">
-                    Mandatory Floor ($29/mo)
-                  </div>
-                  <div className="text-[11px] text-neutral-400 font-mono">
-                    Today &bull; Verified
-                  </div>
-                  <span className="inline-block px-2 py-0.5 rounded bg-[#8655F6]/30 text-purple-200 text-[10px] font-bold">
-                    ACTIVE THREAT
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                  <div className="text-xs font-bold text-neutral-400">
-                    SNAPSHOT #18
-                  </div>
-                  <div className="text-sm font-semibold text-white">
-                    Pay-as-you-go terms
-                  </div>
-                  <div className="text-[11px] text-neutral-400 font-mono">
-                    1 month ago
-                  </div>
-                  <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-neutral-300 text-[10px] font-bold">
-                    ARCHIVED
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                  <div className="text-xs font-bold text-neutral-400">
-                    SNAPSHOT #12
-                  </div>
-                  <div className="text-sm font-semibold text-white">
-                    Radar fraud 5¢ fee added
-                  </div>
-                  <div className="text-[11px] text-neutral-400 font-mono">
-                    3 months ago
-                  </div>
-                  <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-neutral-300 text-[10px] font-bold">
-                    ARCHIVED
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                  <div className="text-xs font-bold text-neutral-400">
-                    SNAPSHOT #01
-                  </div>
-                  <div className="text-sm font-semibold text-white">
-                    Original flat 2.9% rate
-                  </div>
-                  <div className="text-[11px] text-neutral-400 font-mono">
-                    6 months ago
-                  </div>
-                  <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-neutral-300 text-[10px] font-bold">
-                    RADAR SEED
-                  </span>
-                </div>
-              </div>
             </div>
           </div>
         )}

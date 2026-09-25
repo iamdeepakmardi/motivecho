@@ -164,6 +164,51 @@ describe("inferPageCategory", () => {
     }
   });
 
+  it("Bug 1: eliminates pricing regex false positives on leaf changelog/blog paths", () => {
+    const changelogLeaves = [
+      "/changelog/lower-pricing-for-log-drains",
+      "/releases/new-pricing-tiers-announced",
+      "/whats-new/updated-plans-and-rates",
+      "/updates/cheaper-pricing",
+    ];
+
+    for (const path of changelogLeaves) {
+      const result = inferPageCategory(path);
+      expect(result.pageType).toBe("changelog_leaf");
+      expect(result.isRecommended).toBe(false);
+      expect(result.priority).toBe(35);
+    }
+
+    const blogLeaves = [
+      "/blog/lower-pricing-for-startups",
+      "/posts/enterprise-rates-breakdown",
+    ];
+
+    for (const path of blogLeaves) {
+      const result = inferPageCategory(path);
+      expect(result.pageType).toBe("content");
+      expect(result.isRecommended).toBe(false);
+      expect(result.priority).toBe(30);
+    }
+
+    // Genuine pricing pages remain recommended pricing hubs
+    const truePricingHubs = [
+      "/pricing",
+      "/pricing/",
+      "/plans",
+      "/rates",
+      "/pricing-enterprise",
+      "/pricing/enterprise",
+    ];
+
+    for (const path of truePricingHubs) {
+      const result = inferPageCategory(path);
+      expect(result.pageType).toBe("pricing");
+      expect(result.isRecommended).toBe(true);
+      expect(result.priority).toBe(98);
+    }
+  });
+
   it("categorizes homepage", () => {
     const res = inferPageCategory("/");
     expect(res.pageType).toBe("homepage");
@@ -207,9 +252,9 @@ describe("discoverSitemapAndPages", () => {
   it("throws error for invalid domain inputs or non-HTML resource files", async () => {
     await expect(discoverSitemapAndPages("")).rejects.toThrow();
     await expect(discoverSitemapAndPages("nodotdomain")).rejects.toThrow();
-    await expect(discoverSitemapAndPages("https://example.com/whitepaper.pdf")).rejects.toThrow(
-      "Cannot monitor .pdf static files",
-    );
+    await expect(
+      discoverSitemapAndPages("https://example.com/whitepaper.pdf"),
+    ).rejects.toThrow("Cannot monitor .pdf static files");
   });
 
   it("handles discovery and attaches canonical domain and default pages", async () => {
@@ -223,9 +268,13 @@ describe("discoverSitemapAndPages", () => {
   });
 
   it("preserves and prioritizes a manually entered custom deep URL", async () => {
-    const res = await discoverSitemapAndPages("https://linear.app/custom-feature-landing");
+    const res = await discoverSitemapAndPages(
+      "https://linear.app/custom-feature-landing",
+    );
     expect(res.canonicalDomain).toBe("linear.app");
-    const customPage = res.pages.find((p) => p.path === "/custom-feature-landing");
+    const customPage = res.pages.find(
+      (p) => p.path === "/custom-feature-landing",
+    );
     expect(customPage).toBeDefined();
     expect(customPage?.isRecommended).toBe(true);
     expect(customPage?.priority).toBeGreaterThanOrEqual(90);

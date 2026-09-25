@@ -25,6 +25,7 @@ import {
   Lock,
 } from "lucide-react";
 import { toast } from "sonner";
+import { MAX_SURFACES_PER_COMPETITOR } from "@/lib/constants/quotas";
 
 interface DiscoveredPage {
   url: string;
@@ -216,17 +217,26 @@ export function OnboardingWizard({
             disc.allDiscoveredPages || disc.pages || [];
           const pages: DiscoveredPage[] = disc.pages || [];
 
-          // Pre-select recommended pages by default
+          // Pre-select recommended pages by default, capped at MAX_SURFACES_PER_COMPETITOR (5)
+          const sorted = [...pages].sort((a, b) => {
+            if (a.isRecommended && !b.isRecommended) return -1;
+            if (!a.isRecommended && b.isRecommended) return 1;
+            return (b.priority || 0) - (a.priority || 0);
+          });
+
           const defaultSelected = new Set<string>();
-          for (const p of pages) {
+          for (const p of sorted) {
+            if (defaultSelected.size >= MAX_SURFACES_PER_COMPETITOR) break;
             if (p.isRecommended) {
               defaultSelected.add(p.url);
             }
           }
 
-          // If none was recommended, select first 3
-          if (defaultSelected.size === 0 && pages.length > 0) {
-            pages.slice(0, 3).forEach((p) => defaultSelected.add(p.url));
+          // If none was recommended, select first up to 5
+          if (defaultSelected.size === 0 && sorted.length > 0) {
+            sorted
+              .slice(0, MAX_SURFACES_PER_COMPETITOR)
+              .forEach((p) => defaultSelected.add(p.url));
           }
 
           return {
@@ -266,7 +276,7 @@ export function OnboardingWizard({
     }
   };
 
-  // Toggle page selection for current discovery
+  // Toggle page selection for current discovery with 5 surfaces cap
   const togglePageSelection = (domainIdx: number, url: string) => {
     setDiscoveries((prev) => {
       const next = [...prev];
@@ -275,6 +285,12 @@ export function OnboardingWizard({
       if (selected.has(url)) {
         selected.delete(url);
       } else {
+        if (selected.size >= MAX_SURFACES_PER_COMPETITOR) {
+          toast.error(
+            `Free tier includes up to ${MAX_SURFACES_PER_COMPETITOR} surfaces per competitor`,
+          );
+          return prev;
+        }
         selected.add(url);
       }
       next[domainIdx] = { ...target, selectedUrls: selected };
@@ -282,24 +298,26 @@ export function OnboardingWizard({
     });
   };
 
-  const handleSelectRecommended = (domainIdx: number) => {
+  const handleSelectTop5 = (domainIdx: number) => {
     setDiscoveries((prev) => {
       const next = [...prev];
       const target = next[domainIdx];
-      const recommended = new Set(
-        target.pages.filter((p) => p.isRecommended).map((p) => p.url),
-      );
-      next[domainIdx] = { ...target, selectedUrls: recommended };
-      return next;
-    });
-  };
-
-  const handleSelectAll = (domainIdx: number) => {
-    setDiscoveries((prev) => {
-      const next = [...prev];
-      const target = next[domainIdx];
-      const all = new Set(target.pages.map((p) => p.url));
-      next[domainIdx] = { ...target, selectedUrls: all };
+      const sorted = [...target.pages].sort((a, b) => {
+        if (a.isRecommended && !b.isRecommended) return -1;
+        if (!a.isRecommended && b.isRecommended) return 1;
+        return (b.priority || 0) - (a.priority || 0);
+      });
+      const rec = new Set<string>();
+      for (const p of sorted) {
+        if (rec.size >= MAX_SURFACES_PER_COMPETITOR) break;
+        if (p.isRecommended) rec.add(p.url);
+      }
+      if (rec.size === 0) {
+        sorted
+          .slice(0, MAX_SURFACES_PER_COMPETITOR)
+          .forEach((p) => rec.add(p.url));
+      }
+      next[domainIdx] = { ...target, selectedUrls: rec };
       return next;
     });
   };
@@ -447,13 +465,6 @@ export function OnboardingWizard({
           JSON.stringify(enrollmentPayload),
         );
       } catch {}
-    }
-
-    // If user is not yet subscribed, prompt checkout modal instead of hitting 403 error loop
-    if (subscriptionStatus !== "active") {
-      setCachedPayload(enrollmentPayload);
-      setShowCheckoutModal(true);
-      return;
     }
 
     setStep("launching");
@@ -965,8 +976,11 @@ export function OnboardingWizard({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-100 pb-3">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-neutral-800 uppercase tracking-wider">
-                    Discovered Sitemap Routes ({currentDisc.selectedUrls.size}/
-                    {currentDisc.pages.length})
+                    Discovered Sitemap Routes
+                  </span>
+                  <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                    {currentDisc.selectedUrls.size} /{" "}
+                    {MAX_SURFACES_PER_COMPETITOR} selected
                   </span>
                 </div>
 
@@ -974,24 +988,16 @@ export function OnboardingWizard({
                 <div className="flex items-center gap-2 text-xs font-medium text-neutral-500">
                   <button
                     type="button"
-                    onClick={() => handleSelectRecommended(activeTabIndex)}
-                    className="hover:text-neutral-900 transition-colors font-semibold"
+                    onClick={() => handleSelectTop5(activeTabIndex)}
+                    className="hover:text-neutral-900 transition-colors font-semibold cursor-pointer"
                   >
-                    Recommended (Pricing & Changelog)
-                  </button>
-                  <span>&bull;</span>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectAll(activeTabIndex)}
-                    className="hover:text-neutral-900 transition-colors"
-                  >
-                    Select All
+                    Select Top 5 Recommended
                   </button>
                   <span>&bull;</span>
                   <button
                     type="button"
                     onClick={() => handleClearSelection(activeTabIndex)}
-                    className="hover:text-neutral-900 transition-colors"
+                    className="hover:text-neutral-900 transition-colors cursor-pointer"
                   >
                     Clear
                   </button>
@@ -1002,10 +1008,24 @@ export function OnboardingWizard({
               <div className="rounded-xl border border-neutral-200 divide-y divide-neutral-100 max-h-72 overflow-y-auto">
                 {currentDisc.pages.map((page) => {
                   const isSelected = currentDisc.selectedUrls.has(page.url);
+                  const isCapped =
+                    !isSelected &&
+                    currentDisc.selectedUrls.size >=
+                      MAX_SURFACES_PER_COMPETITOR;
+
                   return (
                     <label
                       key={page.url}
-                      className={`flex items-center justify-between p-3 cursor-pointer transition-colors ${
+                      title={
+                        isCapped
+                          ? "Free tier includes up to 5 surfaces per competitor"
+                          : undefined
+                      }
+                      className={`flex items-center justify-between p-3 transition-colors ${
+                        isCapped
+                          ? "opacity-50 cursor-not-allowed bg-neutral-50/20"
+                          : "cursor-pointer"
+                      } ${
                         isSelected
                           ? "bg-neutral-50/80"
                           : "hover:bg-neutral-50/40"
@@ -1015,10 +1035,13 @@ export function OnboardingWizard({
                         <input
                           type="checkbox"
                           checked={isSelected}
+                          disabled={isCapped}
                           onChange={() =>
                             togglePageSelection(activeTabIndex, page.url)
                           }
-                          className="h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900 cursor-pointer"
+                          className={`h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900 ${
+                            isCapped ? "cursor-not-allowed" : "cursor-pointer"
+                          }`}
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
@@ -1267,7 +1290,7 @@ export function OnboardingWizard({
                     Activate Pro Intelligence
                   </h3>
                   <p className="text-xs text-neutral-500">
-                    One simple plan. From $42/month. Cancel anytime.
+                    One simple plan. From $49/month. Cancel anytime.
                   </p>
                 </div>
               </div>
@@ -1297,8 +1320,8 @@ export function OnboardingWizard({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Track up to 20 competitors</strong> with 10 surfaces
-                  each (200 surfaces total)
+                  <strong>Track up to 20 competitors</strong> with 5 surfaces
+                  each (100 surfaces total)
                 </span>
               </div>
               <div className="flex items-start gap-2">
@@ -1340,7 +1363,7 @@ export function OnboardingWizard({
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4 text-purple-400" />
-                    <span>Start Pro Subscription &bull; $42/mo</span>
+                    <span>Start Pro Subscription &bull; $49/mo</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}

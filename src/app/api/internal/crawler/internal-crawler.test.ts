@@ -42,6 +42,9 @@ vi.mock("@/lib/prisma", () => {
     trackedDomain: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    trackedPage: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     change: {
       create: vi.fn().mockImplementation(({ data }: any) =>
         Promise.resolve({ id: "change-1", ...data }),
@@ -506,8 +509,14 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
         createdAt: new Date(Date.now() - 3600 * 1000),
       } as any);
 
-      vi.mocked(prisma.trackedDomain.findMany).mockResolvedValue([
-        { userId: "u1", domainId: "d1" },
+      vi.mocked((prisma as any).trackedPage.findMany).mockResolvedValue([
+        {
+          userId: "u1",
+          domainId: "d1",
+          user: { id: "u1", email: "u1@example.com" },
+          domain: { id: "d1", name: "Stripe", canonicalDomain: "stripe.com" },
+          trackedDomain: { id: "td1" },
+        },
       ] as any);
 
       const req = new Request(

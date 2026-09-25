@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser, getUserProfile } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { triggerWorkerCrawl } from "@/lib/services/pages";
 
@@ -18,40 +18,34 @@ export async function POST(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const profile = await getUserProfile(user.id, user.email);
-  if (profile?.subscriptionStatus !== "active") {
-    return NextResponse.json(
-      {
-        error:
-          "Active subscription required. Please subscribe to Pro to recrawl surfaces.",
-        code: "SUBSCRIPTION_REQUIRED",
-      },
-      { status: 403 },
-    );
-  }
-
   const { id: domainId, pageId } = await params;
 
   try {
-    const page = await prisma.page.findUnique({
-      where: { id: pageId },
-      include: {
-        domain: {
-          include: {
-            trackedBy: {
-              where: { userId: user.id, removedAt: null },
-            },
-          },
+    // Multi-tenant check: Verify user actively monitors this surface (Path B)
+    const trackedPage = await prisma.trackedPage.findUnique({
+      where: {
+        userId_pageId: {
+          userId: user.id,
+          pageId,
         },
       },
     });
 
-    if (
-      !page ||
-      page.domainId !== domainId ||
-      !page.domain.trackedBy ||
-      page.domain.trackedBy.length === 0
-    ) {
+    if (!trackedPage || trackedPage.domainId !== domainId) {
+      return NextResponse.json(
+        { error: "Page not found or not monitored on your radar" },
+        { status: 404 },
+      );
+    }
+
+    const page = await prisma.page.findUnique({
+      where: { id: pageId },
+      include: {
+        domain: true,
+      },
+    });
+
+    if (!page || page.domainId !== domainId) {
       return NextResponse.json(
         { error: "Page not found or not monitored on your radar" },
         { status: 404 },

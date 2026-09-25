@@ -192,7 +192,7 @@ export async function enrollDomainForUser({
     }
 
     // Attach user via TrackedDomain with their specific page focus
-    const existingTracking = await prisma.trackedDomain.findUnique({
+    let trackedDomainRecord = await prisma.trackedDomain.findUnique({
       where: {
         userId_domainId: {
           userId,
@@ -201,8 +201,8 @@ export async function enrollDomainForUser({
       },
     });
 
-    if (existingTracking) {
-      if (existingTracking.removedAt) {
+    if (trackedDomainRecord) {
+      if (trackedDomainRecord.removedAt) {
         // Enforce quota before restoring soft-deleted tracking
         if (activeTrackedCount >= MAX_COMPETITORS_PER_ACCOUNT) {
           throw new Error(
@@ -210,8 +210,8 @@ export async function enrollDomainForUser({
           );
         }
         // Restore soft-deleted tracking
-        await prisma.trackedDomain.update({
-          where: { id: existingTracking.id },
+        trackedDomainRecord = await prisma.trackedDomain.update({
+          where: { id: trackedDomainRecord.id },
           data: {
             removedAt: null,
             trackedPageTypes: userActivePageTypes,
@@ -219,7 +219,7 @@ export async function enrollDomainForUser({
         });
       }
     } else {
-      await prisma.trackedDomain.create({
+      trackedDomainRecord = await prisma.trackedDomain.create({
         data: {
           userId,
           domainId: domain.id,
@@ -242,6 +242,8 @@ export async function enrollDomainForUser({
       (p) => activeUrlsSet.has(p.url) && p.snapshots.length > 0,
     ).length;
 
+    const currentTrackedDomainId = trackedDomainRecord?.id || "";
+
     // Create all missing catalog pages in the Vault
     for (const pageItem of fullVaultPages) {
       if (!existingUrls.has(pageItem.url)) {
@@ -258,8 +260,27 @@ export async function enrollDomainForUser({
           },
         });
 
-        // Immediately crawl user active pages
+        // Immediately crawl user active pages and track for user
         if (isActive) {
+          await prisma.trackedPage.upsert({
+            where: {
+              userId_pageId: {
+                userId,
+                pageId: createdPage.id,
+              },
+            },
+            update: {
+              domainId: domain.id,
+              trackedDomainId: currentTrackedDomainId,
+            },
+            create: {
+              userId,
+              domainId: domain.id,
+              pageId: createdPage.id,
+              trackedDomainId: currentTrackedDomainId,
+            },
+          });
+
           crawlsAttempted++;
           const res = await triggerWorkerCrawl({
             domainId: domain.id,
@@ -280,52 +301,72 @@ export async function enrollDomainForUser({
       }
     }
 
-    // For existing pages that are active surfaces, trigger immediate re-crawl
+    // For existing pages that are active surfaces, register TrackedPage and trigger immediate re-crawl
     for (const page of domain.pages) {
-      if (activeUrlsSet.has(page.url) && page.isDiscovered) {
-        // Promote catalog page to active monitored surface
-        await prisma.page.update({
-          where: { id: page.id },
-          data: {
-            isDiscovered: false,
-            crawlFrequency: getActiveSurfaceCrawlFrequency(page.pageType),
-            lastCrawlStatus: "idle",
+      if (activeUrlsSet.has(page.url)) {
+        await prisma.trackedPage.upsert({
+          where: {
+            userId_pageId: {
+              userId,
+              pageId: page.id,
+            },
+          },
+          update: {
+            domainId: domain.id,
+            trackedDomainId: currentTrackedDomainId,
+          },
+          create: {
+            userId,
+            domainId: domain.id,
+            pageId: page.id,
+            trackedDomainId: currentTrackedDomainId,
           },
         });
-        crawlsAttempted++;
-        const res = await triggerWorkerCrawl({
-          domainId: domain.id,
-          canonicalDomain: canonical,
-          domainName,
-          pageId: page.id,
-          url: page.url,
-          pageType: page.pageType,
-          previousHash: page.snapshots?.[0]?.sha256Hash,
-        }).catch((err) => ({ success: false, error: String(err) }));
-        if (res?.success === true) {
-          crawlsSucceeded++;
-        }
-      } else if (activeUrlsSet.has(page.url) && !page.isDiscovered) {
-        // Item 10: Already active — reset lastCrawlStatus to "idle"
-        // so it does not retain stale error backoffs (e.g. 7-day bot challenge or 404s)
-        await prisma.page.update({
-          where: { id: page.id },
-          data: {
-            lastCrawlStatus: "idle",
-          },
-        });
-        crawlsAttempted++;
-        const res = await triggerWorkerCrawl({
-          domainId: domain.id,
-          canonicalDomain: canonical,
-          domainName,
-          pageId: page.id,
-          url: page.url,
-          pageType: page.pageType,
-          previousHash: page.snapshots?.[0]?.sha256Hash,
-        }).catch((err) => ({ success: false, error: String(err) }));
-        if (res?.success === true) {
-          crawlsSucceeded++;
+
+        if (page.isDiscovered) {
+          // Promote catalog page to active monitored surface
+          await prisma.page.update({
+            where: { id: page.id },
+            data: {
+              isDiscovered: false,
+              crawlFrequency: getActiveSurfaceCrawlFrequency(page.pageType),
+              lastCrawlStatus: "idle",
+            },
+          });
+          crawlsAttempted++;
+          const res = await triggerWorkerCrawl({
+            domainId: domain.id,
+            canonicalDomain: canonical,
+            domainName,
+            pageId: page.id,
+            url: page.url,
+            pageType: page.pageType,
+            previousHash: page.snapshots?.[0]?.sha256Hash,
+          }).catch((err) => ({ success: false, error: String(err) }));
+          if (res?.success === true) {
+            crawlsSucceeded++;
+          }
+        } else {
+          // Already active — reset lastCrawlStatus to "idle"
+          await prisma.page.update({
+            where: { id: page.id },
+            data: {
+              lastCrawlStatus: "idle",
+            },
+          });
+          crawlsAttempted++;
+          const res = await triggerWorkerCrawl({
+            domainId: domain.id,
+            canonicalDomain: canonical,
+            domainName,
+            pageId: page.id,
+            url: page.url,
+            pageType: page.pageType,
+            previousHash: page.snapshots?.[0]?.sha256Hash,
+          }).catch((err) => ({ success: false, error: String(err) }));
+          if (res?.success === true) {
+            crawlsSucceeded++;
+          }
         }
       }
     }
@@ -368,6 +409,9 @@ export async function enrollDomainForUser({
         },
       },
       include: {
+        trackedBy: {
+          where: { userId },
+        },
         pages: {
           include: {
             snapshots: true,
@@ -375,6 +419,32 @@ export async function enrollDomainForUser({
         },
       },
     });
+
+    let newTrackedDomain = (domain as any).trackedBy?.[0];
+    if (!newTrackedDomain) {
+      newTrackedDomain = await prisma.trackedDomain.findUnique({
+        where: {
+          userId_domainId: {
+            userId,
+            domainId: domain.id,
+          },
+        },
+      });
+    }
+    if (newTrackedDomain) {
+      for (const page of domain.pages) {
+        if (activeUrlsSet.has(page.url)) {
+          await prisma.trackedPage.create({
+            data: {
+              userId,
+              domainId: domain.id,
+              pageId: page.id,
+              trackedDomainId: newTrackedDomain.id,
+            },
+          });
+        }
+      }
+    }
 
     // Immediately trigger initial crawl for the user's active pages
     for (const page of domain.pages) {
@@ -405,22 +475,13 @@ export async function enrollDomainForUser({
     }
   }
 
-  // Ensure active monitored pages have tiered crawl frequency (60m hubs, 360m secondary)
+  // Ensure active monitored pages have default daily crawl frequency (1440m), eliminating 429 rate limit pressure
   await prisma.page.updateMany({
     where: {
       domainId: domain.id,
       isDiscovered: false,
-      pageType: { in: Array.from(HUB_PAGE_TYPES) },
     },
-    data: { crawlFrequency: CRAWL_FREQUENCY.HOURLY },
-  });
-  await prisma.page.updateMany({
-    where: {
-      domainId: domain.id,
-      isDiscovered: false,
-      pageType: { notIn: Array.from(HUB_PAGE_TYPES) },
-    },
-    data: { crawlFrequency: CRAWL_FREQUENCY.SIX_HOURLY },
+    data: { crawlFrequency: CRAWL_FREQUENCY.DAILY },
   });
 
   const initialCrawlDispatched = crawlsAttempted === 0 || crawlsSucceeded > 0;
@@ -515,6 +576,35 @@ export async function untrackDomainForUser(userId: string, domainId: string) {
     data: { removedAt: new Date() },
   });
 
+  // Delete this user's TrackedPage records for this domain
+  await prisma.trackedPage.deleteMany({
+    where: {
+      userId,
+      domainId,
+    },
+  });
+
+  // Check if each active surface still has remaining active user trackers
+  const activePages = await prisma.page.findMany({
+    where: { domainId, isDiscovered: false },
+    select: { id: true },
+  });
+
+  for (const page of activePages) {
+    const remainingCount = await prisma.trackedPage.count({
+      where: { pageId: page.id },
+    });
+    if (remainingCount === 0) {
+      await prisma.page.update({
+        where: { id: page.id },
+        data: {
+          isDiscovered: true,
+          crawlFrequency: CRAWL_FREQUENCY.DAILY,
+        },
+      });
+    }
+  }
+
   // Check if any active users still track this domain
   const activeTrackers = await prisma.trackedDomain.count({
     where: { domainId, removedAt: null },
@@ -527,22 +617,13 @@ export async function untrackDomainForUser(userId: string, domainId: string) {
       data: { crawlStatus: "paused" },
     });
   } else {
-    // Maintain tiered crawl frequencies for remaining trackers (60m hubs, 360m secondary)
+    // Maintain default daily crawl frequency for remaining active surfaces
     await prisma.page.updateMany({
       where: {
         domainId,
         isDiscovered: false,
-        pageType: { in: Array.from(HUB_PAGE_TYPES) },
       },
-      data: { crawlFrequency: CRAWL_FREQUENCY.HOURLY },
-    });
-    await prisma.page.updateMany({
-      where: {
-        domainId,
-        isDiscovered: false,
-        pageType: { notIn: Array.from(HUB_PAGE_TYPES) },
-      },
-      data: { crawlFrequency: CRAWL_FREQUENCY.SIX_HOURLY },
+      data: { crawlFrequency: CRAWL_FREQUENCY.DAILY },
     });
   }
 

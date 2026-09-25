@@ -48,12 +48,12 @@ export function Hero() {
         </p>
 
         {/* CTAs */}
-        <div className="flex flex-col sm:flex-row items-center w-full sm:w-auto gap-4 justify-center mb-8">
+        <div className="flex flex-col sm:flex-row items-center w-full sm:w-auto gap-4 justify-center mb-4">
           <Link
             href="/signup"
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#8655F6] px-8 py-3.5 text-base font-bold text-white shadow-[0_0_30px_rgba(134,85,246,0.4)] transition-all duration-300 hover:bg-[#7C3AED] hover:shadow-[0_0_40px_rgba(134,85,246,0.6)] cursor-pointer group"
           >
-            <span>Start Tracking Competitors</span>
+            <span>Start Tracking Free</span>
             <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
           </Link>
           <a
@@ -64,24 +64,23 @@ export function Hero() {
             <span>See a live example</span>
           </a>
         </div>
+        <p className="text-xs text-neutral-400 mb-8">
+          Free forever for up to 5 competitors &bull; No credit card required
+        </p>
 
         {/* Trust Badges */}
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-neutral-400 mb-14">
           <span className="flex items-center gap-1.5">
             <Check className="h-3.5 w-3.5 text-[#8655F6]" />
-            20 Competitors Tracked
+            5 Competitors Free (20 on Pro)
           </span>
           <span className="flex items-center gap-1.5">
             <Check className="h-3.5 w-3.5 text-[#8655F6]" />
-            Hourly Automated Crawls
+            Autonomous Headless Crawls
           </span>
           <span className="flex items-center gap-1.5">
             <Check className="h-3.5 w-3.5 text-[#8655F6]" />
-            AI Sales Counter-Scripts
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5 text-[#8655F6]" />
-            Instant Radar Vault Backfill
+            AI Sales Battlecards Included
           </span>
         </div>
 

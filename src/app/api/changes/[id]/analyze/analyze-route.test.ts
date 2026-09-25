@@ -45,17 +45,41 @@ describe("POST /api/changes/[id]/analyze (Subscription & Multi-Tenant IDOR Gatin
     expect(res.status).toBe(401);
   });
 
-  it("returns 403 SUBSCRIPTION_REQUIRED when user subscriptionStatus is not active", async () => {
+  it("allows free tier users to generate AI motive analysis for tracked competitors", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       id: "user-free-1",
       email: "free@example.com",
     } as any);
 
-    vi.mocked(getUserProfile).mockResolvedValue({
-      id: "user-free-1",
-      email: "free@example.com",
-      plan: "free",
-      subscriptionStatus: "none",
+    vi.mocked(prisma.change.findUnique).mockResolvedValue({
+      id: "c1",
+      domainId: "d1",
+      pageId: "p1",
+      addedLines: ["New pricing tier"],
+      removedLines: [],
+      domain: { name: "Stripe", canonicalDomain: "stripe.com" },
+      page: { url: "https://stripe.com/pricing", pageType: "pricing" },
+    } as any);
+
+    vi.mocked(prisma.trackedDomain.findUnique).mockResolvedValue({
+      id: "td-1",
+      userId: "user-free-1",
+      domainId: "d1",
+      removedAt: null,
+    } as any);
+
+    vi.mocked(prisma.userAnalysis.findUnique).mockResolvedValue(null);
+    vi.mocked(analyzeChangeMotive).mockResolvedValue({
+      threatScore: 85,
+      strategicMotive: "New enterprise plan launched",
+      recommendedAction: "Review competitive pricing matrix",
+    } as any);
+
+    vi.mocked(prisma.userAnalysis.create).mockResolvedValue({
+      id: "ua-1",
+      userId: "user-free-1",
+      changeId: "c1",
+      threatScore: 85,
     } as any);
 
     const req = new Request("http://localhost:3000/api/changes/c1/analyze", {
@@ -63,10 +87,10 @@ describe("POST /api/changes/[id]/analyze (Subscription & Multi-Tenant IDOR Gatin
     });
     const res = await POST(req, { params: Promise.resolve({ id: "c1" }) });
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.code).toBe("SUBSCRIPTION_REQUIRED");
-    expect(prisma.change.findUnique).not.toHaveBeenCalled();
+    expect(json.analysis).toBeDefined();
+    expect(analyzeChangeMotive).toHaveBeenCalled();
   });
 
   it("returns 404 when change is not found", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Globe,
@@ -8,16 +8,12 @@ import {
   Maximize2,
   X,
   Camera,
-  Clock,
-  CheckCircle2,
-  Sparkles,
-  Database,
-  Search,
-  Archive,
   Plus,
   Loader2,
   AlertCircle,
   RotateCw,
+  Search,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatRelativeTime } from "@/lib/utils";
@@ -45,8 +41,8 @@ interface CompetitorSurfacesViewProps {
   domainId: string;
   domainName: string;
   activePages: PageSurfaceData[];
-  catalogPages: PageSurfaceData[];
-  catalogCount: number;
+  catalogPages?: PageSurfaceData[];
+  catalogCount?: number;
   maxSurfacesAllowed?: number;
 }
 
@@ -55,8 +51,7 @@ export function CompetitorSurfacesView({
   domainName,
   activePages = [],
   catalogPages = [],
-  catalogCount = 0,
-  maxSurfacesAllowed = 10,
+  maxSurfacesAllowed = 5,
 }: CompetitorSurfacesViewProps) {
   const router = useRouter();
 
@@ -64,48 +59,26 @@ export function CompetitorSurfacesView({
   const [activeList, setActiveList] = useState<PageSurfaceData[]>(activePages);
   const [catalogList, setCatalogList] =
     useState<PageSurfaceData[]>(catalogPages);
-  const [vaultCount, setVaultCount] = useState<number>(catalogCount);
 
-  // Modals & Drawers
-  const [isVaultOpen, setIsVaultOpen] = useState(false);
+  // Modals
+  const [isAddSurfaceOpen, setIsAddSurfaceOpen] = useState(false);
   const [selectedPage, setSelectedPage] = useState<PageSurfaceData | null>(
     null,
   );
 
   // Action progress states
   const [demotingId, setDemotingId] = useState<string | null>(null);
-  const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [addingSurface, setAddingSurface] = useState(false);
   const [recrawlingId, setRecrawlingId] = useState<string | null>(null);
 
-  // Vault drawer search & filter
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  // Add Surface modal inputs
+  const [newSurfaceUrl, setNewSurfaceUrl] = useState("");
+  const [suggestionSearch, setSuggestionSearch] = useState("");
 
   const isQuotaFull = activeList.length >= maxSurfacesAllowed;
 
-  // Filter catalog pages in vault drawer
-  const filteredCatalogPages = useMemo(() => {
-    return catalogList.filter((page) => {
-      const matchesSearch =
-        page.url.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        page.pageType.toLowerCase().includes(searchQuery.toLowerCase());
-
-      if (!matchesSearch) return false;
-
-      if (selectedCategory === "all") return true;
-      if (selectedCategory === "changelog") {
-        return (
-          page.pageType === "changelog" ||
-          page.pageType === "changelog_hub" ||
-          page.pageType === "changelog_leaf"
-        );
-      }
-      return page.pageType === selectedCategory;
-    });
-  }, [catalogList, searchQuery, selectedCategory]);
-
-  // Demote an active monitored surface back to Vault catalog
-  const handleDemote = async (page: PageSurfaceData) => {
+  // Stop monitoring an active surface
+  const handleStopMonitoring = async (page: PageSurfaceData) => {
     setDemotingId(page.id);
     try {
       const res = await fetch(`/api/domains/${domainId}/pages/${page.id}`, {
@@ -113,25 +86,22 @@ export function CompetitorSurfacesView({
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Failed to demote surface");
+        throw new Error(data.error || "Failed to stop monitoring surface");
       }
 
       setActiveList((prev) => prev.filter((p) => p.id !== page.id));
       setCatalogList((prev) => [page, ...prev]);
-      setVaultCount((prev) => prev + 1);
 
-      toast.success(
-        "Surface demoted to Vault catalog. Snapshots remain preserved.",
-      );
+      toast.success("Stopped monitoring surface. Snapshots remain preserved.");
       router.refresh();
     } catch (err: any) {
-      toast.error(err.message || "Failed to demote surface");
+      toast.error(err.message || "Failed to stop monitoring surface");
     } finally {
       setDemotingId(null);
     }
   };
 
-  // Recrawl an active surface immediately and capture visual snapshot
+  // Recrawl an active surface immediately
   const handleRecrawl = async (page: PageSurfaceData) => {
     setRecrawlingId(page.id);
     try {
@@ -159,16 +129,58 @@ export function CompetitorSurfacesView({
     }
   };
 
-  // Promote an unmetered Vault catalog page to active monitored surface
-  const handlePromote = async (page: PageSurfaceData) => {
-    if (activeList.length >= maxSurfacesAllowed) {
+  // Add a surface by URL or promote an existing unmonitored page
+  const handleAddSurfaceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSurfaceUrl.trim()) return;
+    if (isQuotaFull) {
       toast.error(
-        `Surface quota reached (${activeList.length}/${maxSurfacesAllowed}). Demote an active surface first.`,
+        `Surface quota reached (${activeList.length}/${maxSurfacesAllowed})`,
       );
       return;
     }
 
-    setPromotingId(page.id);
+    setAddingSurface(true);
+    try {
+      const res = await fetch(`/api/domains/${domainId}/pages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: newSurfaceUrl.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to add surface");
+      }
+
+      const createdOrPromoted: PageSurfaceData = data.page;
+      setActiveList((prev) => {
+        if (prev.some((p) => p.id === createdOrPromoted.id)) return prev;
+        return [...prev, createdOrPromoted];
+      });
+      setCatalogList((prev) =>
+        prev.filter((p) => p.id !== createdOrPromoted.id),
+      );
+      setNewSurfaceUrl("");
+      setIsAddSurfaceOpen(false);
+      toast.success(`Now monitoring ${createdOrPromoted.url}`);
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to add surface");
+    } finally {
+      setAddingSurface(false);
+    }
+  };
+
+  // Quick-add an unmonitored discovered page
+  const handleQuickAdd = async (page: PageSurfaceData) => {
+    if (isQuotaFull) {
+      toast.error(
+        `Surface quota reached (${activeList.length}/${maxSurfacesAllowed})`,
+      );
+      return;
+    }
+
+    setAddingSurface(true);
     try {
       const res = await fetch(`/api/domains/${domainId}/pages/${page.id}`, {
         method: "POST",
@@ -180,18 +192,16 @@ export function CompetitorSurfacesView({
 
       setCatalogList((prev) => prev.filter((p) => p.id !== page.id));
       setActiveList((prev) => [...prev, page]);
-      setVaultCount((prev) => Math.max(0, prev - 1));
-
-      toast.success(`Now monitoring ${page.url}. Automated crawl dispatched.`);
+      setIsAddSurfaceOpen(false);
+      toast.success(`Now monitoring ${page.url}`);
       router.refresh();
     } catch (err: any) {
       toast.error(err.message || "Failed to monitor surface");
     } finally {
-      setPromotingId(null);
+      setAddingSurface(false);
     }
   };
 
-  // Badge color helper
   const getBadgeStyle = (pageType: string) => {
     switch (pageType) {
       case "pricing":
@@ -214,17 +224,23 @@ export function CompetitorSurfacesView({
     }
   };
 
+  const filteredSuggestions = catalogList.filter(
+    (p) =>
+      p.url.toLowerCase().includes(suggestionSearch.toLowerCase()) ||
+      p.pageType.toLowerCase().includes(suggestionSearch.toLowerCase()),
+  );
+
   return (
     <div className="space-y-4">
-      {/* Header bar with Quota pill and Vault Trigger */}
+      {/* Header bar with Quota pill and Add Surface button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <h3 className="font-display font-bold text-base text-neutral-900 flex items-center gap-2">
             <Globe className="h-4 w-4 text-neutral-600" />
-            <span>Monitored Surfaces & Live Snapshots</span>
+            <span>Monitored Surfaces</span>
           </h3>
           <span
-            className={`text-xs font-mono font-semibold px-2 py-0.5 rounded-full border ${
+            className={`text-xs font-mono font-semibold px-2.5 py-0.5 rounded-full border ${
               isQuotaFull
                 ? "bg-purple-50 text-purple-800 border-purple-200"
                 : "bg-neutral-100 text-neutral-700 border-neutral-200"
@@ -234,27 +250,33 @@ export function CompetitorSurfacesView({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setIsVaultOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-800 shadow-2xs transition-all cursor-pointer"
-          >
-            <Database className="h-3.5 w-3.5 text-purple-600" />
-            <span>Radar Vault Catalog ({vaultCount})</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setIsAddSurfaceOpen(true)}
+          disabled={isQuotaFull}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shadow-2xs transition-all ${
+            isQuotaFull
+              ? "bg-neutral-100 text-neutral-400 border border-neutral-200 cursor-not-allowed"
+              : "bg-neutral-900 text-white hover:bg-neutral-800 cursor-pointer"
+          }`}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>{isQuotaFull ? "Surface Limit Reached" : "Add Surface"}</span>
+        </button>
       </div>
 
-      {/* Quota Notification Banner if limit reached */}
+      {/* Quota Notice if limit reached */}
       {isQuotaFull && (
         <div className="rounded-xl border border-purple-200/80 bg-purple-50/40 p-3 flex items-center justify-between gap-3 text-xs text-purple-900">
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 text-purple-700 shrink-0" />
             <span>
-              <strong>Surface quota reached (10/10).</strong> All active slots
-              are actively receiving hourly crawls. Demote an active surface to
-              activate another from the Vault.
+              <strong>
+                Surface quota reached ({maxSurfacesAllowed}/{maxSurfacesAllowed}
+                ).
+              </strong>{" "}
+              All 5 active slots are continuously monitored. Stop monitoring an
+              existing surface to add a new one.
             </span>
           </div>
         </div>
@@ -270,16 +292,16 @@ export function CompetitorSurfacesView({
             No active surfaces currently monitored
           </h4>
           <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-            Select surfaces from the autonomous Radar Vault catalog to start
-            capturing live screenshots and detecting strategic changes.
+            Add up to {maxSurfacesAllowed} surfaces (e.g. /pricing, /changelog)
+            to capture screenshots and receive AI threat alerts.
           </p>
           <button
             type="button"
-            onClick={() => setIsVaultOpen(true)}
+            onClick={() => setIsAddSurfaceOpen(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-neutral-900 text-white text-xs font-semibold hover:bg-neutral-800 transition-colors cursor-pointer"
           >
-            <Database className="h-3.5 w-3.5" />
-            <span>Browse Radar Vault Catalog</span>
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add Surface</span>
           </button>
         </div>
       ) : (
@@ -294,261 +316,121 @@ export function CompetitorSurfacesView({
             const isDemoting = demotingId === page.id;
             const isRecrawling = recrawlingId === page.id;
 
-            const totalSnapshots = page.snapshots?.length || 0;
-            const latestSnapshot = page.snapshots?.[0];
-
-            const isNotFound =
-              page.lastCrawlStatus === "not_found" ||
-              latestSnapshot?.httpStatus === 404;
-
-            const isAuthRequired =
-              page.lastCrawlStatus === "auth_required" ||
-              latestSnapshot?.httpStatus === 401 ||
-              latestSnapshot?.httpStatus === 403;
-
-            const isCrawlFailed =
-              page.lastCrawlStatus === "crawl_failed" ||
-              (typeof latestSnapshot?.httpStatus === "number" &&
-                latestSnapshot.httpStatus >= 500);
-
-            const isActivelyCrawling =
-              isRecrawling ||
-              page.lastCrawlStatus === "crawling" ||
-              (!page.lastCrawledAt && totalSnapshots === 0);
+            const isNotFound = page.lastCrawlStatus === "not_found";
+            const isAuthRequired = page.lastCrawlStatus === "auth_required";
+            const isCrawling =
+              page.lastCrawlStatus === "crawling" || isRecrawling;
 
             return (
               <div
                 key={page.id}
-                className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs hover:shadow-md transition-all flex flex-col justify-between"
+                className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between"
               >
-                {/* Header Bar */}
-                <div className="p-3.5 bg-neutral-50/70 border-b border-neutral-100 flex items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div>
+                  {/* Card Header */}
+                  <div className="p-4 border-b border-neutral-100 flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span
+                          className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border shrink-0 ${getBadgeStyle(
+                            page.pageType,
+                          )}`}
+                        >
+                          {page.pageType}
+                        </span>
+                        <span className="text-[11px] font-mono text-neutral-400">
+                          Daily scan
+                        </span>
+                      </div>
+                      <a
+                        href={page.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-mono font-medium text-neutral-900 hover:text-purple-600 flex items-center gap-1 truncate"
+                        title={page.url}
+                      >
+                        <span className="truncate">{page.url}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0 text-neutral-400" />
+                      </a>
+                    </div>
+
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-400/80" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
-                    </div>
-                    <span className="text-[11px] font-mono text-neutral-600 truncate bg-white px-2 py-0.5 rounded border border-neutral-200/70">
-                      {page.url}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className={`font-semibold text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border ${getBadgeStyle(
-                        page.pageType,
-                      )}`}
-                    >
-                      {page.pageType}
-                    </span>
-                    <a
-                      href={page.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-neutral-400 hover:text-neutral-700 p-1"
-                      title="Open live URL"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  </div>
-                </div>
-
-                {/* Screenshot Visual Preview */}
-                <div
-                  onClick={() => {
-                    if (hasScreenshot) {
-                      setSelectedPage(page);
-                    }
-                  }}
-                  className={`relative bg-neutral-900 aspect-[16/10] overflow-hidden group/thumb ${
-                    hasScreenshot ? "cursor-pointer" : ""
-                  }`}
-                >
-                  {hasScreenshot && latestWithScreenshot?.screenshotUrl ? (
-                    <div className="relative w-full h-full">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={latestWithScreenshot.screenshotUrl}
-                        alt={`${domainName} ${page.pageType} snapshot`}
-                        className="w-full h-full object-cover object-top transition-transform duration-300 group-hover/thumb:scale-[1.02]"
-                        loading="lazy"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-end justify-between p-4 text-white">
-                        <span className="text-xs font-semibold flex items-center gap-1.5">
-                          <Maximize2 className="h-3.5 w-3.5" />
-                          {hasMultipleSnapshots
-                            ? "Click to compare Before & After slider"
-                            : "Click to inspect capture"}
-                        </span>
-                        <span className="text-[11px] font-mono opacity-80">
-                          {formatRelativeTime(latestWithScreenshot.createdAt)}
-                        </span>
-                      </div>
-                    </div>
-                  ) : isNotFound ? (
-                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-rose-50/50 border-b border-rose-100">
-                      <div className="h-10 w-10 rounded-xl bg-rose-100 flex items-center justify-center text-rose-500 mb-2">
-                        <AlertCircle className="h-5 w-5" />
-                      </div>
-                      <span className="text-xs font-semibold text-neutral-800">
-                        Surface Not Found (HTTP 404)
-                      </span>
-                      <p className="text-[11px] text-neutral-500 mt-1 max-w-xs">
-                        This URL returned 404. It may have been moved or removed by the competitor.
-                      </p>
                       <button
                         type="button"
-                        onClick={() => handleDemote(page)}
-                        className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-700 hover:text-rose-900 bg-white border border-rose-200/80 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors cursor-pointer shadow-2xs"
-                      >
-                        <Archive className="h-3 w-3" />
-                        <span>Demote to Vault</span>
-                      </button>
-                    </div>
-                  ) : isAuthRequired ? (
-                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-amber-50/50 border-b border-amber-100">
-                      <div className="h-10 w-10 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600 mb-2">
-                        <AlertCircle className="h-5 w-5" />
-                      </div>
-                      <span className="text-xs font-semibold text-neutral-800">
-                        Protected Surface (HTTP 401/403)
-                      </span>
-                      <p className="text-[11px] text-neutral-500 mt-1 max-w-xs">
-                        This surface requires authentication or automated requests are blocked.
-                      </p>
-                    </div>
-                  ) : isActivelyCrawling ? (
-                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-neutral-50 border-b border-neutral-100">
-                      <div className="h-10 w-10 rounded-xl bg-neutral-100 flex items-center justify-center text-neutral-400 mb-2">
-                        <Camera className="h-5 w-5 animate-pulse" />
-                      </div>
-                      <span className="text-xs font-semibold text-neutral-700">
-                        Generating Visual Baseline
-                      </span>
-                      <p className="text-[11px] text-neutral-500 mt-1 max-w-xs">
-                        Cloudflare headless browser is capturing the baseline snapshot.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-neutral-50 border-b border-neutral-100">
-                      <div className="h-10 w-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 mb-2">
-                        <CheckCircle2 className="h-5 w-5" />
-                      </div>
-                      <span className="text-xs font-semibold text-neutral-800">
-                        Active Monitoring (DOM & Text)
-                      </span>
-                      <p className="text-[11px] text-neutral-500 mt-1 max-w-xs">
-                        Content changes are actively tracked. Capture an immediate visual snapshot below.
-                      </p>
-                      <button
-                        type="button"
-                        disabled={isRecrawling}
                         onClick={() => handleRecrawl(page)}
-                        className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-neutral-700 hover:text-neutral-900 bg-white border border-neutral-200 hover:bg-neutral-50 px-2.5 py-1 rounded-lg transition-colors cursor-pointer shadow-2xs"
+                        disabled={isCrawling}
+                        title="Capture fresh screenshot now"
+                        className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        {isRecrawling ? (
-                          <Loader2 className="h-3 w-3 animate-spin text-purple-600" />
-                        ) : (
-                          <Camera className="h-3 w-3 text-purple-600" />
-                        )}
-                        <span>Capture Visual Snapshot</span>
+                        <RotateCw
+                          className={`h-3.5 w-3.5 ${
+                            isCrawling ? "animate-spin text-purple-600" : ""
+                          }`}
+                        />
                       </button>
                     </div>
-                  )}
-                </div>
-
-                {/* Footer Meta & Actions */}
-                <div className="p-3.5 bg-white flex items-center justify-between gap-3 text-xs border-t border-neutral-100">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {isNotFound ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200/60 px-2 py-0.5 rounded-full">
-                        <AlertCircle className="h-3 w-3 text-rose-600" />
-                        404 Not Found
-                      </span>
-                    ) : isAuthRequired ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full">
-                        <AlertCircle className="h-3 w-3 text-amber-600" />
-                        Auth Required
-                      </span>
-                    ) : isCrawlFailed ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200/60 px-2 py-0.5 rounded-full">
-                        <AlertCircle className="h-3 w-3 text-red-600" />
-                        Crawl Failed
-                      </span>
-                    ) : isActivelyCrawling ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full">
-                        <Clock className="h-3 w-3 text-amber-600 animate-spin" />
-                        Crawling
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full">
-                        <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                        Live
-                      </span>
-                    )}
-
-                    <span className="text-neutral-400 text-[11px]">
-                      {totalSnapshots}{" "}
-                      {totalSnapshots === 1 ? "snapshot" : "snapshots"}
-                    </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    {hasScreenshot && (
+                  {/* Screenshot Thumbnail Preview */}
+                  <div className="relative aspect-[16/10] bg-neutral-950 border-b border-neutral-100 overflow-hidden flex items-center justify-center">
+                    {hasScreenshot ? (
+                      <div
+                        onClick={() => setSelectedPage(page)}
+                        className="relative w-full h-full cursor-pointer group"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={latestWithScreenshot.screenshotUrl!}
+                          alt={`${domainName} ${page.pageType}`}
+                          className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                        />
+                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white text-xs font-semibold">
+                          <Maximize2 className="h-4 w-4" />
+                          <span>Compare Diff</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-6 text-center space-y-2">
+                        <Camera className="h-6 w-6 text-neutral-600 mx-auto" />
+                        <p className="text-xs text-neutral-400">
+                          {isCrawling
+                            ? "Capturing initial screenshot..."
+                            : isNotFound
+                              ? "Surface returned 404 Not Found"
+                              : isAuthRequired
+                                ? "Surface requires login"
+                                : "Awaiting first screenshot"}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Card Footer */}
+                <div className="p-3.5 bg-neutral-50/60 border-t border-neutral-100 flex items-center justify-between text-xs">
+                  <span className="text-[11px] text-neutral-500 font-mono">
+                    {page.lastCrawledAt
+                      ? `Scanned ${formatRelativeTime(page.lastCrawledAt)}`
+                      : "Pending first scan"}
+                  </span>
+
+                  <div className="flex items-center gap-2">
+                    {hasMultipleSnapshots && (
                       <button
                         type="button"
                         onClick={() => setSelectedPage(page)}
-                        className={`inline-flex items-center gap-1 font-semibold text-xs px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                          hasMultipleSnapshots
-                            ? "bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200"
-                            : "text-neutral-800 hover:text-purple-600 bg-neutral-100 hover:bg-neutral-200/80"
-                        }`}
+                        className="font-medium text-xs text-purple-700 hover:text-purple-900 cursor-pointer"
                       >
-                        {hasMultipleSnapshots ? (
-                          <>
-                            <Sparkles className="h-3.5 w-3.5 text-purple-600" />
-                            <span>Compare</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>Inspect</span>
-                            <Maximize2 className="h-3.5 w-3.5" />
-                          </>
-                        )}
+                        Visual Diff
                       </button>
                     )}
-
-                    {/* Recrawl Button */}
-                    <button
-                      type="button"
-                      disabled={isRecrawling || isActivelyCrawling}
-                      onClick={() => handleRecrawl(page)}
-                      className="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-900 p-1.5 hover:bg-neutral-100 rounded-lg transition-colors cursor-pointer"
-                      title="Force fresh crawl and screenshot capture"
-                    >
-                      {isRecrawling ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-purple-600" />
-                      ) : (
-                        <RotateCw className="h-3.5 w-3.5" />
-                      )}
-                      <span className="hidden sm:inline">Recrawl</span>
-                    </button>
-
-                    {/* Demote to Vault button */}
                     <button
                       type="button"
                       disabled={isDemoting}
-                      onClick={() => handleDemote(page)}
-                      className="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-900 p-1.5 hover:bg-neutral-100 rounded-lg transition-colors cursor-pointer"
-                      title="Demote to Vault catalog (Preserves all snapshots)"
+                      onClick={() => handleStopMonitoring(page)}
+                      className="text-xs text-neutral-400 hover:text-rose-600 transition-colors cursor-pointer"
                     >
-                      {isDemoting ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Archive className="h-3.5 w-3.5" />
-                      )}
-                      <span className="hidden sm:inline">Demote</span>
+                      {isDemoting ? "Removing..." : "Stop Monitoring"}
                     </button>
                   </div>
                 </div>
@@ -558,210 +440,130 @@ export function CompetitorSurfacesView({
         </div>
       )}
 
-      {/* Radar Vault Catalog Drawer / Modal */}
-      {isVaultOpen && (
+      {/* ADD SURFACE MODAL */}
+      {isAddSurfaceOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-6 animate-fade-in"
-          onClick={() => setIsVaultOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={() => setIsAddSurfaceOpen(false)}
         >
           <div
-            className="relative bg-white rounded-2xl border border-neutral-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl animate-slide-up-fade"
+            className="bg-white rounded-2xl border border-neutral-200 w-full max-w-lg overflow-hidden shadow-2xl animate-slide-up-fade"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Drawer Header */}
-            <div className="p-4 sm:p-5 bg-neutral-50 border-b border-neutral-200/80 flex items-center justify-between">
+            <div className="p-5 border-b border-neutral-200/80 bg-neutral-50/50 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="h-8 w-8 rounded-lg bg-neutral-900 text-white flex items-center justify-center">
-                  <Database className="h-4 w-4" />
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-neutral-900 text-white">
+                  <Plus className="h-4 w-4" />
                 </div>
                 <div>
-                  <h4 className="font-display font-semibold text-sm sm:text-base text-neutral-900">
-                    Radar Vault Catalog — {domainName}
-                  </h4>
-                  <p className="text-xs text-neutral-500">
-                    Autonomous sitemap index ({vaultCount} unmetered surfaces
-                    discovered).
+                  <h3 className="font-display font-semibold text-neutral-900 text-sm">
+                    Add Surface for {domainName}
+                  </h3>
+                  <p className="text-[11px] text-neutral-500 font-mono">
+                    {activeList.length} of {maxSurfacesAllowed} slots used
                   </p>
                 </div>
               </div>
-
               <button
                 type="button"
-                onClick={() => setIsVaultOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-neutral-200/70 text-neutral-400 hover:text-neutral-900 transition-colors cursor-pointer"
+                onClick={() => setIsAddSurfaceOpen(false)}
+                className="p-1 text-neutral-400 hover:text-neutral-900 rounded-md"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Quota & Search Bar Controls */}
-            <div className="p-4 bg-white border-b border-neutral-100 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-neutral-700">
-                  Surface Crawl Quota:
-                </span>
-                <span
-                  className={`font-mono font-bold px-2 py-0.5 rounded ${
-                    isQuotaFull
-                      ? "bg-purple-100 text-purple-900"
-                      : "bg-emerald-50 text-emerald-800"
-                  }`}
-                >
-                  {activeList.length} / {maxSurfacesAllowed} Active Slots
-                </span>
-              </div>
-
-              {isQuotaFull && (
-                <div className="rounded-lg bg-amber-50 border border-amber-200/70 p-2.5 text-xs text-amber-800 flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                  <span>
-                    You have reached the maximum of {maxSurfacesAllowed} active
-                    monitored surfaces for this competitor. Demote an active
-                    surface to free up a slot.
-                  </span>
-                </div>
-              )}
-
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+            {/* Custom URL Form */}
+            <form onSubmit={handleAddSurfaceSubmit} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-800 uppercase tracking-wider mb-2">
+                  Surface URL or Path
+                </label>
+                <div className="flex gap-2">
                   <input
                     type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search discovered URLs or categories..."
-                    className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-neutral-200 focus:outline-none focus:border-neutral-900 font-mono text-neutral-900"
+                    required
+                    autoFocus
+                    placeholder="e.g. /pricing, /enterprise, or https://domain.com/security"
+                    value={newSurfaceUrl}
+                    onChange={(e) => setNewSurfaceUrl(e.target.value)}
+                    className="flex-1 rounded-xl border border-neutral-200 px-3.5 py-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-100"
                   />
-                </div>
-              </div>
-
-              {/* Category Filter Pills */}
-              <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                {[
-                  { key: "all", label: "All" },
-                  { key: "pricing", label: "Pricing" },
-                  { key: "changelog", label: "Changelog" },
-                  { key: "features", label: "Features" },
-                  { key: "security", label: "Security" },
-                  { key: "compare", label: "Compare" },
-                ].map((tab) => (
                   <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setSelectedCategory(tab.key)}
-                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                      selectedCategory === tab.key
-                        ? "bg-neutral-900 text-white font-medium"
-                        : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200/70"
-                    }`}
+                    type="submit"
+                    disabled={addingSurface || !newSurfaceUrl.trim()}
+                    className="px-4 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                   >
-                    {tab.label}
+                    {addingSurface ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <span>Monitor</span>
+                    )}
                   </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Scrollable Catalog List */}
-            <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 p-2">
-              {filteredCatalogPages.length === 0 ? (
-                <div className="p-8 text-center text-xs text-neutral-500">
-                  {catalogList.length === 0
-                    ? "All discovered surfaces are currently actively monitored."
-                    : "No catalog surfaces matched your search filter."}
                 </div>
-              ) : (
-                filteredCatalogPages.map((page) => {
-                  const isPromoting = promotingId === page.id;
-                  const snapshotCount = page.snapshots?.length ?? 0;
+              </div>
 
-                  return (
-                    <div
-                      key={page.id}
-                      className="p-3 hover:bg-neutral-50/70 rounded-xl transition-colors flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono font-medium text-neutral-900 truncate">
+              {/* Suggestions from discovered sitemap */}
+              {catalogList.length > 0 && (
+                <div className="pt-3 border-t border-neutral-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-neutral-700 flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-purple-600" />
+                      <span>Discovered from Sitemap</span>
+                    </span>
+                    <span className="text-[11px] text-neutral-400">
+                      {catalogList.length} surfaces available
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="h-3.5 w-3.5 absolute left-3 top-2.5 text-neutral-400" />
+                    <input
+                      type="text"
+                      placeholder="Filter discovered routes..."
+                      value={suggestionSearch}
+                      onChange={(e) => setSuggestionSearch(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-neutral-200 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="max-h-44 overflow-y-auto divide-y divide-neutral-100 rounded-lg border border-neutral-200">
+                    {filteredSuggestions.slice(0, 10).map((page) => (
+                      <div
+                        key={page.id}
+                        className="p-2.5 flex items-center justify-between gap-2 hover:bg-neutral-50 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-mono text-neutral-900 truncate">
                             {page.url}
-                          </span>
-                          <a
-                            href={page.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-neutral-400 hover:text-neutral-700 shrink-0"
-                          >
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
-                        <div className="flex items-center gap-2 mt-1">
+                          </p>
                           <span
-                            className={`text-[10px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded border shrink-0 ${getBadgeStyle(
+                            className={`text-[9px] font-mono uppercase font-bold px-1.5 py-0.2 rounded border ${getBadgeStyle(
                               page.pageType,
                             )}`}
                           >
                             {page.pageType}
                           </span>
-                          {snapshotCount > 0 && (
-                            <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.2 rounded font-medium">
-                              {snapshotCount}{" "}
-                              {snapshotCount === 1 ? "snapshot" : "snapshots"}{" "}
-                              in vault
-                            </span>
-                          )}
                         </div>
-                      </div>
-
-                      <div className="shrink-0">
                         <button
                           type="button"
-                          disabled={isQuotaFull || isPromoting}
-                          onClick={() => handlePromote(page)}
-                          className={`inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                            isQuotaFull
-                              ? "bg-neutral-100 text-neutral-400 cursor-not-allowed"
-                              : "bg-neutral-900 text-white hover:bg-neutral-800 shadow-2xs"
-                          }`}
+                          disabled={addingSurface}
+                          onClick={() => handleQuickAdd(page)}
+                          className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-md bg-neutral-900 hover:bg-neutral-800 text-white cursor-pointer"
                         >
-                          {isPromoting ? (
-                            <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              <span>Activating...</span>
-                            </>
-                          ) : isQuotaFull ? (
-                            <span>Slots Full</span>
-                          ) : (
-                            <>
-                              <Plus className="h-3.5 w-3.5" />
-                              <span>Monitor Surface</span>
-                            </>
-                          )}
+                          Add
                         </button>
                       </div>
-                    </div>
-                  );
-                })
+                    ))}
+                  </div>
+                </div>
               )}
-            </div>
-
-            {/* Drawer Footer */}
-            <div className="p-3.5 bg-neutral-50 border-t border-neutral-200/80 flex items-center justify-between text-xs text-neutral-500">
-              <span>
-                Showing {filteredCatalogPages.length} of {catalogList.length}{" "}
-                catalog pages
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsVaultOpen(false)}
-                className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-neutral-700 font-semibold cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
+            </form>
           </div>
         </div>
       )}
 
-      {/* Before & After Visual Comparison Modal */}
+      {/* Visual Diff Slider Modal */}
       {selectedPage && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6"
@@ -771,7 +573,6 @@ export function CompetitorSurfacesView({
             className="relative bg-white rounded-2xl border border-neutral-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header Bar */}
             <div className="p-4 bg-neutral-900 text-white flex items-center justify-between border-b border-neutral-800">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="text-xs font-mono uppercase bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded font-bold shrink-0">
@@ -796,14 +597,12 @@ export function CompetitorSurfacesView({
                   type="button"
                   onClick={() => setSelectedPage(null)}
                   className="p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors cursor-pointer"
-                  title="Close (Esc)"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
 
-            {/* Modal Body: ImageDiffSlider */}
             <div className="overflow-y-auto flex-1 p-4 sm:p-6 bg-neutral-50">
               {(() => {
                 const valid = (selectedPage.snapshots ?? []).filter(

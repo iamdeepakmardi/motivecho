@@ -97,7 +97,7 @@ export function SubscriptionPaywall({
         {/* Features / Fair Use Breakdown */}
         <div className="bg-neutral-50/80 border border-neutral-200/80 rounded-xl p-5 mb-8 space-y-3">
           <div className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-            Included in Pro Intelligence ($42 / month)
+            Included in Pro Intelligence ($49 / month)
           </div>
           <div className="grid sm:grid-cols-2 gap-3 text-xs text-neutral-700">
             <div className="flex items-center gap-2">
@@ -109,7 +109,7 @@ export function SubscriptionPaywall({
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>
-                Monitor up to <strong>10 surfaces</strong> per domain
+                Monitor up to <strong>5 surfaces</strong> per domain
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -121,7 +121,7 @@ export function SubscriptionPaywall({
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>
-                <strong>Gemini 3.6</strong> strategic motive analysis
+                <strong>Gemini</strong> strategic motive analysis
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -152,8 +152,8 @@ export function SubscriptionPaywall({
                 <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
                 <span>
                   {isPastDue
-                    ? "Reactivate Pro ($42/mo)"
-                    : "Activate Pro Subscription ($42/mo)"}
+                    ? "Reactivate Pro ($49/mo)"
+                    : "Activate Pro Subscription ($49/mo)"}
                 </span>
                 <ArrowRight className="h-4 w-4 ml-1" />
               </>

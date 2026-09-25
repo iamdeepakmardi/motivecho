@@ -329,13 +329,14 @@ export async function getActivePagesForCrawling({
 }
 
 /**
- * Promotes an unmetered Radar Vault Catalog page (isDiscovered: true)
- * to an active monitored surface (isDiscovered: false).
- * Enforces MAX_SURFACES_PER_COMPETITOR server-side.
+ * Promotes an unmetered catalog page
+ * to an active monitored surface for the user.
+ * Enforces MAX_SURFACES_PER_COMPETITOR per user server-side.
  */
 export async function promoteVaultPageToMonitored(
   pageId: string,
   userId: string,
+  isPro: boolean = false,
 ) {
   const page = await prisma.page.findUnique({
     where: { id: pageId },
@@ -354,24 +355,16 @@ export async function promoteVaultPageToMonitored(
     throw new Error("Page not found");
   }
 
-  if (!page.domain.trackedBy || page.domain.trackedBy.length === 0) {
+  const trackedDomain = page.domain.trackedBy?.[0];
+  if (!trackedDomain) {
     throw new Error("You must track this competitor to monitor its surfaces");
   }
 
-  // If already active, return early
-  if (!page.isDiscovered) {
-    return {
-      success: true,
-      page,
-      message: "Page is already being actively monitored",
-    };
-  }
-
-  // Check competitor surface quota server-side
-  const currentActiveCount = await prisma.page.count({
+  // Check surface quota for this user on this domain
+  const currentActiveCount = await prisma.trackedPage.count({
     where: {
+      userId,
       domainId: page.domainId,
-      isDiscovered: false,
     },
   });
 
@@ -381,8 +374,28 @@ export async function promoteVaultPageToMonitored(
     );
   }
 
-  // Update page to active monitored surface with tiered crawl frequency (60m hubs, 360m secondary)
-  const targetFrequency = getActiveSurfaceCrawlFrequency(page.pageType);
+  // Create or attach TrackedPage junction record
+  await prisma.trackedPage.upsert({
+    where: {
+      userId_pageId: {
+        userId,
+        pageId,
+      },
+    },
+    update: {
+      domainId: page.domainId,
+      trackedDomainId: trackedDomain.id,
+    },
+    create: {
+      userId,
+      domainId: page.domainId,
+      pageId,
+      trackedDomainId: trackedDomain.id,
+    },
+  });
+
+  // Ensure page is set to active (isDiscovered: false)
+  const targetFrequency = getActiveSurfaceCrawlFrequency(page.pageType, isPro);
   const updatedPage = await prisma.page.update({
     where: { id: pageId },
     data: {
@@ -417,9 +430,9 @@ export async function promoteVaultPageToMonitored(
 }
 
 /**
- * Demotes an active monitored surface (isDiscovered: false)
- * back to the unmetered Radar Vault Catalog (isDiscovered: true).
- * Preserves all historical snapshots and diffs.
+ * Demotes an active monitored surface
+ * Deletes user's TrackedPage junction record.
+ * Only marks page as isDiscovered: true if zero users remain monitoring it.
  */
 export async function demoteMonitoredPageToVault(
   pageId: string,
@@ -446,35 +459,40 @@ export async function demoteMonitoredPageToVault(
     throw new Error("You must track this competitor to manage its surfaces");
   }
 
-  // If already in catalog, return early
-  if (page.isDiscovered) {
-    return {
-      success: true,
-      page,
-      message: "Page is already in the Radar Vault catalog",
-    };
-  }
-
-  // Revert page to discovered catalog status while preserving snapshots
-  const updatedPage = await prisma.page.update({
-    where: { id: pageId },
-    data: {
-      isDiscovered: true,
-      crawlFrequency: CRAWL_FREQUENCY.DAILY,
-      lastCrawlStatus: "idle",
+  // Delete user's TrackedPage junction record
+  await prisma.trackedPage.deleteMany({
+    where: {
+      userId,
+      pageId,
     },
   });
+
+  // Check remaining active user trackers for this page
+  const remainingTrackers = await prisma.trackedPage.count({
+    where: { pageId },
+  });
+
+  let updatedPage: any = page;
+  if (remainingTrackers === 0) {
+    updatedPage = await prisma.page.update({
+      where: { id: pageId },
+      data: {
+        isDiscovered: true,
+        crawlFrequency: CRAWL_FREQUENCY.DAILY,
+        lastCrawlStatus: "idle",
+      },
+    });
+  }
 
   return {
     success: true,
     page: updatedPage,
-    message: `Stopped monitoring ${updatedPage.url}. Historical snapshots remain safely stored in the Vault.`,
+    message: `Stopped monitoring ${updatedPage.url}. Historical snapshots remain safely stored.`,
   };
 }
 
 /**
- * Retrieves tracked domains with only actively monitored surfaces (isDiscovered: false)
- * and the count of catalog surfaces in the Radar Vault.
+ * Retrieves tracked domains with only actively monitored surfaces for this specific user
  */
 export async function getUserMonitoredDomains(userId: string) {
   const tracked = await prisma.trackedDomain.findMany({
@@ -485,8 +503,16 @@ export async function getUserMonitoredDomains(userId: string) {
     include: {
       domain: {
         include: {
-          pages: {
-            where: { isDiscovered: false },
+          _count: {
+            select: {
+              changes: true,
+            },
+          },
+        },
+      },
+      trackedPages: {
+        include: {
+          page: {
             select: {
               id: true,
               url: true,
@@ -496,23 +522,24 @@ export async function getUserMonitoredDomains(userId: string) {
               lastCrawledAt: true,
             },
           },
-          _count: {
-            select: {
-              changes: true,
-            },
-          },
         },
       },
     },
     orderBy: { addedAt: "desc" },
   });
 
-  return tracked;
+  return tracked.map((t) => ({
+    ...t,
+    domain: {
+      ...t.domain,
+      pages: t.trackedPages.map((tp) => tp.page),
+    },
+  }));
 }
 
 /**
  * Retrieves detail view for a competitor, returning active monitored surfaces
- * with snapshots, plus the unmetered Radar Vault Catalog pages.
+ * for this specific user with snapshots, plus other catalog pages.
  */
 export async function getCompetitorSurfacesDetail(
   domainId: string,
@@ -536,28 +563,39 @@ export async function getCompetitorSurfacesDetail(
     throw new Error("Competitor not tracked by user");
   }
 
-  const [domain, activePages, catalogPages, catalogCount] = await Promise.all([
+  const userTrackedPages = await prisma.trackedPage.findMany({
+    where: { userId, domainId },
+    include: {
+      page: {
+        include: {
+          snapshots: {
+            take: 5,
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              createdAt: true,
+              screenshotUrl: true,
+              httpStatus: true,
+              sha256Hash: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const activePages = userTrackedPages.map((tp) => tp.page);
+  const activePageIds = new Set(activePages.map((p) => p.id));
+
+  const [domain, catalogPages, catalogCount] = await Promise.all([
     prisma.domain.findUnique({
       where: { id: domainId },
     }),
     prisma.page.findMany({
-      where: { domainId, isDiscovered: false },
-      include: {
-        snapshots: {
-          take: 5,
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true,
-            createdAt: true,
-            screenshotUrl: true,
-            httpStatus: true,
-            sha256Hash: true,
-          },
-        },
+      where: {
+        domainId,
+        id: { notIn: Array.from(activePageIds) },
       },
-    }),
-    prisma.page.findMany({
-      where: { domainId, isDiscovered: true },
       include: {
         snapshots: {
           take: 1,
@@ -576,7 +614,7 @@ export async function getCompetitorSurfacesDetail(
     prisma.page.count({
       where: {
         domainId,
-        isDiscovered: true,
+        id: { notIn: Array.from(activePageIds) },
       },
     }),
   ]);

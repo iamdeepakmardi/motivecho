@@ -34,9 +34,34 @@ export default async function CompetitorsPage() {
           },
         },
       },
+      trackedPages: {
+        include: {
+          page: {
+            select: {
+              id: true,
+              url: true,
+              pageType: true,
+              crawlFrequency: true,
+              lastCrawlStatus: true,
+              lastCrawledAt: true,
+            },
+          },
+        },
+      },
     },
     orderBy: { addedAt: "desc" },
   });
 
-  return <CompetitorsClient trackedDomains={tracked} />;
+  const isolatedTracked = tracked.map((t) => ({
+    ...t,
+    domain: {
+      ...t.domain,
+      pages:
+        t.trackedPages && t.trackedPages.length > 0
+          ? t.trackedPages.map((tp) => tp.page)
+          : t.domain.pages,
+    },
+  }));
+
+  return <CompetitorsClient trackedDomains={isolatedTracked} />;
 }

@@ -23,33 +23,47 @@ export default async function OverviewPage() {
   const maxAllowed = MAX_COMPETITORS_PER_ACCOUNT;
 
   // Run initial independent queries concurrently
-  const [trackedRecords, highThreatCount] = await Promise.all([
-    prisma.trackedDomain.findMany({
-      where: {
-        userId: authUser.id,
-        removedAt: null,
-      },
-      include: {
-        domain: {
-          include: {
-            pages: {
-              where: { isDiscovered: false },
-              select: { pageType: true },
+  const [trackedRecords, highThreatCount, userTrackedPages] = await Promise.all(
+    [
+      prisma.trackedDomain.findMany({
+        where: {
+          userId: authUser.id,
+          removedAt: null,
+        },
+        include: {
+          domain: {
+            include: {
+              pages: {
+                where: { isDiscovered: false },
+                select: { pageType: true },
+              },
+            },
+          },
+          trackedPages: {
+            include: {
+              page: {
+                select: { pageType: true },
+              },
             },
           },
         },
-      },
-      orderBy: { addedAt: "desc" },
-    }),
-    prisma.userAnalysis.count({
-      where: {
-        userId: authUser.id,
-        threatScore: { gte: 75 },
-      },
-    }),
-  ]);
+        orderBy: { addedAt: "desc" },
+      }),
+      prisma.userAnalysis.count({
+        where: {
+          userId: authUser.id,
+          threatScore: { gte: 75 },
+        },
+      }),
+      prisma.trackedPage.findMany({
+        where: { userId: authUser.id },
+        select: { pageId: true },
+      }),
+    ],
+  );
 
   const domainIds = trackedRecords.map((t) => t.domainId);
+  const trackedPageIds = userTrackedPages.map((tp) => tp.pageId);
 
   // If no domains tracked, short-circuit change queries
   let recentChanges: any[] = [];
@@ -57,11 +71,16 @@ export default async function OverviewPage() {
 
   if (domainIds.length > 0) {
     const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
+    const changeWhere: any = {
+      domainId: { in: domainIds },
+    };
+    if (trackedPageIds.length > 0) {
+      changeWhere.pageId = { in: trackedPageIds };
+    }
+
     [recentChanges, recentChangesCount] = await Promise.all([
       prisma.change.findMany({
-        where: {
-          domainId: { in: domainIds },
-        },
+        where: changeWhere,
         include: {
           domain: {
             select: {
@@ -84,12 +103,23 @@ export default async function OverviewPage() {
       }),
       prisma.change.count({
         where: {
-          domainId: { in: domainIds },
+          ...changeWhere,
           detectedAt: { gte: sevenDaysAgo },
         },
       }),
     ]);
   }
+
+  const isolatedTrackedDomains = trackedRecords.map((t) => ({
+    ...t,
+    domain: {
+      ...t.domain,
+      pages:
+        t.trackedPages && t.trackedPages.length > 0
+          ? t.trackedPages.map((tp) => tp.page)
+          : t.domain.pages,
+    },
+  }));
 
   return (
     <OverviewClient
@@ -99,7 +129,7 @@ export default async function OverviewPage() {
       recentChangesCount={recentChangesCount}
       highThreatCount={highThreatCount}
       recentChanges={recentChanges}
-      trackedDomains={trackedRecords}
+      trackedDomains={isolatedTrackedDomains}
     />
   );
 }
