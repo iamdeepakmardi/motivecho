@@ -2,8 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET as getJobs } from "./jobs/route";
 import { POST as postCallback } from "./callback/route";
 import { POST as postSyncSitemaps } from "./sync-sitemaps/route";
+import { POST as postDlqAlert } from "./dlq-alert/route";
 import { prisma } from "@/lib/prisma";
 import { getActivePagesForCrawling } from "@/lib/services/pages";
+import * as Sentry from "@sentry/nextjs";
+
+vi.mock("@sentry/nextjs", () => ({
+  captureMessage: vi.fn(),
+  captureException: vi.fn(),
+}));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -251,4 +258,58 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
       expect(res.status).toBe(401);
     });
   });
+
+  describe("POST /api/internal/crawler/dlq-alert", () => {
+    it("fails closed (returns 401) when INTERNAL_API_SECRET is unset", async () => {
+      delete process.env.INTERNAL_API_SECRET;
+
+      const req = new Request("http://localhost:3000/api/internal/crawler/dlq-alert", {
+        method: "POST",
+        headers: { Authorization: "Bearer test-token" },
+        body: JSON.stringify({ source: "dlq-drain" }),
+      });
+
+      const res = await postDlqAlert(req);
+      expect(res.status).toBe(401);
+    });
+
+    it("returns 401 when token is invalid", async () => {
+      process.env.INTERNAL_API_SECRET = "real-secret";
+
+      const req = new Request("http://localhost:3000/api/internal/crawler/dlq-alert", {
+        method: "POST",
+        headers: { Authorization: "Bearer wrong-secret" },
+        body: JSON.stringify({ source: "dlq-drain" }),
+      });
+
+      const res = await postDlqAlert(req);
+      expect(res.status).toBe(401);
+    });
+
+    it("returns 200 and captures Sentry warning on authorized request", async () => {
+      process.env.INTERNAL_API_SECRET = "real-secret";
+
+      const req = new Request("http://localhost:3000/api/internal/crawler/dlq-alert", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer real-secret",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          source: "dlq-drain",
+          timestamp: "2026-09-25T12:00:00Z",
+        }),
+      });
+
+      const res = await postDlqAlert(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.status).toBe("received");
+      expect(Sentry.captureMessage).toHaveBeenCalledWith(
+        expect.stringContaining("dlq-drain"),
+        "warning",
+      );
+    });
+  });
 });
+
