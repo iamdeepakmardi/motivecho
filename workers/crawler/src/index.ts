@@ -322,14 +322,20 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");
+        if (res.status >= 400 && res.status < 500) {
+          console.warn(
+            `[Crawler Callback] Permanent ${res.status} rejection from Vercel API: ${errBody}. Acknowledging job to prevent retry loops.`,
+          );
+          return;
+        }
         throw new Error(
           `[Crawler Callback] Failed with status ${res.status}: ${errBody}`,
         );
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(
-        "[Crawler Callback] Network error calling Vercel API:",
-        err,
+        "[Crawler Callback] Error calling Vercel API:",
+        err?.message || err,
       );
       throw err; // allow queue consumer to call msg.retry()
     }
