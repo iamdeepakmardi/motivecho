@@ -344,11 +344,71 @@ export async function prepareAndCaptureScreenshot(
   }
 
   if (!selectorCaptured) {
-    screenshot = (await page.screenshot({
-      fullPage,
-      type: "jpeg",
-      quality: 80,
-    })) as unknown as Uint8Array;
+    let pageHeight = 1800;
+    try {
+      pageHeight = await page.evaluate(() => {
+        const body = (globalThis as any).document?.body;
+        const html = (globalThis as any).document?.documentElement;
+        return Math.max(
+          body?.scrollHeight || 0,
+          body?.offsetHeight || 0,
+          html?.clientHeight || 0,
+          html?.scrollHeight || 0,
+          html?.offsetHeight || 0,
+        );
+      });
+    } catch {}
+
+    // Capping max height to 4500px prevents Chromium texture allocation crashes
+    // on massive/infinite-scroll archive pages (like changelogs), while capturing
+    // generous visual depth for competitor comparison.
+    const MAX_CAPTURE_HEIGHT = 4500;
+    const captureHeight = Math.max(900, Math.min(pageHeight, MAX_CAPTURE_HEIGHT));
+
+    try {
+      if (fullPage && pageHeight > MAX_CAPTURE_HEIGHT) {
+        screenshot = (await page.screenshot({
+          clip: {
+            x: 0,
+            y: 0,
+            width: 1440,
+            height: captureHeight,
+          },
+          type: "jpeg",
+          quality: 80,
+        })) as unknown as Uint8Array;
+      } else {
+        screenshot = (await page.screenshot({
+          fullPage,
+          type: "jpeg",
+          quality: 80,
+        })) as unknown as Uint8Array;
+      }
+    } catch (shotErr) {
+      console.warn(
+        `[Crawler] Full/clipped screenshot failed (${shotErr}), falling back to standard viewport:`,
+      );
+      try {
+        screenshot = (await page.screenshot({
+          fullPage: false,
+          type: "jpeg",
+          quality: 80,
+        })) as unknown as Uint8Array;
+      } catch (vpErr) {
+        console.error("[Crawler] Viewport screenshot fallback also failed:", vpErr);
+      }
+    }
+
+    // Secondary safety: if buffer is still empty, force viewport capture
+    if (!screenshot || (screenshot as any).byteLength === 0) {
+      try {
+        screenshot = (await page.screenshot({
+          fullPage: false,
+          type: "jpeg",
+          quality: 80,
+        })) as unknown as Uint8Array;
+      } catch {}
+    }
   }
 
   // Part 1.3: Visual confirmation gate via browser-rendered offscreen canvas diff

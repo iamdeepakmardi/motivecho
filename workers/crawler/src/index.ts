@@ -248,7 +248,7 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
     let screenshotUrl: string | null = null;
     let screenshotError: string | undefined = result.screenshotError;
 
-    if (result.screenshotBuffer) {
+    if (result.screenshotBuffer && (result.screenshotBuffer as any).byteLength > 100) {
       const storageKey = `screenshots/${job.canonicalDomain}/${job.pageType}-${Date.now()}.jpg`;
       const uploadRes = await uploadScreenshotToStorage(
         result.screenshotBuffer,
