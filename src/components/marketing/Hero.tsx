@@ -71,8 +71,8 @@ export function Hero() {
         {/* Trust Badges */}
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-neutral-400 mb-14">
           <span className="flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5 text-[#8655F6]" />
-            5 Competitors Free (20 on Pro)
+            <Check className="h-3.5 w-3.5 text-[#8655F6]" />5 Competitors Free
+            (20 on Pro)
           </span>
           <span className="flex items-center gap-1.5">
             <Check className="h-3.5 w-3.5 text-[#8655F6]" />

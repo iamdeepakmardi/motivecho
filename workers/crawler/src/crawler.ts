@@ -89,6 +89,19 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
   return false;
 }
 
+export class BrowserRateLimitError extends Error {
+  constructor(
+    message: string = "Cloudflare Browser Rate Limit Exceeded (429)",
+  ) {
+    super(message);
+    this.name = "BrowserRateLimitError";
+  }
+}
+
+// Cloudflare Free Tier limits new browser instances to 1 every 20 seconds.
+// Track the last launch timestamp within the isolate to prevent self-collision.
+let lastBrowserLaunchTime = 0;
+
 /**
  * Acquire a browser session from Cloudflare Browser Run.
  *
@@ -96,9 +109,10 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
  * 1. Warm Session Reconnection: Reconnect to an existing idle session if available
  *    via `puppeteer.sessions(env.BROWSER)`. This provides instant execution (<50ms)
  *    and completely bypasses new browser creation rate limits (HTTP 429).
- * 2. Exponential Backoff with Jitter for 429: If launching a new browser hits Cloudflare's
- *    new browser rate limit (e.g. 1/sec or free-tier 1/20s), back off with randomized jitter,
- *    and poll for an idle session that may have just been freed by another worker before retrying.
+ * 2. Fail-Fast on 429 Rate Limit: On Cloudflare Workers Free Tier, new browser instances
+ *    are limited to 1 every 20 seconds. Instead of holding the Worker thread asleep for 25s
+ *    (which triggers queue message timeouts and WebSocket disconnects), immediately throw
+ *    BrowserRateLimitError so Cloudflare Queues delays redelivery cleanly with `msg.retry({ delaySeconds: 25 })`.
  */
 async function acquireBrowserSession(env: Env): Promise<{
   browser: any;
@@ -135,84 +149,46 @@ async function acquireBrowserSession(env: Env): Promise<{
     );
   }
 
-  // 2. Launch a new browser session with rate-limit-aware backoff.
-  //
-  // Cloudflare Free Tier constraint: maximum 1 new browser instance every ~20 seconds.
-  // With max_concurrency=1 in wrangler.toml, launches are serialised at the Queue level.
-  let lastErr: any;
-  const maxAttempts = 3;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const browser = await puppeteer.launch(env.BROWSER);
-      return { browser, isReused: false };
-    } catch (launchErr: any) {
-      lastErr = launchErr;
-      const isRateLimited =
-        launchErr?.message?.includes("429") ||
-        /rate\s*limit/i.test(launchErr?.message || "");
-
-      // If rate-limited, attempt to purge any abandoned/zombie sessions
-      // that may be consuming Cloudflare account concurrency slots
-      if (isRateLimited) {
-        try {
-          const stuckSessions = await puppeteer.sessions(env.BROWSER);
-          if (Array.isArray(stuckSessions) && stuckSessions.length > 0) {
-            console.warn(
-              `[Crawler] Found ${stuckSessions.length} active sessions during 429. Purging orphaned sessions...`,
-            );
-            for (const s of stuckSessions) {
-              try {
-                const b = await puppeteer.connect(env.BROWSER, s.sessionId);
-                await b.close();
-                console.log(
-                  `[Crawler] Purged orphaned session: ${s.sessionId}`,
-                );
-              } catch {}
-            }
-          }
-        } catch {}
-      }
-
-      // Free tier: minimum 22s between launch attempts (hard limit is 1/20s).
-      // Non-rate-limit errors use a shorter backoff (1.5s × attempt).
-      const minDelay = isRateLimited ? 22000 : 1500 * attempt;
-      const jitter = Math.random() * (isRateLimited ? 5000 : 1000);
-      const delay = Math.round(minDelay + jitter);
-
-      console.warn(
-        `[Crawler] Browser launch failed (${launchErr?.message}) — retry ${attempt}/${maxAttempts} after ${delay}ms`,
-      );
-
-      if (attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, delay));
-
-        // Before retrying launch, check if another job freed a warm session
-        try {
-          const sessionsNow = await puppeteer.sessions(env.BROWSER);
-          if (Array.isArray(sessionsNow)) {
-            const freeNow = sessionsNow.filter((s) => !s.connectionId);
-            if (freeNow.length > 0) {
-              const picked = freeNow[0];
-              const connected = await puppeteer.connect(
-                env.BROWSER,
-                picked.sessionId,
-              );
-              if (connected) {
-                console.log(
-                  `[Crawler] Reconnected to freed session during backoff: ${picked.sessionId}`,
-                );
-                return { browser: connected, isReused: true };
-              }
-            }
-          }
-        } catch {
-          // ignore session reconnect failure during retry
-        }
-      }
-    }
+  // 2. Launch a new browser session with intra-worker cooldown.
+  // If less than 20.5 seconds have elapsed since the prior launch in this isolate,
+  // sleep the remaining time to strictly adhere to Cloudflare's 1 launch / 20s rule.
+  const elapsedSinceLastLaunch = Date.now() - lastBrowserLaunchTime;
+  if (elapsedSinceLastLaunch < 20500) {
+    const sleepMs = 20500 - elapsedSinceLastLaunch;
+    console.log(
+      `[Crawler] Free Tier launch cooldown: sleeping ${sleepMs}ms to respect 20s/instance limit`,
+    );
+    await new Promise((r) => setTimeout(r, sleepMs));
   }
 
-  throw lastErr || new Error("Failed to acquire or launch browser session");
+  try {
+    lastBrowserLaunchTime = Date.now();
+    const browser = await puppeteer.launch(env.BROWSER);
+    return { browser, isReused: false };
+  } catch (launchErr: any) {
+    const isRateLimited =
+      launchErr?.message?.includes("429") ||
+      /rate\s*limit/i.test(launchErr?.message || "");
+
+    if (isRateLimited) {
+      console.warn(
+        `[Crawler] Browser launch rate-limited (429): ${launchErr?.message}. Delegating backoff to Cloudflare Queue.`,
+      );
+      throw new BrowserRateLimitError(
+        launchErr?.message || "Cloudflare Browser Rate Limit Exceeded (429)",
+      );
+    }
+
+    // For transient non-rate-limit errors, attempt one brief retry after 1s
+    try {
+      await new Promise((r) => setTimeout(r, 1000));
+      lastBrowserLaunchTime = Date.now();
+      const browser = await puppeteer.launch(env.BROWSER);
+      return { browser, isReused: false };
+    } catch (retryErr: any) {
+      throw retryErr || launchErr;
+    }
+  }
 }
 
 export async function captureScreenshot(
@@ -245,6 +221,7 @@ export async function captureScreenshot(
 
   try {
     page = await browser.newPage();
+    await page.setBypassCSP(true).catch(() => {});
     await page.setExtraHTTPHeaders({
       "ngrok-skip-browser-warning": "true",
     });
@@ -277,8 +254,19 @@ export async function captureScreenshot(
       });
     } catch (navErr) {
       console.warn(
-        "[Crawler] Page goto warning, proceeding with loaded DOM:",
+        "[Crawler] Page goto warning, checking if DOM was partially loaded:",
         navErr,
+      );
+    }
+
+    const currentUrl = page.url();
+    if (
+      !currentUrl ||
+      currentUrl === "about:blank" ||
+      currentUrl.startsWith("chrome-error://")
+    ) {
+      throw new Error(
+        `Navigation failed: Destination could not be loaded (${currentUrl || "empty"})`,
       );
     }
 
@@ -317,6 +305,52 @@ export async function captureScreenshot(
       } catch {}
     }
   }
+}
+
+/**
+ * Computes a lightweight, deterministic fingerprint of an SPA's static HTML shell
+ * by hashing script bundle URLs, stylesheets, title, and build IDs.
+ *
+ * Used on Cloudflare Free Tier to detect whether a deployed client-rendered SPA has
+ * actually changed before launching Puppeteer, saving up to 90% of the 10 min/day browser quota.
+ */
+export function extractSpaBundleFingerprint(rawHtml: string): string {
+  if (!rawHtml) return "empty";
+  const scriptSrcs: string[] = [];
+  const linkHrefs: string[] = [];
+
+  const scriptRegex = /<script\b[^>]*\bsrc=["']([^"']+)["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = scriptRegex.exec(rawHtml)) !== null) {
+    const src = m[1];
+    if (
+      !/(?:google-analytics|googletagmanager|clarity|hotjar|intercom|segment|crisp)/i.test(
+        src,
+      )
+    ) {
+      scriptSrcs.push(src);
+    }
+  }
+
+  const linkRegex =
+    /<link\b[^>]*\bhref=["']([^"']+)["'][^>]*\brel=["']stylesheet["']/gi;
+  while ((m = linkRegex.exec(rawHtml)) !== null) {
+    linkHrefs.push(m[1]);
+  }
+
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(rawHtml);
+  const title = titleMatch ? titleMatch[1].trim() : "";
+
+  const buildIdMatch = /"buildId":"([^"]+)"/i.exec(rawHtml);
+  const buildId = buildIdMatch ? buildIdMatch[1] : "";
+
+  const payload = `${title}|${buildId}|${scriptSrcs.sort().join(",")}|${linkHrefs.sort().join(",")}`;
+
+  let hash = 5381;
+  for (let i = 0; i < payload.length; i++) {
+    hash = (hash * 33) ^ payload.charCodeAt(i);
+  }
+  return Math.abs(hash).toString(16);
 }
 
 export async function executeCrawl(
@@ -550,7 +584,33 @@ export async function executeCrawl(
     !job.previousHash ||
     job.previousHash !== sha256Hash ||
     hasNoBaselineScreenshot;
+
+  // SPA Bundle Fingerprint Caching (Free Tier 10 min/day browser quota guard):
+  // If this is an SPA, we already have baseline text (>150 chars) and baseline screenshot,
+  // check if the static asset bundles (scripts, styles, buildId) have changed in rawHtml.
+  let isSpaBundleUnchanged = false;
+  let currentSpaFingerprint = "";
+  if (
+    isClientRenderedSpa &&
+    !hasNoBaselineScreenshot &&
+    job.previousText &&
+    job.previousText.length >= 150
+  ) {
+    currentSpaFingerprint = extractSpaBundleFingerprint(rawHtml);
+    if (
+      job.previousText.includes(`[spa_fingerprint:${currentSpaFingerprint}]`)
+    ) {
+      isSpaBundleUnchanged = true;
+      console.log(
+        `[Crawler] SPA bundle fingerprint unchanged (${currentSpaFingerprint}) for ${job.url}. Skipping browser render to preserve 10 min/day Free Tier budget.`,
+      );
+      cleanText = job.previousText;
+      sha256Hash = job.previousHash || sha256Hash;
+    }
+  }
+
   const shouldRunBrowser =
+    !isSpaBundleUnchanged &&
     (isChangedOrInitial || isClientRenderedSpa) &&
     captureScreenshotIfChanged &&
     Boolean(env.BROWSER);
@@ -569,6 +629,11 @@ export async function executeCrawl(
       }
       if (capture.visibleText && capture.visibleText.length > 50) {
         cleanText = capture.visibleText;
+        if (isClientRenderedSpa) {
+          const fp =
+            currentSpaFingerprint || extractSpaBundleFingerprint(rawHtml);
+          cleanText = `${cleanText}\n[spa_fingerprint:${fp}]`;
+        }
         // If content was extracted via browser, compute hash from rendered text
         try {
           const msgBuffer = new TextEncoder().encode(cleanText);
@@ -585,6 +650,14 @@ export async function executeCrawl(
       console.error(
         `[Crawler Browser Capture Error] URL: ${job.url}, Reason: ${screenshotError}`,
       );
+      if (
+        bErr instanceof BrowserRateLimitError ||
+        bErr?.name === "BrowserRateLimitError" ||
+        bErr?.message?.includes("429") ||
+        /rate\s*limit/i.test(bErr?.message || "")
+      ) {
+        throw bErr;
+      }
     }
   }
 
@@ -592,7 +665,11 @@ export async function executeCrawl(
   // (e.g. client-rendered SPA with empty root container, or empty body with no text).
   // If rawHtml and cleanText were already fetched successfully via fast HTTP, save the HTML snapshot
   // and proceed cleanly, rather than triggering a cascading retry storm that crashes into DLQ.
-  if ((isClientRenderedSpa || !cleanText) && !screenshotBuffer) {
+  if (
+    (isClientRenderedSpa || !cleanText) &&
+    !screenshotBuffer &&
+    !isSpaBundleUnchanged
+  ) {
     console.error(
       `[Crawler Browser Retry] Content extraction required browser for ${job.url} but failed: ${screenshotError}. Re-throwing to trigger queue retry.`,
     );

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendHighImpactAlertEmail } from "@/lib/services/email";
 import { dispatchWebhookAlert } from "@/lib/services/webhooks";
@@ -15,6 +15,18 @@ function parseScore(val: any, fallback: number): number {
     }
   }
   return fallback;
+}
+
+function runBackground(fn: () => Promise<void> | void) {
+  try {
+    if (typeof after === "function") {
+      after(fn);
+      return;
+    }
+  } catch {
+    // Falls back if invoked outside Next.js request store (e.g. vitest unit tests)
+  }
+  Promise.resolve().then(fn).catch(() => {});
 }
 
 async function executeTx<T>(callback: (tx: any) => Promise<T>): Promise<T> {
@@ -207,8 +219,10 @@ export async function POST(request: Request) {
         const snap = await tx.snapshot.create({
           data: {
             pageId: resolvedPageId,
-            sha256Hash,
-            extractedText: extractedText || "",
+            sha256Hash:
+              sha256Hash || previousSnapshot?.sha256Hash || "error-hash",
+            extractedText:
+              extractedText || previousSnapshot?.extractedText || "",
             screenshotUrl: screenshotUrl || null,
             httpStatus: httpStatus || 200,
           },
@@ -218,7 +232,7 @@ export async function POST(request: Request) {
           data: {
             lastCrawledAt: new Date(),
             lastCrawlStatus: pageCrawlStatus,
-            lastSha256: sha256Hash,
+            lastSha256: previousSnapshot?.sha256Hash || sha256Hash,
           },
         });
         await tx.domain.update({
@@ -553,66 +567,69 @@ export async function POST(request: Request) {
       },
     );
 
-    // Dispatch alerts ONLY after the atomic database transaction commits successfully!
+    // Dispatch alerts asynchronously in the background using Next.js 15 after()
+    // This returns HTTP 200 to the crawler immediately (<300ms) and prevents 504 timeouts on Vercel Hobby
     if (createdChange && activeTrackers.length > 0) {
-      const appBaseUrl =
-        process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
-      const changeUrl = `${appBaseUrl}/app/changes/${createdChange.id}`;
+      runBackground(async () => {
+        const appBaseUrl =
+          process.env.NEXT_PUBLIC_APP_URL || "https://motivecho.com";
+        const changeUrl = `${appBaseUrl}/app/changes/${createdChange.id}`;
 
-      for (const tracker of activeTrackers) {
-        const trackerThreshold =
-          tracker.trackedDomain?.relevanceThreshold ??
-          tracker.relevanceThreshold ??
-          70;
-        const qualifiesForAlert =
-          !isSilent && relevanceScore >= trackerThreshold;
+        for (const tracker of activeTrackers) {
+          const trackerThreshold =
+            tracker.trackedDomain?.relevanceThreshold ??
+            tracker.relevanceThreshold ??
+            70;
+          const qualifiesForAlert =
+            !isSilent && relevanceScore >= trackerThreshold;
 
-        if (!qualifiesForAlert) {
-          console.log(
-            `[Crawler Callback] Change quietly stored in Vault for user ${tracker.userId} (score: ${relevanceScore}, threshold: ${trackerThreshold}, isSilent: ${isSilent}). Notifications suppressed.`,
-          );
-          continue;
+          if (!qualifiesForAlert) {
+            console.log(
+              `[Crawler Callback] Change quietly stored in Vault for user ${tracker.userId} (score: ${relevanceScore}, threshold: ${trackerThreshold}, isSilent: ${isSilent}). Notifications suppressed.`,
+            );
+            continue;
+          }
+
+          // Email Alert dispatch
+          if (tracker.user?.emailAlertsEnabled && tracker.user?.email) {
+            await sendHighImpactAlertEmail({
+              to: tracker.user.email,
+              competitorName: tracker.domain?.name || canonicalDomain,
+              competitorDomain:
+                tracker.domain?.canonicalDomain || canonicalDomain,
+              changeTitle: createdChange.title,
+              changeType: createdChange.category,
+              impact: createdChange.impact,
+              threatScore: aiOutput?.threatScore,
+              motiveDecoded: aiOutput?.motiveDecoded,
+              salesCounterScript: aiOutput?.salesCounterScript,
+              aiExplanation: aiOutput?.aiExplanation,
+              whyItMatters: aiOutput?.whyItMatters,
+              recommendedAction: aiOutput?.recommendedAction,
+              changeUrl,
+            }).catch((err) => console.warn("[Email Alert Error]:", err));
+          }
+
+          // Outgoing Slack / Discord Webhook dispatch
+          if (tracker.user?.webhookUrl) {
+            await dispatchWebhookAlert(tracker.user.webhookUrl, {
+              competitorName: tracker.domain?.name || canonicalDomain,
+              domain: tracker.domain?.canonicalDomain || canonicalDomain,
+              changeTitle: createdChange.title,
+              changeType: createdChange.category,
+              impact: createdChange.impact,
+              threatScore: aiOutput?.threatScore,
+              motiveDecoded: aiOutput?.motiveDecoded,
+              salesCounterScript: aiOutput?.salesCounterScript,
+              counterMove: aiOutput?.counterMove,
+              aiExplanation: aiOutput?.aiExplanation,
+              whyItMatters: aiOutput?.whyItMatters,
+              recommendedAction: aiOutput?.recommendedAction,
+              changeUrl,
+            }).catch((err) => console.warn("[Webhook Alert Error]:", err));
+          }
         }
-
-        // Email Alert dispatch
-        if (tracker.user?.emailAlertsEnabled && tracker.user?.email) {
-          await sendHighImpactAlertEmail({
-            to: tracker.user.email,
-            competitorName: tracker.domain?.name || canonicalDomain,
-            competitorDomain:
-              tracker.domain?.canonicalDomain || canonicalDomain,
-            changeTitle: createdChange.title,
-            changeType: createdChange.category,
-            impact: createdChange.impact,
-            threatScore: aiOutput?.threatScore,
-            motiveDecoded: aiOutput?.motiveDecoded,
-            salesCounterScript: aiOutput?.salesCounterScript,
-            aiExplanation: aiOutput?.aiExplanation,
-            whyItMatters: aiOutput?.whyItMatters,
-            recommendedAction: aiOutput?.recommendedAction,
-            changeUrl,
-          }).catch((err) => console.warn("[Email Alert Error]:", err));
-        }
-
-        // Outgoing Slack / Discord Webhook dispatch
-        if (tracker.user?.webhookUrl) {
-          await dispatchWebhookAlert(tracker.user.webhookUrl, {
-            competitorName: tracker.domain?.name || canonicalDomain,
-            domain: tracker.domain?.canonicalDomain || canonicalDomain,
-            changeTitle: createdChange.title,
-            changeType: createdChange.category,
-            impact: createdChange.impact,
-            threatScore: aiOutput?.threatScore,
-            motiveDecoded: aiOutput?.motiveDecoded,
-            salesCounterScript: aiOutput?.salesCounterScript,
-            counterMove: aiOutput?.counterMove,
-            aiExplanation: aiOutput?.aiExplanation,
-            whyItMatters: aiOutput?.whyItMatters,
-            recommendedAction: aiOutput?.recommendedAction,
-            changeUrl,
-          }).catch((err) => console.warn("[Webhook Alert Error]:", err));
-        }
-      }
+      });
     }
 
     return NextResponse.json({ success: true, snapshotId: currentSnapshot.id });

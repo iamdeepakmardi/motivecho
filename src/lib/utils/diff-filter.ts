@@ -62,6 +62,7 @@ export const COOKIE_DISCLAIMER_RE =
 
 export function isVolatileLine(line: string): boolean {
   const trimmed = line.trim();
+  if (trimmed.startsWith("[spa_fingerprint:")) return true;
   if (VOLATILE_LINE_RE.test(trimmed)) return true;
   if (UUID_RE.test(trimmed)) return true;
   if (RELATIVE_TIME_RE.test(trimmed) || RELATIVE_TIME_SHORT_RE.test(trimmed))

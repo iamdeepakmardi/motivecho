@@ -16,7 +16,9 @@ vi.mock("@sentry/nextjs", () => ({
 vi.mock("@/lib/prisma", () => {
   const mockPrisma: any = {
     domain: {
-      findUnique: vi.fn().mockResolvedValue({ id: "d1", canonicalDomain: "stripe.com" }),
+      findUnique: vi
+        .fn()
+        .mockResolvedValue({ id: "d1", canonicalDomain: "stripe.com" }),
       findMany: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -46,9 +48,11 @@ vi.mock("@/lib/prisma", () => {
       findMany: vi.fn().mockResolvedValue([]),
     },
     change: {
-      create: vi.fn().mockImplementation(({ data }: any) =>
-        Promise.resolve({ id: "change-1", ...data }),
-      ),
+      create: vi
+        .fn()
+        .mockImplementation(({ data }: any) =>
+          Promise.resolve({ id: "change-1", ...data }),
+        ),
     },
     userAnalysis: {
       upsert: vi.fn().mockResolvedValue({}),
@@ -545,7 +549,7 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
               type: "pricing",
               impact: "high",
               relevanceScore: "95", // String formatted score from LLM
-              threatScore: "85",    // String formatted threat score from LLM
+              threatScore: "85", // String formatted threat score from LLM
               aiExplanation: "Added new high-tier plan",
             },
           }),

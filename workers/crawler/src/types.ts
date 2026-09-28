@@ -1,8 +1,13 @@
 export interface Env {
   BROWSER: any; // Cloudflare Browser Rendering binding
   CRAWL_QUEUE?: {
-    send: (msg: CrawlJobMessage) => Promise<void>;
-    sendBatch: (messages: Array<{ body: CrawlJobMessage }>) => Promise<void>;
+    send: (
+      msg: CrawlJobMessage,
+      options?: { delaySeconds?: number },
+    ) => Promise<void>;
+    sendBatch: (
+      messages: Array<{ body: CrawlJobMessage; delaySeconds?: number }>,
+    ) => Promise<void>;
   };
 
   // Environment variables
@@ -41,6 +46,7 @@ export interface CrawlJobMessage {
   previousScreenshotUrl?: string | null;
   targetSelector?: string;
   relevancePrompt?: string;
+  delaySeconds?: number;
 }
 
 export interface CrawlResult {

@@ -38,7 +38,8 @@ export function Pricing() {
           </h2>
           <p className="mt-4 text-base sm:text-lg text-neutral-400 leading-relaxed">
             Continuous competitive intelligence pipeline with autonomous
-            crawling, Gemini strategic motive analysis, and instant sales battlecards.
+            crawling, Gemini strategic motive analysis, and instant sales
+            battlecards.
           </p>
 
           {/* Billing Toggle */}
@@ -83,7 +84,8 @@ export function Pricing() {
                 </span>
               </div>
               <p className="mt-2 text-sm text-neutral-400 leading-relaxed">
-                For solo founders, engineers, and product marketers monitoring core rivals.
+                For solo founders, engineers, and product marketers monitoring
+                core rivals.
               </p>
 
               <div className="mt-6 flex items-baseline gap-2">
@@ -158,7 +160,8 @@ export function Pricing() {
                 </span>
               </div>
               <p className="mt-2 text-sm text-neutral-400 leading-relaxed">
-                For sales leaders and scaling SaaS teams needing high-frequency radar and immediate team alerts.
+                For sales leaders and scaling SaaS teams needing high-frequency
+                radar and immediate team alerts.
               </p>
 
               <div className="mt-6 flex items-baseline gap-2">
@@ -233,7 +236,8 @@ export function Pricing() {
               <div className="flex items-center justify-center gap-2 text-xs text-neutral-400 pt-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#8655F6]" />
                 <span>
-                  Cancel anytime &bull; Instant activation &bull; Dedicated support
+                  Cancel anytime &bull; Instant activation &bull; Dedicated
+                  support
                 </span>
               </div>
             </div>

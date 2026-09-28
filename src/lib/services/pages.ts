@@ -37,6 +37,7 @@ export async function triggerWorkerCrawl(params: {
   previousHash?: string | null;
   previousText?: string | null;
   previousScreenshotUrl?: string | null;
+  delaySeconds?: number;
 }): Promise<{ success: boolean; error?: string }> {
   const crawlerUrl =
     process.env.INTERNAL_CRAWLER_URL ||
@@ -59,8 +60,11 @@ export async function triggerWorkerCrawl(params: {
         url: params.url,
         pageType: params.pageType,
         previousHash: params.previousHash || undefined,
-        previousText: params.previousText || undefined,
+        previousText: params.previousText
+          ? params.previousText.slice(0, 25000)
+          : undefined,
         previousScreenshotUrl: params.previousScreenshotUrl || undefined,
+        delaySeconds: params.delaySeconds,
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -318,7 +322,7 @@ export async function getActivePagesForCrawling({
       pageType: page.pageType,
       previousHash: latestSnap?.sha256Hash,
       previousText: latestSnap
-        ? extractedTextMap.get(latestSnap.id) || null
+        ? (extractedTextMap.get(latestSnap.id) || "").slice(0, 25000) || null
         : null,
       previousScreenshotUrl: latestSnap?.screenshotUrl,
       relevancePrompt:

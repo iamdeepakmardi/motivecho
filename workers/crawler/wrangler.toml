@@ -26,7 +26,7 @@ binding = "CRAWL_QUEUE"
 queue = "crawl-jobs-queue"
 max_batch_size = 1        # Process one message at a time to prevent concurrent browser launches
 max_batch_timeout = 5     # Pick up next job quickly; single consumer means no race
-max_retries = 3
+max_retries = 6
 # CRITICAL: max_concurrency = 1 prevents the 429 race condition.
 # Free tier allows only 1 new browser every ~20s. With concurrency=2,
 # both consumers call puppeteer.sessions() simultaneously, both see no

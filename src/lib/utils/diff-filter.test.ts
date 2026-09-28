@@ -151,4 +151,13 @@ describe("diff-filter noise suppression", () => {
     expect(result.hasMeaningfulChange).toBe(true);
     expect(result.isHighIntent).toBe(true);
   });
+
+  it("suppresses diffs when only internal spa_fingerprint metadata markers change or exist", () => {
+    const prev =
+      "Acme Cloud Pricing starts at $49/month.\n[spa_fingerprint:a1b2c3d4]";
+    const curr =
+      "Acme Cloud Pricing starts at $49/month.\n[spa_fingerprint:e5f6g7h8]";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+  });
 });

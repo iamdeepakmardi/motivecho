@@ -1,5 +1,9 @@
 import { Env, CrawlJobMessage } from "./types";
-import { executeCrawl, captureScreenshot } from "./crawler";
+import {
+  executeCrawl,
+  captureScreenshot,
+  BrowserRateLimitError,
+} from "./crawler";
 import { computeFilteredDiff } from "./diff-filter";
 import { createClient } from "@supabase/supabase-js";
 import * as Sentry from "@sentry/cloudflare";
@@ -147,7 +151,7 @@ Return JSON only (no markdown):
             response_format: { type: "json_object" },
             temperature: 0.2,
           }),
-          signal: AbortSignal.timeout(20000),
+          signal: AbortSignal.timeout(12000),
         },
       );
 
@@ -192,7 +196,7 @@ Return JSON only (no markdown):
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: "application/json" },
           }),
-          signal: AbortSignal.timeout(20000),
+          signal: AbortSignal.timeout(12000),
         },
       );
 
@@ -248,7 +252,10 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
     let screenshotUrl: string | null = null;
     let screenshotError: string | undefined = result.screenshotError;
 
-    if (result.screenshotBuffer && (result.screenshotBuffer as any).byteLength > 100) {
+    if (
+      result.screenshotBuffer &&
+      (result.screenshotBuffer as any).byteLength > 100
+    ) {
       const storageKey = `screenshots/${job.canonicalDomain}/${job.pageType}-${Date.now()}.jpg`;
       const uploadRes = await uploadScreenshotToStorage(
         result.screenshotBuffer,
@@ -506,7 +513,15 @@ export default Sentry.withSentry(
         const job = (await request.json()) as CrawlJobMessage;
         // Process synchronously or queue
         if (env.CRAWL_QUEUE) {
-          await env.CRAWL_QUEUE.send(job);
+          const delay =
+            typeof job.delaySeconds === "number" && job.delaySeconds > 0
+              ? job.delaySeconds
+              : undefined;
+          if (delay) {
+            await env.CRAWL_QUEUE.send(job, { delaySeconds: delay });
+          } else {
+            await env.CRAWL_QUEUE.send(job);
+          }
           return new Response(
             JSON.stringify({ status: "queued", jobId: job.jobId }),
             { headers: { "Content-Type": "application/json" } },
@@ -610,11 +625,19 @@ export default Sentry.withSentry(
           const chunkSize = 50;
           for (let i = 0; i < jobs.length; i += chunkSize) {
             const chunk = jobs.slice(i, i + chunkSize);
-            await env.CRAWL_QUEUE.sendBatch(chunk.map((j) => ({ body: j })));
+            // Stagger each job delivery by 25s: Free Tier allows 1 browser launch every 20s.
+            await env.CRAWL_QUEUE.sendBatch(
+              chunk.map((j, idx) => ({
+                body: j,
+                delaySeconds: (i + idx) * 25,
+              })),
+            );
           }
         } else if (env.CRAWL_QUEUE) {
-          for (const job of jobs) {
-            await env.CRAWL_QUEUE.send(job);
+          for (let idx = 0; idx < jobs.length; idx++) {
+            await env.CRAWL_QUEUE.send(jobs[idx], {
+              delaySeconds: idx * 25,
+            });
           }
         } else {
           const errMsg =
@@ -675,14 +698,75 @@ export default Sentry.withSentry(
             }),
           );
         } catch (err: any) {
+          const isRateLimit =
+            err instanceof BrowserRateLimitError ||
+            err?.name === "BrowserRateLimitError" ||
+            err?.message?.includes("429") ||
+            /rate\s*limit/i.test(err?.message || "");
+
+          if (isRateLimit) {
+            // Check if Cloudflare Free Tier daily 10 min/day browser time limit was reached
+            const isDailyQuotaExceeded =
+              err?.message?.includes("Browser time limit exceeded for today") ||
+              /daily\s*(?:time\s*)?limit/i.test(err?.message || "");
+
+            if (isDailyQuotaExceeded) {
+              console.error(
+                `[Crawler Queue] Cloudflare daily browser time limit (10 min/day) reached for today on Free Tier. Acknowledging job ${msg.body?.jobId} to prevent retry loops until next UTC day.`,
+              );
+              Sentry.captureMessage(
+                `[Crawler] Cloudflare Free Tier daily browser limit reached (10 min/day) for ${msg.body?.url}`,
+                "warning",
+              );
+
+              // Notify Next.js so page lastCrawlStatus is updated and dashboard does not hang in "crawling"
+              const dlqAlertUrl = `${env.API_BASE_URL || "https://www.motivecho.com"}/api/internal/crawler/dlq-alert`;
+              await fetch(dlqAlertUrl, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${env.INTERNAL_API_SECRET || ""}`,
+                },
+                body: JSON.stringify({
+                  source: "daily-browser-quota-exceeded",
+                  jobId: msg.body?.jobId,
+                  pageId: msg.body?.pageId,
+                  domainId: msg.body?.domainId,
+                  url: msg.body?.url,
+                  error:
+                    "Cloudflare Free Tier daily browser limit reached (10 min/day)",
+                  timestamp: new Date().toISOString(),
+                }),
+              }).catch((e) =>
+                console.error("[Crawler Quota Alert Error]:", e),
+              );
+
+              msg.ack();
+              continue;
+            }
+
+            // Staggered / jittered backoff prevents multiple concurrent messages from re-colliding
+            const retryDelay =
+              25 * msg.attempts + Math.floor(Math.random() * 15);
+            console.warn(
+              `[Crawler Queue] Job ${msg.body?.jobId} for ${msg.body?.url} rate-limited by Cloudflare (429). Delaying retry by ${retryDelay}s via Queue (attempt ${msg.attempts}).`,
+            );
+            try {
+              msg.retry({ delaySeconds: retryDelay });
+            } catch {
+              msg.retry();
+            }
+            continue;
+          }
+
           console.error(
             `[Crawler Queue] Job ${msg.body?.jobId} failed (attempt ${msg.attempts}):`,
             err,
           );
           Sentry.captureException(err);
-          if (msg.attempts >= 3) {
+          if (msg.attempts >= 6) {
             Sentry.captureMessage(
-              `[Crawler Queue] Job ${msg.body?.jobId} for ${msg.body?.url} exhausted 3 retries, routing to crawl-jobs-dlq`,
+              `[Crawler Queue] Job ${msg.body?.jobId} for ${msg.body?.url} exhausted 6 retries, routing to crawl-jobs-dlq`,
               "error",
             );
           }

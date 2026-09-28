@@ -138,7 +138,10 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
         canonicalDomain: data.canonicalDomain,
         name: data.name,
         crawlStatus: "crawling",
-        pages: data.pages.create.map((p: any) => ({ ...p, id: `page-${p.url}` })),
+        pages: data.pages.create.map((p: any) => ({
+          ...p,
+          id: `page-${p.url}`,
+        })),
       }) as any;
     });
 
@@ -147,7 +150,10 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
       rawDomain: "linear.app",
       selectedPages: [
         { url: "https://linear.app/pricing/", pageType: "pricing" },
-        { url: "https://linear.app/pricing?utm_source=twitter&ref=hn", pageType: "pricing" },
+        {
+          url: "https://linear.app/pricing?utm_source=twitter&ref=hn",
+          pageType: "pricing",
+        },
       ],
       allDiscoveredPages: [
         { url: "https://linear.app/pricing", pageType: "pricing" },
@@ -157,7 +163,9 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
 
     expect(result.success).toBe(true);
     // Should deduplicate the two pricing URLs down to one canonical URL
-    const pricingPages = createdPagesData.filter((p) => p.url === "https://linear.app/pricing");
+    const pricingPages = createdPagesData.filter(
+      (p) => p.url === "https://linear.app/pricing",
+    );
     expect(pricingPages.length).toBe(1);
   });
 
@@ -173,7 +181,10 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
         canonicalDomain: data.canonicalDomain,
         name: data.name,
         crawlStatus: "crawling",
-        pages: data.pages.create.map((p: any) => ({ ...p, id: `page-${p.url}` })),
+        pages: data.pages.create.map((p: any) => ({
+          ...p,
+          id: `page-${p.url}`,
+        })),
       }) as any;
     });
 
@@ -181,13 +192,21 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
       userId: "user-123",
       rawDomain: "https://newcompetitor.com/blog/strategic-announcement",
       selectedPages: [
-        { url: "https://newcompetitor.com/blog/strategic-announcement", pageType: "custom" },
+        {
+          url: "https://newcompetitor.com/blog/strategic-announcement",
+          pageType: "custom",
+        },
       ],
     });
 
     expect(result.success).toBe(true);
     expect(createdDomainData.canonicalDomain).toBe("newcompetitor.com");
-    expect(createdDomainData.pages.create.some((p: any) => p.url === "https://newcompetitor.com/blog/strategic-announcement")).toBe(true);
+    expect(
+      createdDomainData.pages.create.some(
+        (p: any) =>
+          p.url === "https://newcompetitor.com/blog/strategic-announcement",
+      ),
+    ).toBe(true);
   });
 
   it("ensures fresh domain seeding auto-selects only recommended hub pages as active, while leaf/doc pages land strictly in catalog (isDiscovered: true)", async () => {
@@ -214,9 +233,18 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
       { url: "https://acmecorp.com", pageType: "homepage" },
       { url: "https://acmecorp.com/pricing", pageType: "pricing" },
       { url: "https://acmecorp.com/changelog", pageType: "changelog_hub" },
-      { url: "https://acmecorp.com/releases/2021-04", pageType: "changelog_leaf" },
-      { url: "https://acmecorp.com/releases/2022-08", pageType: "changelog_leaf" },
-      { url: "https://acmecorp.com/docs/billing-and-plans", pageType: "content" },
+      {
+        url: "https://acmecorp.com/releases/2021-04",
+        pageType: "changelog_leaf",
+      },
+      {
+        url: "https://acmecorp.com/releases/2022-08",
+        pageType: "changelog_leaf",
+      },
+      {
+        url: "https://acmecorp.com/docs/billing-and-plans",
+        pageType: "content",
+      },
       { url: "https://acmecorp.com/docs/getting-started", pageType: "content" },
     ];
 
@@ -253,12 +281,16 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
     const catalogUrls = catalogPages.map((p: any) => p.url);
     expect(catalogUrls).toContain("https://acmecorp.com/releases/2021-04");
     expect(catalogUrls).toContain("https://acmecorp.com/releases/2022-08");
-    expect(catalogUrls).toContain("https://acmecorp.com/docs/billing-and-plans");
+    expect(catalogUrls).toContain(
+      "https://acmecorp.com/docs/billing-and-plans",
+    );
     expect(catalogUrls).toContain("https://acmecorp.com/docs/getting-started");
 
     // Worker crawl must ONLY be triggered for the 3 active pages, never for catalog leaves/docs
     expect(triggerWorkerCrawl).toHaveBeenCalledTimes(3);
-    const crawledUrls = vi.mocked(triggerWorkerCrawl).mock.calls.map((call) => call[0].url);
+    const crawledUrls = vi
+      .mocked(triggerWorkerCrawl)
+      .mock.calls.map((call) => call[0].url);
     expect(crawledUrls).toEqual(
       expect.arrayContaining([
         "https://acmecorp.com",
@@ -267,7 +299,9 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
       ]),
     );
     expect(crawledUrls).not.toContain("https://acmecorp.com/releases/2021-04");
-    expect(crawledUrls).not.toContain("https://acmecorp.com/docs/billing-and-plans");
+    expect(crawledUrls).not.toContain(
+      "https://acmecorp.com/docs/billing-and-plans",
+    );
   });
 
   it("ensures fresh domain with no explicit selectedPages defaults to hub pages and isolates discovered leaves/docs in catalog", async () => {
@@ -294,7 +328,10 @@ describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => 
       { url: "https://acmecorp.com", pageType: "homepage" },
       { url: "https://acmecorp.com/pricing", pageType: "pricing" },
       { url: "https://acmecorp.com/changelog", pageType: "changelog_hub" },
-      { url: "https://acmecorp.com/releases/2020-12", pageType: "changelog_leaf" },
+      {
+        url: "https://acmecorp.com/releases/2020-12",
+        pageType: "changelog_leaf",
+      },
       { url: "https://acmecorp.com/docs/api-reference", pageType: "content" },
     ];
 

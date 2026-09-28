@@ -256,6 +256,7 @@ export async function normalizeHtml(
     .map((line) =>
       line
         // Existing patterns
+        .replace(/\[spa_fingerprint:[^\]]+\]/gi, "")
         .replace(
           /\bupdated?\s+\d+\s+(?:second|minute|hour|day|week|month)s?\s+ago\b/gi,
           "",

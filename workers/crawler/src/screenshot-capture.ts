@@ -19,6 +19,9 @@ export interface CaptureResult {
 }
 
 function bufferToBase64(buffer: Uint8Array | ArrayBuffer): string {
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(buffer as any).toString("base64");
+  }
   const bytes = new Uint8Array(buffer);
   let binary = "";
   const len = bytes.byteLength;
@@ -363,7 +366,10 @@ export async function prepareAndCaptureScreenshot(
     // on massive/infinite-scroll archive pages (like changelogs), while capturing
     // generous visual depth for competitor comparison.
     const MAX_CAPTURE_HEIGHT = 4500;
-    const captureHeight = Math.max(900, Math.min(pageHeight, MAX_CAPTURE_HEIGHT));
+    const captureHeight = Math.max(
+      900,
+      Math.min(pageHeight, MAX_CAPTURE_HEIGHT),
+    );
 
     try {
       if (fullPage && pageHeight > MAX_CAPTURE_HEIGHT) {
@@ -395,7 +401,10 @@ export async function prepareAndCaptureScreenshot(
           quality: 80,
         })) as unknown as Uint8Array;
       } catch (vpErr) {
-        console.error("[Crawler] Viewport screenshot fallback also failed:", vpErr);
+        console.error(
+          "[Crawler] Viewport screenshot fallback also failed:",
+          vpErr,
+        );
       }
     }
 
@@ -428,10 +437,20 @@ export async function prepareAndCaptureScreenshot(
 
             const loadImg = (src: string): Promise<any> => {
               return new Promise((resolve, reject) => {
+                const timer = setTimeout(
+                  () => reject(new Error("Image load timeout")),
+                  4000,
+                );
                 const img = new ImageCtor();
                 img.crossOrigin = "anonymous";
-                img.onload = () => resolve(img);
-                img.onerror = () => reject(new Error("Failed image load"));
+                img.onload = () => {
+                  clearTimeout(timer);
+                  resolve(img);
+                };
+                img.onerror = () => {
+                  clearTimeout(timer);
+                  reject(new Error("Failed image load"));
+                };
                 img.src = src;
               });
             };

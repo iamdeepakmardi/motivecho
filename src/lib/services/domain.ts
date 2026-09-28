@@ -289,6 +289,7 @@ export async function enrollDomainForUser({
             pageId: createdPage.id,
             url: pageItem.url,
             pageType: pageItem.pageType,
+            delaySeconds: (crawlsAttempted - 1) * 25,
           }).catch((err) => ({ success: false, error: String(err) }));
           if (res?.success === true) {
             crawlsSucceeded++;
@@ -342,6 +343,7 @@ export async function enrollDomainForUser({
             url: page.url,
             pageType: page.pageType,
             previousHash: page.snapshots?.[0]?.sha256Hash,
+            delaySeconds: (crawlsAttempted - 1) * 25,
           }).catch((err) => ({ success: false, error: String(err) }));
           if (res?.success === true) {
             crawlsSucceeded++;
@@ -363,6 +365,7 @@ export async function enrollDomainForUser({
             url: page.url,
             pageType: page.pageType,
             previousHash: page.snapshots?.[0]?.sha256Hash,
+            delaySeconds: (crawlsAttempted - 1) * 25,
           }).catch((err) => ({ success: false, error: String(err) }));
           if (res?.success === true) {
             crawlsSucceeded++;
@@ -457,6 +460,7 @@ export async function enrollDomainForUser({
           pageId: page.id,
           url: page.url,
           pageType: page.pageType,
+          delaySeconds: (crawlsAttempted - 1) * 25,
         }).catch((err) => ({ success: false, error: String(err) }));
         if (res?.success === true) {
           crawlsSucceeded++;

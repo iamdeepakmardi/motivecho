@@ -782,8 +782,8 @@ export function OnboardingWizard({
               {/* Action Submit */}
               <div className="pt-4 border-t border-neutral-100 flex items-center justify-between">
                 <p className="text-[11px] text-neutral-500 max-w-sm leading-relaxed">
-                  We check existing domain history first. Domains already in
-                  the system display instant screenshot previews!
+                  We check existing domain history first. Domains already in the
+                  system display instant screenshot previews!
                 </p>
 
                 <button
@@ -871,9 +871,7 @@ export function OnboardingWizard({
                   {currentDisc.isInDb ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200/80">
                       <Sparkles className="h-3.5 w-3.5 text-purple-600" />
-                      <span>
-                        Pre-Indexed — Instant Snapshots Available
-                      </span>
+                      <span>Pre-Indexed — Instant Snapshots Available</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/80">
@@ -1383,8 +1381,8 @@ export function OnboardingWizard({
 
       {/* Footer */}
       <footer className="border-t border-neutral-200/60 py-4 bg-white text-center text-xs text-neutral-400">
-        Motivecho Autonomous Competitor Intelligence &bull; Continuous Headless Monitoring &bull;
-        24/7 Sitemap Sync
+        Motivecho Autonomous Competitor Intelligence &bull; Continuous Headless
+        Monitoring &bull; 24/7 Sitemap Sync
       </footer>
     </div>
   );
