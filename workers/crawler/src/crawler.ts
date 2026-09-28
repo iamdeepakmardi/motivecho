@@ -2,7 +2,12 @@ import puppeteer from "@cloudflare/puppeteer";
 import { Env, CrawlJobMessage } from "./types";
 
 import { prepareAndCaptureScreenshot } from "./screenshot-capture";
-import { normalizeHtml } from "./normalizer";
+import {
+  normalizeHtml,
+  normalizeExtractedText,
+  isSoft404Content,
+  isBotChallengeContent,
+} from "./normalizer";
 import { injectStealthScripts } from "./stealth";
 
 export interface CrawlResult {
@@ -302,6 +307,16 @@ export async function captureScreenshot(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
     );
 
+    // Edge Case 4: Set deterministic US English locale & UTC timezone to eliminate geo-personalized pricing currency and date drift
+    try {
+      await page.setExtraHTTPHeaders({
+        "Accept-Language": "en-US,en;q=0.9",
+      });
+    } catch {}
+    try {
+      await (page as any).emulateTimezone?.("UTC");
+    } catch {}
+
     try {
       await page.goto(url, {
         waitUntil: "domcontentloaded",
@@ -535,37 +550,7 @@ export async function executeCrawl(
   }
 
   // Detect Bot Challenge Pages (Item 28: Cloudflare, DataDome, PerimeterX/HUMAN, Akamai, AWS WAF)
-  const isCfChallenge =
-    rawHtml.includes("cf-browser-verification") ||
-    rawHtml.includes("cf-turnstile") ||
-    rawHtml.includes("Just a moment...") ||
-    rawHtml.includes("Attention Required! | Cloudflare") ||
-    (rawHtml.includes("_cf_chl") && rawHtml.length < 15000);
-
-  const isDataDomeChallenge =
-    rawHtml.includes("datadome.js") ||
-    rawHtml.includes("captcha-delivery.com") ||
-    rawHtml.includes("geo.captcha-delivery.com");
-
-  const isPerimeterXChallenge =
-    rawHtml.includes("_pxCheck") ||
-    rawHtml.includes("px-captcha") ||
-    rawHtml.includes("px-client") ||
-    rawHtml.includes("client.perimeterx.net");
-
-  const isWafOrGenericChallenge =
-    rawHtml.length < 25000 &&
-    (rawHtml.includes("awswaf") ||
-      rawHtml.includes("challenge.js") ||
-      /(?:verify you are human|please verify your browser|security check to access|robot or human|enable javascript and cookies to continue|access denied.*automated access)/i.test(
-        rawHtml,
-      ));
-
-  const isBotChallenge =
-    isCfChallenge ||
-    isDataDomeChallenge ||
-    isPerimeterXChallenge ||
-    isWafOrGenericChallenge;
+  const isBotChallenge = isBotChallengeContent(rawHtml);
 
   if (isBotChallenge) {
     console.warn(
@@ -677,27 +662,55 @@ export async function executeCrawl(
         previousScreenshotUrl: job.previousScreenshotUrl,
         targetSelector: job.targetSelector,
       });
-      screenshotBuffer = capture.screenshotBuffer;
-      visualDiff = capture.visualDiff;
-      if (capture.rawHtml && capture.rawHtml.length > rawHtml.length) {
-        rawHtml = capture.rawHtml;
-      }
-      if (capture.visibleText && capture.visibleText.length > 50) {
-        cleanText = capture.visibleText;
-        if (isClientRenderedSpa) {
-          const fp =
-            currentSpaFingerprint || extractSpaBundleFingerprint(rawHtml);
-          cleanText = `${cleanText}\n[spa_fingerprint:${fp}]`;
+
+      // Edge Case 2: Check if browser render was intercepted by an anti-bot challenge
+      if (
+        isBotChallengeContent(capture.rawHtml || "") ||
+        isBotChallengeContent(capture.visibleText || "")
+      ) {
+        console.warn(
+          `[Crawler] Anti-bot challenge detected in browser render for ${job.url}. Suppressing diff.`,
+        );
+        screenshotError =
+          "Blocked by anti-bot challenge in browser (Cloudflare/DataDome/PerimeterX/WAF)";
+        cleanText = job.previousText || cleanText;
+        sha256Hash = job.previousHash || sha256Hash;
+        screenshotBuffer = undefined;
+      } else {
+        screenshotBuffer = capture.screenshotBuffer;
+        visualDiff = capture.visualDiff;
+        if (capture.rawHtml && capture.rawHtml.length > rawHtml.length) {
+          rawHtml = capture.rawHtml;
         }
-        // If content was extracted via browser, compute hash from rendered text
-        try {
-          const msgBuffer = new TextEncoder().encode(cleanText);
-          const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
-          sha256Hash = Array.from(new Uint8Array(hashBuffer))
-            .map((b) => b.toString(16).padStart(2, "0"))
-            .join("");
-        } catch {
-          // Keep existing sha256Hash if crypto subtle digest fails
+        if (capture.visibleText && capture.visibleText.length > 50) {
+          // Edge Case 1: Normalize browser innerText with unified cleaning pipeline
+          cleanText = normalizeExtractedText(capture.visibleText);
+          if (isClientRenderedSpa) {
+            const fp =
+              currentSpaFingerprint || extractSpaBundleFingerprint(rawHtml);
+            cleanText = `${cleanText}\n[spa_fingerprint:${fp}]`;
+          }
+          // If content was extracted via browser, compute hash from rendered text
+          try {
+            const msgBuffer = new TextEncoder().encode(cleanText);
+            const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+            sha256Hash = Array.from(new Uint8Array(hashBuffer))
+              .map((b) => b.toString(16).padStart(2, "0"))
+              .join("");
+          } catch {
+            // Keep existing sha256Hash if crypto subtle digest fails
+          }
+        }
+
+        // Edge Case 7: Re-evaluate soft-404 on browser-rendered DOM
+        if (
+          isSoft404Content(capture.rawHtml || "", cleanText) &&
+          httpStatus === 200
+        ) {
+          console.warn(
+            `[Crawler] Soft-404 detected in browser render for ${job.url}. Treating as HTTP 404.`,
+          );
+          httpStatus = 404;
         }
       }
     } catch (bErr: any) {

@@ -101,6 +101,23 @@ export async function normalizeHtml(
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "")
+    // Edge Case 8: Preserve feature table checkmark/cross semantics before stripping SVGs
+    .replace(/<svg\b[^>]*\baria-label="([^"]+)"[^>]*>[\s\S]*?<\/svg>/gi, " $1 ")
+    .replace(
+      /<svg\b[^>]*>(?:[\s\S]*?<title>([^<]+)<\/title>)?[\s\S]*?<\/svg>/gi,
+      (match, title) => {
+        if (title && title.trim()) return ` ${title.trim()} `;
+        if (/\b(?:check|checkmark|icon-check|included|yes)\b/i.test(match))
+          return " [Included] ";
+        if (
+          /\b(?:cross|close|icon-x|icon-cross|not-included|minus|dash|no)\b/i.test(
+            match,
+          )
+        )
+          return " [Not Included] ";
+        return "";
+      },
+    )
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
     .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, "")
     // Layer 3: Dynamic Canvas, 3D Spline, Video, Audio & Lottie embeds
@@ -119,6 +136,12 @@ export async function normalizeHtml(
     .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, "")
     .replace(
       /<[a-z]+\b[^>]*\brole="(?:navigation|banner|contentinfo|complementary)"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    )
+
+    // Edge Case 10: Strip top announcement bars, promotional banners, and hiring tickers
+    .replace(
+      /<(?:div|section|aside|header|p)\b[^>]*(?:class|id)="[^"]*(?:announcement-bar|announcement-banner|top-banner|banner-top|promo-banner|notification-bar|alert-banner|hiring-banner)[^"]*"[^>]*>[\s\S]*?<\/(?:div|section|aside|header|p)>/gi,
       "",
     )
 
@@ -268,7 +291,53 @@ export async function normalizeHtml(
     .replace(/<[^>]+>/g, " ");
 
   // 6. Normalize whitespace, scrub ephemeral timestamp/counter patterns, and deduplicate consecutive lines
-  const cleanLines = text
+  const cleanText = normalizeExtractedText(text);
+
+  // 7. Compute deterministic SHA-256 using Web Crypto API (edge-safe, no Node dependency)
+  let sha256Hash = "";
+  try {
+    const msgBuffer = new TextEncoder().encode(cleanText);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+    sha256Hash = Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    // Fallback djb2 hash if Web Crypto is unavailable
+    let hash = 0;
+    for (let i = 0; i < cleanText.length; i++) {
+      const char = cleanText.charCodeAt(i);
+      hash = (hash << 5) - hash + char;
+      hash |= 0;
+    }
+    sha256Hash = Math.abs(hash).toString(16).padStart(16, "0");
+  }
+
+  // Soft-404 detection (Item 25 & Edge Case 7)
+  const isSoft404 = isSoft404Content(rawHtml, cleanText);
+
+  return {
+    cleanHtml: text.slice(0, 2000), // lightweight summary snippet
+    cleanText,
+    headings,
+    pricingBlocks,
+    ctaButtons,
+    sha256Hash,
+    isSoft404,
+  };
+}
+
+/**
+ * Normalizes multi-line raw text (from HTML or browser innerText):
+ * - Decodes HTML entities
+ * - Scrubs ephemeral timestamps, ISO strings, relative times ("3 hours ago")
+ * - Scrubs live countdown clocks ("02d 14h 32m 10s", "12:45:30")
+ * - Normalizes vanity metrics to [METRIC_COUNTER]
+ * - Strips hashed CSS classes
+ * - Deduplicates consecutive identical lines and clamps length to 30KB
+ */
+export function normalizeExtractedText(rawText: string): string {
+  if (!rawText) return "";
+  const cleanLines = rawText
     .split("\n")
     .map((line) => decodeHtmlEntities(line).replace(/\s+/g, " ").trim())
     .filter((line) => line.length > 0)
@@ -297,6 +366,12 @@ export async function normalizeHtml(
         ) // "September 2026"
         .replace(/\bVersion\s+[\d.]+(?:\s*[-–]\s*[\w\s]+\d{4})?\b/gi, "") // "Version 3.2.1 — Aug 2026"
         .replace(/\b(?:added|new)\s+(?:this\s+week|recently|today)\b/gi, "") // "New ✨ — added this week"
+        // Edge Case 5: Scrub live countdown clocks
+        .replace(
+          /\b(?:ends?|expires?|hurry|offer|sale|deal)\s+(?:in\s+)?(?:\d+\s*(?:d|days?|h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?)\s*)+\b/gi,
+          "",
+        )
+        .replace(/\b\d{1,2}:\d{2}:\d{2}\b/g, "")
         // Layer 3: Vanity Metric Normalization — replaces dynamic counters with [METRIC_COUNTER]
         // Eliminates false-positive diff alerts caused by live signup counters, API call totals, and uptime guarantees
         .replace(
@@ -336,35 +411,17 @@ export async function normalizeHtml(
     )
     .filter((line) => line.length > 0);
 
-  const cleanText = cleanLines
+  return cleanLines
     .filter((line, idx) => idx === 0 || line !== cleanLines[idx - 1])
     .join("\n")
     .slice(0, 30000); // Clamp to 30KB max text length to preserve isolate memory
+}
 
-  // 7. Compute deterministic SHA-256 using Web Crypto API (edge-safe, no Node dependency)
-  let sha256Hash = "";
-  try {
-    const msgBuffer = new TextEncoder().encode(cleanText);
-    const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
-    sha256Hash = Array.from(new Uint8Array(hashBuffer))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  } catch {
-    // Fallback djb2 hash if Web Crypto is unavailable
-    let hash = 0;
-    for (let i = 0; i < cleanText.length; i++) {
-      const char = cleanText.charCodeAt(i);
-      hash = (hash << 5) - hash + char;
-      hash |= 0;
-    }
-    sha256Hash = Math.abs(hash).toString(16).padStart(16, "0");
-  }
-
-  // Soft-404 detection (Item 25):
-  // Check HTML <title> tags and <h1> headings for 404 indicators and expand length threshold to 3,000 characters
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(rawHtml);
+export function isSoft404Content(rawHtml: string, cleanText: string): boolean {
+  if (!rawHtml && !cleanText) return false;
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(rawHtml || "");
   const pageTitle = titleMatch ? decodeHtmlEntities(titleMatch[1]).trim() : "";
-  const h1Match = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(rawHtml);
+  const h1Match = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(rawHtml || "");
   const h1Text = h1Match
     ? decodeHtmlEntities(h1Match[1].replace(/<[^>]+>/g, " ")).trim()
     : "";
@@ -374,19 +431,49 @@ export async function normalizeHtml(
   const titleIndicates404 = notFoundRegex.test(pageTitle);
   const h1Indicates404 = notFoundRegex.test(h1Text);
 
-  const isSoft404 =
+  return (
     (cleanText.length < 800 && notFoundRegex.test(cleanText)) ||
     ((titleIndicates404 || h1Indicates404) &&
-      (cleanText.length < 3000 ||
-        notFoundRegex.test(cleanText.slice(0, 1000))));
+      (cleanText.length < 3000 || notFoundRegex.test(cleanText.slice(0, 1000))))
+  );
+}
 
-  return {
-    cleanHtml: text.slice(0, 2000), // lightweight summary snippet
-    cleanText,
-    headings,
-    pricingBlocks,
-    ctaButtons,
-    sha256Hash,
-    isSoft404,
-  };
+/**
+ * Edge Case 2: Detects anti-bot challenge and verification pages (Cloudflare Turnstile, DataDome,
+ * PerimeterX/HUMAN, Akamai, AWS WAF, etc.) across both raw HTML and browser-rendered text.
+ */
+export function isBotChallengeContent(content: string): boolean {
+  if (!content) return false;
+  const isCfChallenge =
+    content.includes("cf-browser-verification") ||
+    content.includes("cf-turnstile") ||
+    content.includes("Just a moment...") ||
+    content.includes("Attention Required! | Cloudflare") ||
+    (content.includes("_cf_chl") && content.length < 15000);
+
+  const isDataDomeChallenge =
+    content.includes("datadome.js") ||
+    content.includes("captcha-delivery.com") ||
+    content.includes("geo.captcha-delivery.com");
+
+  const isPerimeterXChallenge =
+    content.includes("_pxCheck") ||
+    content.includes("px-captcha") ||
+    content.includes("px-client") ||
+    content.includes("client.perimeterx.net");
+
+  const isWafOrGenericChallenge =
+    content.length < 25000 &&
+    (content.includes("awswaf") ||
+      content.includes("challenge.js") ||
+      /(?:verify you are human|please verify your browser|security check to access|robot or human|enable javascript and cookies to continue|access denied.*automated access)/i.test(
+        content,
+      ));
+
+  return (
+    isCfChallenge ||
+    isDataDomeChallenge ||
+    isPerimeterXChallenge ||
+    isWafOrGenericChallenge
+  );
 }

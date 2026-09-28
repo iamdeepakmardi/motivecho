@@ -52,10 +52,11 @@ export async function prepareAndCaptureScreenshot(
 ): Promise<CaptureResult> {
   const fullPage = options?.fullPage ?? true;
 
-  // 1. Signal sites to skip intro animations, videos & reduce motion
+  // 1. Signal sites to skip intro animations, videos, reduce motion & lock to consistent light theme (Edge Case 3)
   try {
     await page.emulateMediaFeatures([
       { name: "prefers-reduced-motion", value: "reduce" },
+      { name: "prefers-color-scheme", value: "light" },
     ]);
   } catch {}
 
@@ -93,12 +94,14 @@ export async function prepareAndCaptureScreenshot(
           opacity: 1 !important;
         }
 
-        /* Stabilize live countdown timers to tabular figures */
+        /* Edge Case 5: Hide live countdown timers so second-by-second ticks don't trigger visual diffs */
         [data-timer],
         .countdown,
         [class*="countdown" i],
-        time[datetime] {
-          font-variant-numeric: tabular-nums !important;
+        [id*="countdown" i],
+        [class*="timer" i] {
+          visibility: hidden !important;
+          opacity: 0 !important;
         }
 
         /* Force off-screen content to remain rendered so fullPage screenshot never drops footers */
@@ -106,9 +109,10 @@ export async function prepareAndCaptureScreenshot(
           content-visibility: visible !important;
         }
 
-        /* Ensure container does not artificially clip or hide full-page overflow */
+        /* Edge Case 6: Neutralize modal scroll-locking (body { position: fixed }) while allowing natural full-page height */
         html, body {
           overflow: visible !important;
+          position: static !important;
           height: auto !important;
           min-height: 100% !important;
         }
@@ -122,6 +126,24 @@ export async function prepareAndCaptureScreenshot(
         .sticky-header,
         [data-sticky="true"] {
           position: absolute !important;
+        }
+
+        /* Edge Case 10: Suppress ephemeral top announcement bars, promotional banners, and hiring alerts */
+        [class*="announcement-bar" i],
+        [id*="announcement-bar" i],
+        [class*="announcement-banner" i],
+        [class*="top-banner" i],
+        [class*="promo-banner" i],
+        [class*="notification-bar" i],
+        [class*="alert-banner" i],
+        [class*="hiring-banner" i],
+        [id*="canny" i], [class*="canny" i],
+        [id*="announcekit" i], [class*="announcekit" i],
+        [id*="sleekplan" i], [class*="sleekplan" i],
+        [id*="beamer" i], [class*="beamer" i] {
+          display: none !important;
+          visibility: hidden !important;
+          opacity: 0 !important;
         }
 
         /* Dynamic 3D / WebGL / Canvas / Video / Lottie stabilization:
@@ -336,6 +358,29 @@ export async function prepareAndCaptureScreenshot(
               t.style.animation = "none";
             } catch {}
           });
+
+          // Edge Case 11: Force lazy-loaded images to eager mode and swap data-src attributes
+          const lazyImgs = doc.querySelectorAll("img");
+          lazyImgs.forEach((img: any) => {
+            if (img.loading === "lazy") {
+              img.removeAttribute("loading");
+              img.loading = "eager";
+            }
+            if (
+              img.dataset?.src &&
+              (!img.src ||
+                img.src.startsWith("data:image/svg") ||
+                img.src.startsWith("data:image/gif"))
+            ) {
+              img.src = img.dataset.src;
+            }
+            if (
+              img.dataset?.srcset &&
+              (!img.srcset || img.srcset.startsWith("data:image/svg"))
+            ) {
+              img.srcset = img.dataset.srcset;
+            }
+          });
         }
 
         // Explicitly ensure scroll position is reset to top
@@ -382,6 +427,20 @@ export async function prepareAndCaptureScreenshot(
     console.warn("[Crawler] Notice extracting visible text from browser:", err);
   }
 
+  // Edge Case 9: Move mouse cursor offscreen (-100, -100) and blur any focused element
+  // Prevents random :hover dropdowns, tooltips, and :focus-visible rings from causing false visual diffs
+  try {
+    await page.mouse.move(-100, -100);
+  } catch {}
+  try {
+    await page.evaluate(() => {
+      const activeEl = (globalThis as any).document?.activeElement;
+      if (activeEl && typeof activeEl.blur === "function") {
+        activeEl.blur();
+      }
+    });
+  } catch {}
+
   let screenshot: Uint8Array | ArrayBuffer = new Uint8Array();
   let selectorCaptured = false;
   if (options?.targetSelector) {
@@ -425,7 +484,7 @@ export async function prepareAndCaptureScreenshot(
       });
     } catch {}
 
-    // Capping max height to 4500px prevents Chromium texture allocation crashes
+    // Edge Case 12: Capping max height to 4500px prevents Chromium texture allocation crashes
     // on massive/infinite-scroll archive pages (like changelogs), while capturing
     // generous visual depth for competitor comparison.
     const MAX_CAPTURE_HEIGHT = 4500;
@@ -435,7 +494,8 @@ export async function prepareAndCaptureScreenshot(
     );
 
     try {
-      if (fullPage && pageHeight > MAX_CAPTURE_HEIGHT) {
+      if (fullPage) {
+        // Enforce explicit bounded clip to guarantee memory safety and avoid texture OOM
         screenshot = (await page.screenshot({
           clip: {
             x: 0,
@@ -448,7 +508,7 @@ export async function prepareAndCaptureScreenshot(
         })) as unknown as Uint8Array;
       } else {
         screenshot = (await page.screenshot({
-          fullPage,
+          fullPage: false,
           type: "jpeg",
           quality: 80,
         })) as unknown as Uint8Array;
