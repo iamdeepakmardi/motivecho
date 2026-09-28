@@ -381,8 +381,15 @@ export async function POST(request: Request) {
       });
     }
 
-    // AI noise filter gate
-    if (aiOutput && aiOutput.isMeaningfulChange === false) {
+    // Layer 5: AI noise filter gate
+    const isAiNoiseSuppressed =
+      aiOutput &&
+      (aiOutput.isMeaningfulChange === false ||
+        (aiOutput.threatScore !== undefined &&
+          aiOutput.threatScore <= 15 &&
+          (aiOutput.relevanceScore === undefined || aiOutput.relevanceScore < 40)));
+
+    if (isAiNoiseSuppressed) {
       console.log(
         `[Crawler Callback] Change rejected as noise by AI filter for ${url}. Snapshot preserved in Vault.`,
       );

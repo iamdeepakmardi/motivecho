@@ -124,6 +124,39 @@ export async function prepareAndCaptureScreenshot(
           position: absolute !important;
         }
 
+        /* Dynamic 3D / WebGL / Canvas / Video / Lottie stabilization:
+           Using visibility: hidden keeps container footprint intact so surrounding text/pricing
+           layout does not collapse, but blanks out WebGL shader frames, 3D canvases, and video loops. */
+        canvas,
+        video,
+        spline-viewer,
+        lottie-player,
+        dotlottie-player,
+        [data-spline],
+        [class*="spline" i],
+        [class*="canvas3d" i],
+        [class*="lottie" i] {
+          visibility: hidden !important;
+          opacity: 0 !important;
+          pointer-events: none !important;
+        }
+
+        /* Freeze marquees, tickers, and carousels:
+           Force CSS transforms and transitions to static positions so scrolling/moving logos,
+           review tickers, and dynamic slide carousels don't cause pixel delta across runs. */
+        marquee,
+        [class*="marquee" i],
+        [class*="ticker" i],
+        [class*="carousel" i],
+        [class*="infinite-scroll" i],
+        [class*="slider-track" i],
+        [class*="slick-track" i],
+        [class*="swiper-wrapper" i] {
+          animation: none !important;
+          transform: none !important;
+          transition: none !important;
+        }
+
         /* Suppress sticky cookie banners, consent modals, and floating chat bubbles that obscure footers */
         #onetrust-consent-sdk,
         .onetrust-pc-dark,
@@ -259,6 +292,25 @@ export async function prepareAndCaptureScreenshot(
             } catch {}
           });
 
+          // Stop marquee elements
+          const marquees = doc.querySelectorAll("marquee");
+          marquees.forEach((m: any) => {
+            try {
+              m.stop?.();
+            } catch {}
+          });
+
+          // Pause Lottie animations
+          const lotties = doc.querySelectorAll(
+            "lottie-player, dotlottie-player",
+          );
+          lotties.forEach((l: any) => {
+            try {
+              l.pause?.();
+              l.seek?.(0);
+            } catch {}
+          });
+
           // Pause carousel/slider autoplay tickers
           const swipers = doc.querySelectorAll(".swiper, .swiper-container");
           swipers.forEach((s: any) => {
@@ -273,6 +325,17 @@ export async function prepareAndCaptureScreenshot(
               win.$(".slick-slider").slick("slickPause");
             } catch {}
           }
+
+          // Reset marquee and carousel track transforms to static 0
+          const tracks = doc.querySelectorAll(
+            '[class*="marquee" i], [class*="ticker" i], [class*="infinite-scroll" i], [class*="slider-track" i], [class*="slick-track" i], [class*="swiper-wrapper" i]',
+          );
+          tracks.forEach((t: any) => {
+            try {
+              t.style.transform = "none";
+              t.style.animation = "none";
+            } catch {}
+          });
         }
 
         // Explicitly ensure scroll position is reset to top
@@ -296,9 +359,9 @@ export async function prepareAndCaptureScreenshot(
       const doc = (globalThis as any).document;
       if (!doc || !doc.body) return "";
 
-      // Temporarily hide boilerplate navigation, footers, cookie banners, chat widgets
+      // Temporarily hide boilerplate navigation, footers, cookie banners, chat widgets, marquees & rotating review sliders
       const boilerplateEls = doc.querySelectorAll(
-        "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #onetrust-consent-sdk, .cookie-banner, .cookie-notice, #intercom-container",
+        "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #onetrust-consent-sdk, .cookie-banner, .cookie-notice, #intercom-container, [class*='marquee' i], [class*='ticker' i], [class*='infinite-scroll' i], [class*='testimonial-slider' i], [class*='review-slider' i]",
       );
       const originalDisplays: string[] = [];
       boilerplateEls.forEach((el: any, i: number) => {

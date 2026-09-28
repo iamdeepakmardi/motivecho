@@ -160,4 +160,24 @@ describe("diff-filter noise suppression", () => {
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(false);
   });
+
+  it("strictly suppresses volatile lines even when they contain high-intent keywords like free or enterprise", () => {
+    const prev =
+      "We use cookies to ensure you get the best free enterprise features and pro capabilities.\nUnchanged core platform description.";
+    const curr =
+      "Consent to our use of cookies so we can deliver optimal free enterprise features and pro capabilities.\nUnchanged core platform description.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+    expect(result.removedLines).toHaveLength(0);
+  });
+
+  it("suppresses standalone [METRIC_COUNTER] tokens as volatile lines", () => {
+    const prev =
+      "Modern platform overview.\n[METRIC_COUNTER]";
+    const curr =
+      "Modern platform overview.\n[METRIC_COUNTER] [METRIC_COUNTER]";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+  });
 });

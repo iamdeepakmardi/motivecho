@@ -62,6 +62,12 @@ export const COOKIE_DISCLAIMER_RE =
 
 export function isVolatileLine(line: string): boolean {
   const trimmed = line.trim();
+  if (
+    trimmed === "[METRIC_COUNTER]" ||
+    trimmed.replace(/\[METRIC_COUNTER\]/g, "").trim() === ""
+  ) {
+    return true;
+  }
   if (trimmed.startsWith("[spa_fingerprint:")) return true;
   if (VOLATILE_LINE_RE.test(trimmed)) return true;
   if (UUID_RE.test(trimmed)) return true;
@@ -122,20 +128,12 @@ export function computeFilteredDiff(
   const prevSet = new Set(prevLines);
   const currSet = new Set(currLines);
   for (const line of currLines) {
-    if (
-      !prevSet.has(line) &&
-      line.length > 20 &&
-      (!isVolatileLine(line) || HIGH_INTENT_RE.test(line))
-    ) {
+    if (!prevSet.has(line) && line.length > 20 && !isVolatileLine(line)) {
       addedLines.push(line);
     }
   }
   for (const line of prevLines) {
-    if (
-      !currSet.has(line) &&
-      line.length > 20 &&
-      (!isVolatileLine(line) || HIGH_INTENT_RE.test(line))
-    ) {
+    if (!currSet.has(line) && line.length > 20 && !isVolatileLine(line)) {
       removedLines.push(line);
     }
   }

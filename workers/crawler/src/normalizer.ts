@@ -103,6 +103,13 @@ export async function normalizeHtml(
     .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "")
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
     .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, "")
+    // Layer 3: Dynamic Canvas, 3D Spline, Video, Audio & Lottie embeds
+    .replace(/<canvas\b[^>]*>[\s\S]*?<\/canvas>/gi, "")
+    .replace(/<video\b[^>]*>[\s\S]*?<\/video>/gi, "")
+    .replace(/<audio\b[^>]*>[\s\S]*?<\/audio>/gi, "")
+    .replace(/<spline-viewer\b[^>]*>[\s\S]*?<\/spline-viewer>/gi, "")
+    .replace(/<lottie-player\b[^>]*>[\s\S]*?<\/lottie-player>/gi, "")
+    .replace(/<dotlottie-player\b[^>]*>[\s\S]*?<\/dotlottie-player>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
 
     // Part 1.4: Scope diffing away from boilerplate regions (nav, header, footer, aside)
@@ -112,6 +119,19 @@ export async function normalizeHtml(
     .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, "")
     .replace(
       /<[a-z]+\b[^>]*\brole="(?:navigation|banner|contentinfo|complementary)"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      "",
+    )
+
+    // Layer 3: Dynamic marquees, tickers, and infinite-scroll partner tracks
+    .replace(
+      /<(?:div|section|aside|ul|marquee)\b[^>]*(?:class|id)="[^"]*(?:marquee|ticker|infinite-scroll|logo-cloud|partners-marquee)[^"]*"[^>]*>[\s\S]*?<\/(?:div|section|aside|ul|marquee)>/gi,
+      "",
+    )
+    .replace(/<marquee\b[^>]*>[\s\S]*?<\/marquee>/gi, "")
+
+    // Layer 3: Rotating review carousels & social proof widgets (Trustpilot, G2, Capterra)
+    .replace(
+      /<(?:div|section|aside)\b[^>]*(?:class|id)="[^"]*(?:trustpilot|g2-widget|capterra|testimonial-slider|review-slider|rotating-quote)[^"]*"[^>]*>[\s\S]*?<\/(?:div|section|aside)>/gi,
       "",
     )
 
@@ -277,13 +297,19 @@ export async function normalizeHtml(
         ) // "September 2026"
         .replace(/\bVersion\s+[\d.]+(?:\s*[-–]\s*[\w\s]+\d{4})?\b/gi, "") // "Version 3.2.1 — Aug 2026"
         .replace(/\b(?:added|new)\s+(?:this\s+week|recently|today)\b/gi, "") // "New ✨ — added this week"
+        // Layer 3: Vanity Metric Normalization — replaces dynamic counters with [METRIC_COUNTER]
+        // Eliminates false-positive diff alerts caused by live signup counters, API call totals, and uptime guarantees
         .replace(
-          /\bjoin\s+[\d,\.]+[km+]*\s+(?:teams?|users?|companies|customers)\b/gi,
-          "",
-        ) // "Join 50,000+ teams"
+          /\b(?:join(?:ed by)?|trusted by|loved by|used by|over|powering|serving|more than)?\s*[\d,\.]+[kmbt\+]*(?:\s*(?:\+|plus))?\s*(?:teams?|users?|companies|customers|developers?|businesses|enterprises|organizations?|clients?|members?|creators?)\b/gi,
+          "[METRIC_COUNTER]",
+        )
         .replace(
-          /[\d,\.]+[km+]*\s+(?:teams?|users?|companies|customers|businesses)\s+(?:trust|use|rely)/gi,
-          "",
+          /\b(?:over|\$)?[\d,\.]+[kmbt\+]*(?:\s*(?:\+|plus))?\s*(?:api calls|events|messages|transactions|requests|stars|downloads|reviews|deployments|impressions)\b/gi,
+          "[METRIC_COUNTER]",
+        )
+        .replace(
+          /\b\d{1,3}(?:\.\d+)?%\s*(?:uptime|sla|availability|satisfaction|csat)\b/gi,
+          "[METRIC_COUNTER]",
         )
         .replace(/\bv\d+\.\d+(?:\.\d+)?\b/g, "") // version strings like "v2.1.0"
         // ISO 8601 timestamps & UTC date strings
@@ -305,6 +331,7 @@ export async function normalizeHtml(
         .replace(/\b(\d{1,3})(?:[,\.](\d{3}))+\b/g, (match) =>
           match.replace(/[,\.]/g, ""),
         )
+        .replace(/^\[METRIC_COUNTER\](?:\s*\[METRIC_COUNTER\])*$/g, "")
         .trim(),
     )
     .filter((line) => line.length > 0);

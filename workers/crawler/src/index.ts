@@ -275,12 +275,13 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
     // If visual comparison was executed and determined changes are visually near-identical (<0.8%), suppress change
     const passesVisualGate =
       !result.visualDiff || result.visualDiff.isVisuallyChanged;
-    const isActualMeaningfulChange = Boolean(
+    let isActualMeaningfulChange = Boolean(
       diff.hasMeaningfulChange && job.previousHash && passesVisualGate,
     );
 
     // 4. Run Gemini AI Motive Analysis ONLY if both text and visual confirmation gates pass
     let aiOutput = null;
+    let aiSuppressionReason: string | null = null;
     if (isActualMeaningfulChange && diff.addedLines.length > 0) {
       aiOutput = await runGeminiMotiveAnalysis(
         job,
@@ -288,6 +289,23 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
         diff.removedLines,
         env,
       );
+
+      // Layer 5: AI Significance / Noise Suppression Gate
+      // If AI determined this is not meaningful, or threatScore is negligible (<= 15) and relevance is low (< 40)
+      if (
+        aiOutput &&
+        (aiOutput.isMeaningfulChange === false ||
+          (aiOutput.threatScore !== undefined &&
+            aiOutput.threatScore <= 15 &&
+            (aiOutput.relevanceScore === undefined ||
+              aiOutput.relevanceScore < 40)))
+      ) {
+        aiSuppressionReason = `Suppressed by AI significance gate (meaningful: ${aiOutput.isMeaningfulChange}, threat: ${aiOutput.threatScore}, relevance: ${aiOutput.relevanceScore ?? "none"})`;
+        console.log(
+          `[Crawler] Suppressed change for ${job.canonicalDomain} via AI noise gate: ${aiSuppressionReason}`,
+        );
+        isActualMeaningfulChange = false;
+      }
     }
 
     // 5. Send results to Next.js Vercel internal API callback
@@ -320,7 +338,7 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
             isHighIntent: diff.isHighIntent,
             suppressionReason: !passesVisualGate
               ? `Visually near-identical (${result.visualDiff?.visualDiffPercentage}% delta)`
-              : diff.suppressionReason,
+              : aiSuppressionReason || diff.suppressionReason,
           },
           visualDiff: result.visualDiff,
           aiOutput,

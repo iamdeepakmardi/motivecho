@@ -89,6 +89,25 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
   return false;
 }
 
+/**
+ * Third-party noise domains: tracking, session recording, live chat widgets, cookie popups.
+ * Blocking these via request interception saves bandwidth, speeds up page loads,
+ * and prevents chat bubbles and consent dialogs from mutating the DOM or causing visual diffs.
+ */
+export const BLOCKED_THIRD_PARTY_NOISE_PATTERNS = [
+  // Live chat & customer support widgets
+  /(?:^|\.)(?:intercom\.io|intercomcdn\.com|crisp\.chat|drift\.com|zendesk\.com|zopim\.com|freshchat\.com|tidio\.co|livechatinc\.com|helpscout\.net|tawk\.to)$/i,
+  // Product analytics, session replays, and heatmaps
+  /(?:^|\.)(?:hotjar\.com|clarity\.ms|fullstory\.com|segment\.io|segment\.com|googletagmanager\.com|google-analytics\.com|analytics\.google\.com|datadoghq-browser-agent\.com|logrocket\.io|posthog\.com|mixpanel\.com|amplitude\.com|heap\.io)$/i,
+  // Cookie consent & GDPR banner SDKs
+  /(?:^|\.)(?:onetrust\.com|cookiebot\.com|usercentrics\.eu|trustarc\.com|didomi\.io|quantcast\.com|termly\.io|axeptio\.eu|klaro\.org)$/i,
+  // Digital adoption, product tours & notification widgets
+  /(?:^|\.)(?:pendo\.io|beamer\.com|chameleon\.io|appcues\.com|walkme\.com|userguiding\.com)$/i,
+];
+
+export const MEDIA_FILE_EXTENSIONS =
+  /\.(?:mp4|webm|ogg|avi|mov|m3u8|mp3|wav|flv)(?:[?#]|$)/i;
+
 export class BrowserRateLimitError extends Error {
   constructor(
     message: string = "Cloudflare Browser Rate Limit Exceeded (429)",
@@ -226,15 +245,51 @@ export async function captureScreenshot(
       "ngrok-skip-browser-warning": "true",
     });
 
-    // SSRF & DNS rebinding protection (Item 20): Intercept requests and abort private destinations
+    let targetHostname = "";
+    try {
+      targetHostname = new URL(url).hostname
+        .replace(/^www\./, "")
+        .toLowerCase();
+    } catch {}
+
+    // SSRF & DNS rebinding protection (Item 20) + Layer 1 Noise & Media Interception
     await page.setRequestInterception(true);
     page.on("request", (req: any) => {
       try {
         const reqUrl = new URL(req.url());
-        if (isPrivateOrInternalHost(reqUrl.hostname)) {
+        const reqHostname = reqUrl.hostname.toLowerCase();
+
+        // 1. SSRF & private network address guard
+        if (isPrivateOrInternalHost(reqHostname)) {
           req.abort();
           return;
         }
+
+        // 2. Abort heavy media streaming (videos, audio loops, m3u8) to eliminate video frame diff jitter and save Free Tier memory
+        const resourceType = req.resourceType ? req.resourceType() : "";
+        if (
+          resourceType === "media" ||
+          MEDIA_FILE_EXTENSIONS.test(reqUrl.pathname)
+        ) {
+          req.abort();
+          return;
+        }
+
+        // 3. Abort third-party noise, trackers, chat widgets & consent SDKs (unless the site being crawled is that provider itself)
+        const isTargetDomain =
+          targetHostname &&
+          (reqHostname === targetHostname ||
+            reqHostname.endsWith(`.${targetHostname}`));
+        if (
+          !isTargetDomain &&
+          BLOCKED_THIRD_PARTY_NOISE_PATTERNS.some((pattern) =>
+            pattern.test(reqHostname),
+          )
+        ) {
+          req.abort();
+          return;
+        }
+
         req.continue();
       } catch {
         req.continue();

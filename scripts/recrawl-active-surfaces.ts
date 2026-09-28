@@ -99,6 +99,7 @@ async function main() {
           ? latestSnapshot?.extractedText || null
           : null,
         previousScreenshotUrl: latestSnapshot?.screenshotUrl || null,
+        delaySeconds: totalTriggered * 25,
       });
 
       totalTriggered++;
