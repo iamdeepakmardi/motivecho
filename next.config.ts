@@ -11,6 +11,19 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  skipTrailingSlashRedirect: true,
+  async rewrites() {
+    return [
+      {
+        source: "/api/webhooks/dodo/",
+        destination: "/api/webhooks/dodo",
+      },
+      {
+        source: "/api/webhook/dodo/",
+        destination: "/api/webhook/dodo",
+      },
+    ];
+  },
 };
 
 export default withSentryConfig(nextConfig, {
