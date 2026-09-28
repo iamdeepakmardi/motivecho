@@ -28,6 +28,7 @@ export interface EnrollDomainParams {
   selectedPages?: PageSelection[];
   allDiscoveredPages?: PageSelection[];
   sitemapUrl?: string | null;
+  crawlDelayOffsetIndex?: number;
 }
 
 export interface EnrollResult {
@@ -41,6 +42,7 @@ export interface EnrollResult {
   backfilledPagesCount: number;
   initialCrawlDispatched: boolean;
   message: string;
+  crawlsAttempted?: number;
 }
 
 export interface BatchEnrollParams {
@@ -64,6 +66,7 @@ export async function enrollDomainForUser({
   selectedPages,
   allDiscoveredPages,
   sitemapUrl,
+  crawlDelayOffsetIndex = 0,
 }: EnrollDomainParams): Promise<EnrollResult> {
   const validation = validateCandidateUrl(rawDomain);
   if (!validation.isValid) {
@@ -289,7 +292,7 @@ export async function enrollDomainForUser({
             pageId: createdPage.id,
             url: pageItem.url,
             pageType: pageItem.pageType,
-            delaySeconds: (crawlsAttempted - 1) * 25,
+            delaySeconds: (crawlDelayOffsetIndex + crawlsAttempted - 1) * 25,
           }).catch((err) => ({ success: false, error: String(err) }));
           if (res?.success === true) {
             crawlsSucceeded++;
@@ -343,7 +346,7 @@ export async function enrollDomainForUser({
             url: page.url,
             pageType: page.pageType,
             previousHash: page.snapshots?.[0]?.sha256Hash,
-            delaySeconds: (crawlsAttempted - 1) * 25,
+            delaySeconds: (crawlDelayOffsetIndex + crawlsAttempted - 1) * 25,
           }).catch((err) => ({ success: false, error: String(err) }));
           if (res?.success === true) {
             crawlsSucceeded++;
@@ -365,7 +368,7 @@ export async function enrollDomainForUser({
             url: page.url,
             pageType: page.pageType,
             previousHash: page.snapshots?.[0]?.sha256Hash,
-            delaySeconds: (crawlsAttempted - 1) * 25,
+            delaySeconds: (crawlDelayOffsetIndex + crawlsAttempted - 1) * 25,
           }).catch((err) => ({ success: false, error: String(err) }));
           if (res?.success === true) {
             crawlsSucceeded++;
@@ -460,7 +463,7 @@ export async function enrollDomainForUser({
           pageId: page.id,
           url: page.url,
           pageType: page.pageType,
-          delaySeconds: (crawlsAttempted - 1) * 25,
+          delaySeconds: (crawlDelayOffsetIndex + crawlsAttempted - 1) * 25,
         }).catch((err) => ({ success: false, error: String(err) }));
         if (res?.success === true) {
           crawlsSucceeded++;
@@ -500,6 +503,7 @@ export async function enrollDomainForUser({
     },
     backfilledPagesCount,
     initialCrawlDispatched,
+    crawlsAttempted,
     message: isNewDomain
       ? initialCrawlDispatched
         ? `Started initial crawl for ${domainName}. Intelligence will populate shortly.`
@@ -533,13 +537,16 @@ export async function enrollMultipleDomainsForUser({
 
   const results: EnrollResult[] = [];
   let totalBackfilled = 0;
+  let cumulativeCrawls = 0;
 
   for (const item of items) {
     const res = await enrollDomainForUser({
       userId,
       ...item,
+      crawlDelayOffsetIndex: cumulativeCrawls,
     });
     results.push(res);
+    cumulativeCrawls += res.crawlsAttempted ?? 0;
     totalBackfilled += res.backfilledPagesCount;
   }
 

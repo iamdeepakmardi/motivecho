@@ -395,6 +395,7 @@ async function handleDlqJob(job: any, env: Env) {
       pageId: job?.pageId,
       domainId: job?.domainId,
       url: job?.url,
+      error: job?.error || "Exhausted retries in crawl-jobs-queue",
       timestamp: new Date().toISOString(),
     }),
   }).catch((err) => console.error("[Crawler DLQ Alert Notice]:", err));
@@ -737,9 +738,7 @@ export default Sentry.withSentry(
                     "Cloudflare Free Tier daily browser limit reached (10 min/day)",
                   timestamp: new Date().toISOString(),
                 }),
-              }).catch((e) =>
-                console.error("[Crawler Quota Alert Error]:", e),
-              );
+              }).catch((e) => console.error("[Crawler Quota Alert Error]:", e));
 
               msg.ack();
               continue;

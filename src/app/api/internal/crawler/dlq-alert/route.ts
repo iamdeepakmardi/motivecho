@@ -23,21 +23,77 @@ export async function POST(request: Request) {
     });
 
     const pageId = body.pageId || details.pageId;
+    const domainId = body.domainId || details.domainId;
+
+    const isRateLimitOrQuota =
+      source === "daily-browser-quota-exceeded" ||
+      body.isRateLimit === true ||
+      details.isRateLimit === true ||
+      /rate\s*limit|quota|daily.*limit|429/i.test(
+        body.error || details.error || "",
+      );
+
     if (pageId) {
-      await prisma.page
-        .update({
+      const existingPage = await prisma.page
+        .findUnique({
           where: { id: pageId },
-          data: {
-            lastCrawlStatus: "crawl_failed",
-            lastCrawledAt: new Date(),
+          select: {
+            id: true,
+            domainId: true,
+            snapshots: { select: { id: true }, take: 1 },
           },
         })
-        .catch((err: any) =>
-          console.warn(
-            `[Crawler DLQ Alert] Failed to mark page ${pageId} as crawl_failed:`,
-            err,
-          ),
-        );
+        .catch(() => null);
+
+      if (existingPage) {
+        // If it's a rate limit / daily quota OR if the page already has snapshots,
+        // mark it as "idle" (not "crawl_failed"). This ensures the dashboard remains
+        // clean and healthy, and the next scheduled cron cycle retries automatically.
+        const shouldMarkIdle =
+          isRateLimitOrQuota ||
+          (existingPage.snapshots && existingPage.snapshots.length > 0);
+        const targetStatus = shouldMarkIdle ? "idle" : "crawl_failed";
+
+        await prisma.page
+          .update({
+            where: { id: pageId },
+            data: {
+              lastCrawlStatus: targetStatus,
+              lastCrawledAt: new Date(),
+            },
+          })
+          .catch((err: any) =>
+            console.warn(
+              `[Crawler DLQ Alert] Failed to update page ${pageId} status:`,
+              err,
+            ),
+          );
+
+        const targetDomainId = domainId || existingPage.domainId;
+        if (targetDomainId) {
+          const domain = await prisma.domain
+            .findUnique({
+              where: { id: targetDomainId },
+              select: { crawlStatus: true },
+            })
+            .catch(() => null);
+
+          // If domain was stuck in "crawling", safely transition to "active" so watchdog does not fail it
+          if (domain?.crawlStatus === "crawling") {
+            await prisma.domain
+              .update({
+                where: { id: targetDomainId },
+                data: {
+                  crawlStatus: "active",
+                  lastError: isRateLimitOrQuota
+                    ? "Daily browser limit or rate limit encountered. Crawl deferred to next scheduled run."
+                    : "Initial crawl completed with deferred items. Queued for scheduled run.",
+                },
+              })
+              .catch(() => {});
+          }
+        }
+      }
     }
 
     Sentry.captureMessage(

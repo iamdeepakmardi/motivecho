@@ -397,6 +397,98 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
         "warning",
       );
     });
+
+    it("marks page as idle and recovers crawling domain to active when daily quota exceeded", async () => {
+      process.env.INTERNAL_API_SECRET = "real-secret";
+
+      (prisma.domain.findUnique as any).mockResolvedValueOnce({
+        id: "d1",
+        crawlStatus: "crawling",
+      });
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/dlq-alert",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer real-secret",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            source: "daily-browser-quota-exceeded",
+            jobId: "job-123",
+            pageId: "page-1",
+            domainId: "d1",
+            error:
+              "Cloudflare Free Tier daily browser limit reached (10 min/day)",
+            timestamp: "2026-09-25T12:00:00Z",
+          }),
+        },
+      );
+
+      const res = await postDlqAlert(req);
+      expect(res.status).toBe(200);
+
+      // Verify page was marked as idle, NOT crawl_failed
+      expect(prisma.page.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "page-1" },
+          data: expect.objectContaining({
+            lastCrawlStatus: "idle",
+          }),
+        }),
+      );
+
+      // Verify domain was un-stuck from crawling to active
+      expect(prisma.domain.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "d1" },
+          data: expect.objectContaining({
+            crawlStatus: "active",
+          }),
+        }),
+      );
+    });
+
+    it("marks page as idle instead of crawl_failed if it already has snapshots", async () => {
+      process.env.INTERNAL_API_SECRET = "real-secret";
+
+      (prisma.page.findUnique as any).mockResolvedValueOnce({
+        id: "page-with-history",
+        domainId: "d1",
+        snapshots: [{ id: "snap-old" }],
+      });
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/dlq-alert",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer real-secret",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            source: "crawl-jobs-dlq",
+            jobId: "job-456",
+            pageId: "page-with-history",
+            domainId: "d1",
+            timestamp: "2026-09-25T12:00:00Z",
+          }),
+        },
+      );
+
+      const res = await postDlqAlert(req);
+      expect(res.status).toBe(200);
+
+      expect(prisma.page.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "page-with-history" },
+          data: expect.objectContaining({
+            lastCrawlStatus: "idle",
+          }),
+        }),
+      );
+    });
   });
 
   describe("GET /api/internal/crawler/metrics (Item 21)", () => {

@@ -110,6 +110,55 @@ describe("enrollMultipleDomainsForUser (Batch Onboarding)", () => {
     expect(result.results.length).toBe(2);
     expect(result.message).toContain("Stripe and Paddle");
   });
+
+  it("staggers crawl delaySeconds monotonically across all domains in a batch (Free Tier anti-collision)", async () => {
+    vi.mocked(prisma.trackedDomain.count).mockResolvedValue(0);
+    vi.mocked(prisma.trackedDomain.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.domain.findUnique).mockResolvedValue(null);
+    vi.mocked(triggerWorkerCrawl).mockClear();
+
+    vi.mocked(prisma.domain.create).mockImplementation(({ data }: any) => {
+      return Promise.resolve({
+        id: `dom-${data.canonicalDomain}`,
+        canonicalDomain: data.canonicalDomain,
+        name: data.name,
+        crawlStatus: "crawling",
+        pages: (data.pages?.create || []).map((p: any, idx: number) => ({
+          id: `page-${data.canonicalDomain}-${idx}`,
+          url: p.url,
+          pageType: p.pageType,
+          isDiscovered: p.isDiscovered,
+          snapshots: [],
+        })),
+      }) as any;
+    });
+
+    await enrollMultipleDomainsForUser({
+      userId: "user-123",
+      items: [
+        {
+          rawDomain: "domain-one.com",
+          selectedPages: [
+            { url: "https://domain-one.com", pageType: "homepage" },
+            { url: "https://domain-one.com/pricing", pageType: "pricing" },
+          ],
+        },
+        {
+          rawDomain: "domain-two.com",
+          selectedPages: [
+            { url: "https://domain-two.com", pageType: "homepage" },
+            { url: "https://domain-two.com/pricing", pageType: "pricing" },
+          ],
+        },
+      ],
+    });
+
+    expect(triggerWorkerCrawl).toHaveBeenCalledTimes(4);
+    const delays = vi
+      .mocked(triggerWorkerCrawl)
+      .mock.calls.map((call) => call[0].delaySeconds);
+    expect(delays).toEqual([0, 25, 50, 75]);
+  });
 });
 
 describe("enrollDomainForUser (Custom URL and Deduplication Edge Cases)", () => {

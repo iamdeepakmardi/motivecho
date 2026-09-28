@@ -647,15 +647,29 @@ export async function executeCrawl(
       }
     } catch (bErr: any) {
       screenshotError = bErr instanceof Error ? bErr.message : String(bErr);
-      console.error(
-        `[Crawler Browser Capture Error] URL: ${job.url}, Reason: ${screenshotError}`,
-      );
-      if (
+      const isRateLimit =
         bErr instanceof BrowserRateLimitError ||
         bErr?.name === "BrowserRateLimitError" ||
         bErr?.message?.includes("429") ||
-        /rate\s*limit/i.test(bErr?.message || "")
-      ) {
+        /rate\s*limit/i.test(bErr?.message || "");
+
+      console.warn(
+        `[Crawler Browser Capture Notice] URL: ${job.url}, Reason: ${screenshotError} (rateLimited: ${isRateLimit})`,
+      );
+
+      // Decouple Screenshot from Text Extraction under Free Tier:
+      // If we already successfully fetched rawHtml and extracted cleanText via fast HTTP in Phase 1,
+      // DO NOT fail the job on screenshot 429/errors! We gracefully degrade:
+      // keep cleanText and rawHtml, record screenshotError, and proceed to diffing, AI analysis,
+      // and callback to save the snapshot.
+      //
+      // We ONLY re-throw if content extraction strictly depends on the browser
+      // (e.g. client-rendered SPA with empty root container or no cleanText extracted).
+      const hasMeaningfulFastContent =
+        cleanText && cleanText.trim().length > 50 && !isClientRenderedSpa;
+
+      if (!hasMeaningfulFastContent) {
+        // Content extraction truly requires browser. Re-throw rate limit error so queue can retry.
         throw bErr;
       }
     }

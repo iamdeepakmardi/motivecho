@@ -42,11 +42,14 @@ export async function GET(request: Request) {
       );
     }
 
-    // 2. Domains stuck in "crawling" > 15m with NO snapshots at all -> mark "failed"
+    // 2. Domains stuck in "crawling" > 45m with NO snapshots at all -> mark "failed"
+    // Generous 45m window allows multi-domain batch onboarding queues (e.g. 20 surfaces * 25s = 500s)
+    // to process smoothly without premature timeout.
+    const fortyFiveMinutesAgo = new Date(now.getTime() - 45 * 60 * 1000);
     const stuckDomains = await prisma.domain.findMany({
       where: {
         crawlStatus: "crawling",
-        firstSeenAt: { lte: fifteenMinutesAgo },
+        firstSeenAt: { lte: fortyFiveMinutesAgo },
         pages: { none: { snapshots: { some: {} } } },
       },
       select: { id: true },
