@@ -18,6 +18,12 @@ vi.mock("@/lib/prisma", () => ({
       findFirst: vi.fn(),
       update: vi.fn(),
     },
+    trackedPage: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    page: {
+      update: vi.fn(),
+    },
   },
 }));
 
@@ -254,4 +260,3 @@ describe("POST /api/webhook/dodo (Payment Delinquency & Idempotency)", () => {
     });
   });
 });
-

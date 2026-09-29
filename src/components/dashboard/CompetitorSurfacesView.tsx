@@ -339,7 +339,11 @@ export function CompetitorSurfacesView({
                           {page.pageType}
                         </span>
                         <span className="text-[11px] font-mono text-neutral-400">
-                          Daily scan
+                          {page.crawlFrequency && page.crawlFrequency <= 60
+                            ? "Hourly scan"
+                            : page.crawlFrequency && page.crawlFrequency <= 360
+                              ? "6h scan"
+                              : "Daily scan"}
                         </span>
                       </div>
                       <a

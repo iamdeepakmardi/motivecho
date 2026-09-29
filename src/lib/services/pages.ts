@@ -140,6 +140,22 @@ export async function getActivePagesForCrawling({
   const duePages = candidatePages.filter((page) => {
     if (!page.lastCrawledAt) return true;
 
+    const elapsedMinutes =
+      (now.getTime() - new Date(page.lastCrawledAt).getTime()) / 60000;
+
+    // Fast recovery for active pages with no initial screenshot (retries every 15 min instead of 24h)
+    const hasNoBaselineScreenshot =
+      page.snapshots.length === 0 || !page.snapshots[0]?.screenshotUrl;
+    if (
+      hasNoBaselineScreenshot &&
+      elapsedMinutes >= 15 &&
+      page.lastCrawlStatus !== "not_found" &&
+      page.lastCrawlStatus !== "auth_required" &&
+      page.lastCrawlStatus !== "crawl_failed"
+    ) {
+      return true;
+    }
+
     // Cooldown backoff for surfaces with persistent auth, 404s, or temporary crawl failures
     let effectiveFrequency = page.crawlFrequency;
     if (page.lastCrawlStatus === "auth_required") {
@@ -171,8 +187,6 @@ export async function getActivePagesForCrawling({
       effectiveFrequency = Math.max(page.crawlFrequency, backoffMinutes);
     }
 
-    const elapsedMinutes =
-      (now.getTime() - new Date(page.lastCrawledAt).getTime()) / 60000;
     return elapsedMinutes >= effectiveFrequency;
   });
 

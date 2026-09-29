@@ -83,6 +83,16 @@ export async function enrollDomainForUser({
     );
   }
 
+  // Look up user subscription plan to determine Pro scan frequencies
+  const userRecord = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { plan: true, subscriptionStatus: true },
+  });
+  const isUserPro =
+    userRecord?.plan === "pro" &&
+    (userRecord?.subscriptionStatus === "active" ||
+      userRecord?.subscriptionStatus === "trialing");
+
   // 1. Determine user's active monitoring pages vs. full Vault sitemap catalog
   const rawActivePages: PageSelection[] =
     selectedPages && selectedPages.length > 0
@@ -257,7 +267,7 @@ export async function enrollDomainForUser({
             url: pageItem.url,
             pageType: pageItem.pageType,
             crawlFrequency: isActive
-              ? getActiveSurfaceCrawlFrequency(pageItem.pageType)
+              ? getActiveSurfaceCrawlFrequency(pageItem.pageType, isUserPro)
               : CRAWL_FREQUENCY.DAILY,
             isDiscovered: !isActive,
           },
@@ -333,7 +343,10 @@ export async function enrollDomainForUser({
             where: { id: page.id },
             data: {
               isDiscovered: false,
-              crawlFrequency: getActiveSurfaceCrawlFrequency(page.pageType),
+              crawlFrequency: getActiveSurfaceCrawlFrequency(
+                page.pageType,
+                isUserPro,
+              ),
               lastCrawlStatus: "idle",
             },
           });
@@ -352,11 +365,19 @@ export async function enrollDomainForUser({
             crawlsSucceeded++;
           }
         } else {
-          // Already active — reset lastCrawlStatus to "idle"
+          // Already active — reset lastCrawlStatus to "idle" and upgrade frequency if user is Pro
           await prisma.page.update({
             where: { id: page.id },
             data: {
               lastCrawlStatus: "idle",
+              ...(isUserPro
+                ? {
+                    crawlFrequency: getActiveSurfaceCrawlFrequency(
+                      page.pageType,
+                      true,
+                    ),
+                  }
+                : {}),
             },
           });
           crawlsAttempted++;
@@ -407,7 +428,7 @@ export async function enrollDomainForUser({
               url: item.url,
               pageType: item.pageType,
               crawlFrequency: isActive
-                ? getActiveSurfaceCrawlFrequency(item.pageType)
+                ? getActiveSurfaceCrawlFrequency(item.pageType, isUserPro)
                 : CRAWL_FREQUENCY.DAILY,
               isDiscovered: !isActive,
             };
@@ -482,14 +503,45 @@ export async function enrollDomainForUser({
     }
   }
 
-  // Ensure active monitored pages have default daily crawl frequency (1440m), eliminating 429 rate limit pressure
-  await prisma.page.updateMany({
+  // Ensure active monitored pages have tiered crawl frequencies (60m hubs, 360m secondary) if domain is tracked by Pro user
+  const activeProTrackersCount = await prisma.trackedDomain.count({
     where: {
       domainId: domain.id,
-      isDiscovered: false,
+      removedAt: null,
+      user: {
+        plan: "pro",
+        subscriptionStatus: { in: ["active", "trialing"] },
+      },
     },
-    data: { crawlFrequency: CRAWL_FREQUENCY.DAILY },
   });
+  const isDomainPro = isUserPro || activeProTrackersCount > 0;
+
+  if (isDomainPro) {
+    await prisma.page.updateMany({
+      where: {
+        domainId: domain.id,
+        isDiscovered: false,
+        pageType: { in: Array.from(HUB_PAGE_TYPES) },
+      },
+      data: { crawlFrequency: CRAWL_FREQUENCY.HOURLY },
+    });
+    await prisma.page.updateMany({
+      where: {
+        domainId: domain.id,
+        isDiscovered: false,
+        pageType: { notIn: Array.from(HUB_PAGE_TYPES) },
+      },
+      data: { crawlFrequency: CRAWL_FREQUENCY.SIX_HOURLY },
+    });
+  } else {
+    await prisma.page.updateMany({
+      where: {
+        domainId: domain.id,
+        isDiscovered: false,
+      },
+      data: { crawlFrequency: CRAWL_FREQUENCY.DAILY },
+    });
+  }
 
   const initialCrawlDispatched = crawlsAttempted === 0 || crawlsSucceeded > 0;
 
@@ -628,14 +680,44 @@ export async function untrackDomainForUser(userId: string, domainId: string) {
       data: { crawlStatus: "paused" },
     });
   } else {
-    // Maintain default daily crawl frequency for remaining active surfaces
-    await prisma.page.updateMany({
+    // Maintain tiered crawl frequencies if remaining trackers include Pro users
+    const remainingProTrackers = await prisma.trackedDomain.count({
       where: {
         domainId,
-        isDiscovered: false,
+        removedAt: null,
+        user: {
+          plan: "pro",
+          subscriptionStatus: { in: ["active", "trialing"] },
+        },
       },
-      data: { crawlFrequency: CRAWL_FREQUENCY.DAILY },
     });
+
+    if (remainingProTrackers > 0) {
+      await prisma.page.updateMany({
+        where: {
+          domainId,
+          isDiscovered: false,
+          pageType: { in: Array.from(HUB_PAGE_TYPES) },
+        },
+        data: { crawlFrequency: CRAWL_FREQUENCY.HOURLY },
+      });
+      await prisma.page.updateMany({
+        where: {
+          domainId,
+          isDiscovered: false,
+          pageType: { notIn: Array.from(HUB_PAGE_TYPES) },
+        },
+        data: { crawlFrequency: CRAWL_FREQUENCY.SIX_HOURLY },
+      });
+    } else {
+      await prisma.page.updateMany({
+        where: {
+          domainId,
+          isDiscovered: false,
+        },
+        data: { crawlFrequency: CRAWL_FREQUENCY.DAILY },
+      });
+    }
   }
 
   return { success: true };

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyDodoWebhook } from "@/lib/payments/dodo";
 import { prisma } from "@/lib/prisma";
+import { HUB_PAGE_TYPES, CRAWL_FREQUENCY } from "@/lib/constants/quotas";
 
 export const dynamic = "force-dynamic";
 
@@ -135,8 +136,26 @@ export async function POST(request: Request) {
             cancelAtPeriodEnd: false,
           },
         });
+
+        // Upgrade active tracked pages to Pro crawl frequencies
+        const userTrackedPages = await prisma.trackedPage.findMany({
+          where: { userId: targetUser.id },
+          include: { page: { select: { id: true, pageType: true } } },
+        });
+        for (const tp of userTrackedPages) {
+          const isHub = HUB_PAGE_TYPES.has(tp.page.pageType);
+          await prisma.page.update({
+            where: { id: tp.page.id },
+            data: {
+              crawlFrequency: isHub
+                ? CRAWL_FREQUENCY.HOURLY
+                : CRAWL_FREQUENCY.SIX_HOURLY,
+            },
+          });
+        }
+
         console.log(
-          `[Dodo Webhook] Upgraded/renewed user ${targetUser.id} to Pro`,
+          `[Dodo Webhook] Upgraded/renewed user ${targetUser.id} to Pro and updated ${userTrackedPages.length} surface(s) to Pro scan frequency`,
         );
         break;
       }
