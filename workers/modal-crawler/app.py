@@ -1,0 +1,366 @@
+import base64
+import hashlib
+import io
+import os
+import re
+import urllib.request
+from typing import Any, Dict, List, Optional, Tuple
+
+import modal
+
+app = modal.App("motivecho-crawler")
+
+# Define the remote container image with Playwright Chromium, Pillow, and BeautifulSoup
+crawler_image = (
+    modal.Image.debian_slim(python_version="3.11")
+    .pip_install(
+        "playwright==1.47.0",
+        "playwright-stealth==1.0.6",
+        "pillow>=10.0.0",
+        "beautifulsoup4>=4.12.0",
+        "fastapi>=0.100.0",
+    )
+    .run_commands("playwright install --with-deps chromium")
+)
+
+# Imports inside with crawler_image.imports() are only loaded inside the Modal container,
+# preventing ModuleNotFoundError on the local deployment machine.
+with crawler_image.imports():
+    from bs4 import BeautifulSoup
+    from fastapi import Header, HTTPException
+    from PIL import Image, ImageChops, ImageDraw
+
+# Third-party noise domains to block in browser requests
+BLOCKED_URL_PATTERNS = [
+    "intercom.io",
+    "intercomcdn.com",
+    "crisp.chat",
+    "drift.com",
+    "zendesk.com",
+    "hotjar.com",
+    "clarity.ms",
+    "fullstory.com",
+    "google-analytics.com",
+    "googletagmanager.com",
+    "posthog.com",
+    "segment.io",
+    "onetrust.com",
+    "cookiebot.com",
+]
+
+ANTI_FLICKER_CSS = """
+/* Text smoothing & consistency */
+html {
+    -webkit-font-smoothing: antialiased !important;
+    text-rendering: optimizeLegibility !important;
+}
+
+/* Force instant transitions and pause all animations */
+html, body, * {
+    scroll-behavior: auto !important;
+    animation-duration: 0.001s !important;
+    transition-duration: 0.001s !important;
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
+    animation-play-state: paused !important;
+}
+
+svg, svg * {
+    animation: none !important;
+}
+
+/* Hide dynamic live clocks, countdown timers and rotating banners */
+[data-timer],
+.countdown,
+[class*="countdown" i],
+[id*="countdown" i],
+[class*="ticker" i] {
+    visibility: hidden !important;
+}
+"""
+
+
+def extract_clean_text(html: str) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript", "iframe", "svg", "header", "footer", "nav"]):
+        tag.decompose()
+    text = soup.get_text(separator=" ", strip=True)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()
+
+
+def compute_visual_diff(
+    prev_image_bytes: bytes,
+    curr_image_bytes: bytes,
+    diff_threshold_percent: float = 0.8,
+) -> Tuple[float, bool, Optional[bytes], List[Dict[str, int]]]:
+    """Compares two images using Pillow, returns percentage change, visual diff mask image, and bounding boxes."""
+    try:
+        prev_img = Image.open(io.BytesIO(prev_image_bytes)).convert("RGB")
+        curr_img = Image.open(io.BytesIO(curr_image_bytes)).convert("RGB")
+
+        # Standardize comparison width (1280px) while maintaining aspect ratio
+        target_w = 1280
+        scale1 = target_w / float(prev_img.width)
+        h1 = int(float(prev_img.height) * scale1)
+        scale2 = target_w / float(curr_img.width)
+        h2 = int(float(curr_img.height) * scale2)
+
+        prev_resized = prev_img.resize((target_w, h1), Image.Resampling.BILINEAR)
+        curr_resized = curr_img.resize((target_w, h2), Image.Resampling.BILINEAR)
+
+        # Pad height to match if one page is longer
+        max_h = max(h1, h2)
+        canvas1 = Image.new("RGB", (target_w, max_h), (255, 255, 255))
+        canvas2 = Image.new("RGB", (target_w, max_h), (255, 255, 255))
+        canvas1.paste(prev_resized, (0, 0))
+        canvas2.paste(curr_resized, (0, 0))
+
+        # Compute difference
+        diff = ImageChops.difference(canvas1, canvas2).convert("L")
+
+        # Threshold diff: pixel delta > 25 is a change (filters out font rendering subpixel noise)
+        threshold = 25
+        diff_binary = diff.point(lambda p: 255 if p > threshold else 0)
+
+        # Count changed pixels
+        hist = diff_binary.histogram()
+        changed_pixels = hist[255] if len(hist) > 255 else 0
+        total_pixels = target_w * max_h
+        diff_percentage = round((changed_pixels / total_pixels) * 100, 2)
+        is_changed = diff_percentage >= diff_threshold_percent
+
+        # Generate Bounding Boxes by grid clustering (40x40 pixel blocks)
+        block_size = 40
+        grid_w = target_w // block_size
+        grid_h = max_h // block_size
+        grid = [[False for _ in range(grid_w)] for _ in range(grid_h)]
+
+        diff_pixels = diff_binary.load()
+        for by in range(grid_h):
+            for bx in range(grid_w):
+                changed_in_block = 0
+                for y in range(by * block_size, min((by + 1) * block_size, max_h), 4):
+                    for x in range(bx * block_size, min((bx + 1) * block_size, target_w), 4):
+                        if diff_pixels[x, y] == 255:
+                            changed_in_block += 1
+                if changed_in_block >= 3:
+                    grid[by][bx] = True
+
+        bounding_boxes: List[Dict[str, int]] = []
+        visited = [[False for _ in range(grid_w)] for _ in range(grid_h)]
+
+        for by in range(grid_h):
+            for bx in range(grid_w):
+                if grid[by][bx] and not visited[by][bx]:
+                    min_x, max_x = bx, bx
+                    min_y, max_y = by, by
+                    stack = [(bx, by)]
+                    visited[by][bx] = True
+                    count = 0
+
+                    while stack and count < 200:
+                        cx, cy = stack.pop()
+                        count += 1
+                        min_x = min(min_x, cx)
+                        max_x = max(max_x, cx)
+                        min_y = min(min_y, cy)
+                        max_y = max(max_y, cy)
+
+                        for nx, ny in [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]:
+                            if 0 <= nx < grid_w and 0 <= ny < grid_h:
+                                if grid[ny][nx] and not visited[ny][nx]:
+                                    visited[ny][nx] = True
+                                    stack.append((nx, ny))
+
+                    pad = 10
+                    px_x = max(0, min_x * block_size - pad)
+                    px_y = max(0, min_y * block_size - pad)
+                    px_w = min(target_w - px_x, (max_x - min_x + 1) * block_size + 2 * pad)
+                    px_h = min(max_h - px_y, (max_y - min_y + 1) * block_size + 2 * pad)
+
+                    bounding_boxes.append({
+                        "x": px_x,
+                        "y": px_y,
+                        "width": px_w,
+                        "height": px_h,
+                    })
+
+        # Draw red bounding box overlays on current image copy
+        diff_mask = canvas2.copy()
+        draw = ImageDraw.Draw(diff_mask)
+        for box in bounding_boxes[:30]:
+            draw.rectangle(
+                [box["x"], box["y"], box["x"] + box["width"], box["y"] + box["height"]],
+                outline="#FF0055",
+                width=3,
+            )
+
+        mask_buffer = io.BytesIO()
+        diff_mask.save(mask_buffer, format="JPEG", quality=85)
+        return diff_percentage, is_changed, mask_buffer.getvalue(), bounding_boxes
+
+    except Exception as e:
+        print(f"[Modal Diff Error] Failed to compute visual diff: {e}")
+        return 0.0, False, None, []
+
+
+@app.function(
+    image=crawler_image,
+    timeout=90,
+    max_containers=50,
+    secrets=[modal.Secret.from_name("motivecho-secrets")],
+)
+@modal.fastapi_endpoint(method="POST")
+async def crawl(payload: Dict[str, Any]) -> Dict[str, Any]:
+    url = (payload.get("url") or "").strip()
+    if not url:
+        return {"error": "Missing 'url' parameter in request body", "httpStatus": 400}
+
+    # 1. Authenticate Request via Bearer Token if configured
+    expected_token = os.environ.get("MODAL_API_KEY")
+    auth_header = payload.get("authorization")
+    if expected_token and auth_header:
+        token = auth_header.replace("Bearer ", "").strip()
+        if token != expected_token:
+            return {"error": "Unauthorized", "httpStatus": 401}
+
+    from playwright.async_api import async_playwright
+    from playwright_stealth import stealth_async
+
+    status_code = 200
+
+    try:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(
+                headless=True,
+                args=[
+                    "--no-sandbox",
+                    "--disable-setuid-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--disable-accelerated-2d-canvas",
+                    "--no-first-run",
+                    "--no-zygote",
+                    "--single-process",
+                    "--disable-gpu",
+                ],
+            )
+
+            context = await browser.new_context(
+                viewport={"width": 1440, "height": 900},
+                user_agent=(
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/124.0.0.0 Safari/537.36"
+                ),
+                color_scheme="light",
+                device_scale_factor=1,
+            )
+
+            page = await context.new_page()
+
+            # Apply stealth anti-bot evasion
+            await stealth_async(page)
+
+            # Block third-party tracking, chat widgets, cookie popups to prevent noise
+            async def intercept_route(route):
+                req_url = route.request.url.lower()
+                if any(noise in req_url for noise in BLOCKED_URL_PATTERNS):
+                    await route.abort()
+                else:
+                    await route.continue_()
+
+            await page.route("**/*", intercept_route)
+
+            # Navigate to target page
+            response = await page.goto(
+                url,
+                wait_until="domcontentloaded",
+                timeout=45000,
+            )
+            if response:
+                status_code = response.status
+
+            # Dwell time for dynamic client-side hydration
+            dwell_ms = payload.get("waitForTimeoutMs", 2000)
+            await page.wait_for_timeout(dwell_ms)
+
+            # Inject anti-flicker CSS
+            await page.add_style_tag(content=ANTI_FLICKER_CSS)
+
+            # Scroll through page to trigger lazy loaded images
+            await page.evaluate("""
+                async () => {
+                    const scrollHeight = document.body.scrollHeight;
+                    window.scrollTo(0, Math.min(scrollHeight / 2, 2000));
+                    await new Promise(r => setTimeout(r, 200));
+                    window.scrollTo(0, 0);
+                }
+            """)
+            await page.wait_for_timeout(300)
+
+            # Capture screenshot
+            full_page = payload.get("fullPage", True)
+            screenshot_bytes = await page.screenshot(
+                full_page=full_page,
+                type="jpeg",
+                quality=80,
+            )
+
+            # Extract rendered HTML and clean text
+            raw_html = await page.content()
+            clean_text = extract_clean_text(raw_html)
+            sha256_hash = hashlib.sha256(clean_text.encode("utf-8")).hexdigest()
+
+            await browser.close()
+
+            # Process Visual Diff if previous screenshot provided
+            visual_diff_result = None
+            diff_mask_b64 = None
+            prev_url = payload.get("previousScreenshotUrl")
+
+            if prev_url:
+                try:
+                    req = urllib.request.Request(
+                        prev_url,
+                        headers={"User-Agent": "Motivecho-DiffEngine/1.0"},
+                    )
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        prev_bytes = resp.read()
+
+                    pct, changed, mask_bytes, boxes = compute_visual_diff(
+                        prev_bytes, screenshot_bytes
+                    )
+                    visual_diff_result = {
+                        "visualDiffPercentage": pct,
+                        "isVisuallyChanged": changed,
+                        "boundingBoxes": boxes,
+                    }
+                    if mask_bytes:
+                        diff_mask_b64 = base64.b64encode(mask_bytes).decode("utf-8")
+                except Exception as diff_err:
+                    print(f"[Modal] Notice: previous screenshot fetch failed: {diff_err}")
+
+            screenshot_b64 = base64.b64encode(screenshot_bytes).decode("utf-8")
+
+            return {
+                "rawHtml": raw_html,
+                "cleanText": clean_text,
+                "sha256Hash": sha256_hash,
+                "screenshotBase64": screenshot_b64,
+                "diffMaskBase64": diff_mask_b64,
+                "httpStatus": status_code,
+                "usedBrowser": True,
+                "visualDiff": visual_diff_result,
+            }
+
+    except Exception as e:
+        print(f"[Modal Crawler Exception] Failed for {url}: {e}")
+        return {
+            "rawHtml": "",
+            "cleanText": "",
+            "sha256Hash": "",
+            "httpStatus": 500,
+            "usedBrowser": False,
+            "error": str(e),
+        }

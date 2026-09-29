@@ -15,12 +15,19 @@ export interface CrawlResult {
   cleanText: string;
   sha256Hash: string;
   screenshotBuffer?: Uint8Array | ArrayBuffer;
+  diffMaskBuffer?: Uint8Array | ArrayBuffer;
   screenshotError?: string;
   httpStatus: number;
   usedBrowser: boolean;
   visualDiff?: {
     visualDiffPercentage: number;
     isVisuallyChanged: boolean;
+    boundingBoxes?: Array<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }>;
   };
 }
 
@@ -423,6 +430,89 @@ export function extractSpaBundleFingerprint(rawHtml: string): string {
   return Math.abs(hash).toString(16);
 }
 
+function base64ToUint8Array(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Serverless high-concurrency crawl & visual diff engine via Modal.com Playwright.
+ * Bypasses Cloudflare 1-browser-per-20s (429) rate limit and handles anti-bot challenges.
+ */
+export async function crawlViaModal(
+  job: CrawlJobMessage,
+  env: Env,
+): Promise<CrawlResult | null> {
+  if (!env.MODAL_CRAWLER_URL) return null;
+
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (env.MODAL_API_KEY) {
+      headers["Authorization"] = `Bearer ${env.MODAL_API_KEY}`;
+    }
+
+    const payload = {
+      url: job.url,
+      previousScreenshotUrl: job.previousScreenshotUrl || null,
+      targetSelector: job.targetSelector || null,
+      fullPage: true,
+      waitForTimeoutMs: 2500,
+      authorization: env.MODAL_API_KEY ? `Bearer ${env.MODAL_API_KEY}` : undefined,
+    };
+
+    console.log(`[Crawler] Delegating browser crawl to Modal: ${job.url}`);
+    const resp = await fetch(env.MODAL_CRAWLER_URL, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      console.warn(
+        `[Crawler Modal Error] Status ${resp.status}: ${errText.slice(0, 300)}`,
+      );
+      return null;
+    }
+
+    const data: any = await resp.json();
+    if (data.error) {
+      console.warn(`[Crawler Modal Service Error]: ${data.error}`);
+      return null;
+    }
+
+    let screenshotBuffer: Uint8Array | undefined;
+    if (data.screenshotBase64) {
+      screenshotBuffer = base64ToUint8Array(data.screenshotBase64);
+    }
+
+    let diffMaskBuffer: Uint8Array | undefined;
+    if (data.diffMaskBase64) {
+      diffMaskBuffer = base64ToUint8Array(data.diffMaskBase64);
+    }
+
+    return {
+      rawHtml: data.rawHtml || "",
+      cleanText: data.cleanText || "",
+      sha256Hash: data.sha256Hash || "",
+      screenshotBuffer,
+      diffMaskBuffer,
+      httpStatus: typeof data.httpStatus === "number" ? data.httpStatus : 200,
+      usedBrowser: true,
+      visualDiff: data.visualDiff,
+    };
+  } catch (err: any) {
+    console.warn(`[Crawler Modal Exception] ${err?.message || err}`);
+    return null;
+  }
+}
+
 export async function executeCrawl(
   job: CrawlJobMessage,
   env: Env,
@@ -653,92 +743,130 @@ export async function executeCrawl(
     !isSpaBundleUnchanged &&
     (isChangedOrInitial || isClientRenderedSpa) &&
     captureScreenshotIfChanged &&
-    Boolean(env.BROWSER);
+    (Boolean(env.MODAL_CRAWLER_URL) || Boolean(env.BROWSER));
+
+  let diffMaskBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
 
   if (shouldRunBrowser) {
-    try {
-      usedBrowser = true;
-      const capture = await captureScreenshot(job.url, env, {
-        previousScreenshotUrl: job.previousScreenshotUrl,
-        targetSelector: job.targetSelector,
-      });
+    let handledByModal = false;
 
-      // Edge Case 2: Check if browser render was intercepted by an anti-bot challenge
-      if (
-        isBotChallengeContent(capture.rawHtml || "") ||
-        isBotChallengeContent(capture.visibleText || "")
-      ) {
+    // 1. Primary path: Route to Modal Serverless Playwright if configured
+    // This provides 50+ concurrency, zero 429 rate limits, anti-bot stealth bypass, and bounding-box diff masks
+    if (env.MODAL_CRAWLER_URL) {
+      try {
+        const modalRes = await crawlViaModal(job, env);
+        if (modalRes && (modalRes.screenshotBuffer || modalRes.cleanText)) {
+          handledByModal = true;
+          usedBrowser = true;
+          screenshotBuffer = modalRes.screenshotBuffer;
+          diffMaskBuffer = modalRes.diffMaskBuffer;
+          visualDiff = modalRes.visualDiff;
+          if (modalRes.rawHtml && modalRes.rawHtml.length > rawHtml.length) {
+            rawHtml = modalRes.rawHtml;
+          }
+          if (modalRes.cleanText && modalRes.cleanText.length > 50) {
+            cleanText = modalRes.cleanText;
+            sha256Hash = modalRes.sha256Hash;
+          }
+          if (modalRes.httpStatus && modalRes.httpStatus !== 200) {
+            httpStatus = modalRes.httpStatus;
+          }
+          console.log(`[Crawler] Modal serverless crawl succeeded for ${job.url}`);
+        }
+      } catch (modalErr) {
         console.warn(
-          `[Crawler] Anti-bot challenge detected in browser render for ${job.url}. Suppressing diff.`,
+          `[Crawler] Modal crawl attempt failed for ${job.url}. Falling back to Cloudflare browser:`,
+          modalErr,
         );
-        screenshotError =
-          "Blocked by anti-bot challenge in browser (Cloudflare/DataDome/PerimeterX/WAF)";
-        cleanText = job.previousText || cleanText;
-        sha256Hash = job.previousHash || sha256Hash;
-        screenshotBuffer = undefined;
-      } else {
-        screenshotBuffer = capture.screenshotBuffer;
-        visualDiff = capture.visualDiff;
-        if (capture.rawHtml && capture.rawHtml.length > rawHtml.length) {
-          rawHtml = capture.rawHtml;
-        }
-        if (capture.visibleText && capture.visibleText.length > 50) {
-          // Edge Case 1: Normalize browser innerText with unified cleaning pipeline
-          cleanText = normalizeExtractedText(capture.visibleText);
-          if (isClientRenderedSpa) {
-            const fp =
-              currentSpaFingerprint || extractSpaBundleFingerprint(rawHtml);
-            cleanText = `${cleanText}\n[spa_fingerprint:${fp}]`;
-          }
-          // If content was extracted via browser, compute hash from rendered text
-          try {
-            const msgBuffer = new TextEncoder().encode(cleanText);
-            const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
-            sha256Hash = Array.from(new Uint8Array(hashBuffer))
-              .map((b) => b.toString(16).padStart(2, "0"))
-              .join("");
-          } catch {
-            // Keep existing sha256Hash if crypto subtle digest fails
-          }
-        }
+      }
+    }
 
-        // Edge Case 7: Re-evaluate soft-404 on browser-rendered DOM
+    // 2. Fallback / Secondary path: Cloudflare Browser Rendering
+    if (!handledByModal && env.BROWSER) {
+      try {
+        usedBrowser = true;
+        const capture = await captureScreenshot(job.url, env, {
+          previousScreenshotUrl: job.previousScreenshotUrl,
+          targetSelector: job.targetSelector,
+        });
+
+        // Edge Case 2: Check if browser render was intercepted by an anti-bot challenge
         if (
-          isSoft404Content(capture.rawHtml || "", cleanText) &&
-          httpStatus === 200
+          isBotChallengeContent(capture.rawHtml || "") ||
+          isBotChallengeContent(capture.visibleText || "")
         ) {
           console.warn(
-            `[Crawler] Soft-404 detected in browser render for ${job.url}. Treating as HTTP 404.`,
+            `[Crawler] Anti-bot challenge detected in browser render for ${job.url}. Suppressing diff.`,
           );
-          httpStatus = 404;
+          screenshotError =
+            "Blocked by anti-bot challenge in browser (Cloudflare/DataDome/PerimeterX/WAF)";
+          cleanText = job.previousText || cleanText;
+          sha256Hash = job.previousHash || sha256Hash;
+          screenshotBuffer = undefined;
+        } else {
+          screenshotBuffer = capture.screenshotBuffer;
+          visualDiff = capture.visualDiff;
+          if (capture.rawHtml && capture.rawHtml.length > rawHtml.length) {
+            rawHtml = capture.rawHtml;
+          }
+          if (capture.visibleText && capture.visibleText.length > 50) {
+            // Edge Case 1: Normalize browser innerText with unified cleaning pipeline
+            cleanText = normalizeExtractedText(capture.visibleText);
+            if (isClientRenderedSpa) {
+              const fp =
+                currentSpaFingerprint || extractSpaBundleFingerprint(rawHtml);
+              cleanText = `${cleanText}\n[spa_fingerprint:${fp}]`;
+            }
+            // If content was extracted via browser, compute hash from rendered text
+            try {
+              const msgBuffer = new TextEncoder().encode(cleanText);
+              const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+              sha256Hash = Array.from(new Uint8Array(hashBuffer))
+                .map((b) => b.toString(16).padStart(2, "0"))
+                .join("");
+            } catch {
+              // Keep existing sha256Hash if crypto subtle digest fails
+            }
+          }
+
+          // Edge Case 7: Re-evaluate soft-404 on browser-rendered DOM
+          if (
+            isSoft404Content(capture.rawHtml || "", cleanText) &&
+            httpStatus === 200
+          ) {
+            console.warn(
+              `[Crawler] Soft-404 detected in browser render for ${job.url}. Treating as HTTP 404.`,
+            );
+            httpStatus = 404;
+          }
         }
-      }
-    } catch (bErr: any) {
-      screenshotError = bErr instanceof Error ? bErr.message : String(bErr);
-      const isRateLimit =
-        bErr instanceof BrowserRateLimitError ||
-        bErr?.name === "BrowserRateLimitError" ||
-        bErr?.message?.includes("429") ||
-        /rate\s*limit/i.test(bErr?.message || "");
+      } catch (bErr: any) {
+        screenshotError = bErr instanceof Error ? bErr.message : String(bErr);
+        const isRateLimit =
+          bErr instanceof BrowserRateLimitError ||
+          bErr?.name === "BrowserRateLimitError" ||
+          bErr?.message?.includes("429") ||
+          /rate\s*limit/i.test(bErr?.message || "");
 
-      console.warn(
-        `[Crawler Browser Capture Notice] URL: ${job.url}, Reason: ${screenshotError} (rateLimited: ${isRateLimit})`,
-      );
+        console.warn(
+          `[Crawler Browser Capture Notice] URL: ${job.url}, Reason: ${screenshotError} (rateLimited: ${isRateLimit})`,
+        );
 
-      // Decouple Screenshot from Text Extraction under Free Tier:
-      // If we already successfully fetched rawHtml and extracted cleanText via fast HTTP in Phase 1,
-      // DO NOT fail the job on screenshot 429/errors! We gracefully degrade:
-      // keep cleanText and rawHtml, record screenshotError, and proceed to diffing, AI analysis,
-      // and callback to save the snapshot.
-      //
-      // We ONLY re-throw if content extraction strictly depends on the browser
-      // (e.g. client-rendered SPA with empty root container or no cleanText extracted).
-      const hasMeaningfulFastContent =
-        cleanText && cleanText.trim().length > 50 && !isClientRenderedSpa;
+        // Decouple Screenshot from Text Extraction under Free Tier:
+        // If we already successfully fetched rawHtml and extracted cleanText via fast HTTP in Phase 1,
+        // DO NOT fail the job on screenshot 429/errors! We gracefully degrade:
+        // keep cleanText and rawHtml, record screenshotError, and proceed to diffing, AI analysis,
+        // and callback to save the snapshot.
+        //
+        // We ONLY re-throw if content extraction strictly depends on the browser
+        // (e.g. client-rendered SPA with empty root container or no cleanText extracted).
+        const hasMeaningfulFastContent =
+          cleanText && cleanText.trim().length > 50 && !isClientRenderedSpa;
 
-      if (!hasMeaningfulFastContent) {
-        // Content extraction truly requires browser. Re-throw rate limit error so queue can retry.
-        throw bErr;
+        if (!hasMeaningfulFastContent) {
+          // Content extraction truly requires browser. Re-throw rate limit error so queue can retry.
+          throw bErr;
+        }
       }
     }
   }
@@ -771,6 +899,7 @@ export async function executeCrawl(
     cleanText,
     sha256Hash,
     screenshotBuffer,
+    diffMaskBuffer,
     screenshotError,
     httpStatus,
     usedBrowser,

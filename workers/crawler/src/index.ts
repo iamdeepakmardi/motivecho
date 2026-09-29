@@ -248,8 +248,9 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
     // 1. Execute Puppeteer crawl & screenshot
     const result = await executeCrawl(job as any, env, true);
 
-    // 2. Upload screenshot to Supabase Storage if captured
+    // 2. Upload screenshot & diff mask to Supabase Storage if captured
     let screenshotUrl: string | null = null;
+    let diffMaskUrl: string | null = null;
     let screenshotError: string | undefined = result.screenshotError;
 
     if (
@@ -266,6 +267,19 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
       if (uploadRes.error) {
         screenshotError = uploadRes.error;
       }
+    }
+
+    if (
+      result.diffMaskBuffer &&
+      (result.diffMaskBuffer as any).byteLength > 100
+    ) {
+      const maskStorageKey = `screenshots/${job.canonicalDomain}/${job.pageType}-diffmask-${Date.now()}.jpg`;
+      const maskUploadRes = await uploadScreenshotToStorage(
+        result.diffMaskBuffer,
+        maskStorageKey,
+        env,
+      );
+      diffMaskUrl = maskUploadRes.url;
     }
 
     // 3. Compute noise-filtered diff
@@ -329,6 +343,7 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
           sha256Hash: result.sha256Hash,
           httpStatus: result.httpStatus,
           screenshotUrl,
+          diffMaskUrl,
           screenshotError,
           hasMeaningfulChange: isActualMeaningfulChange,
           diff: {

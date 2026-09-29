@@ -48,6 +48,8 @@ ENVIRONMENT = "production"
 API_BASE_URL = "https://www.motivecho.com"
 # SUPABASE_URL should be configured as a secret via `wrangler secret put SUPABASE_URL`
 SUPABASE_STORAGE_BUCKET = "competitor-snapshots"
+MODAL_CRAWLER_URL = "https://deepakmardi22--motivecho-crawler-crawl.modal.run"
+MODAL_API_KEY = "b04fac9f86ae057f13d37d9e18331f1d4a6d0c0c68fe785f"
 # SENTRY_DSN should be set via `wrangler secret put SENTRY_DSN` or declared here
 # CRON_HEARTBEAT_URL should be set via `wrangler secret put CRON_HEARTBEAT_URL` for external dead-man's snitch (BetterStack/Cronitor)
 

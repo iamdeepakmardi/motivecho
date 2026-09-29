@@ -23,6 +23,10 @@ export interface Env {
   SUPABASE_STORAGE_BUCKET?: string;
   SENTRY_DSN?: string;
   CRON_HEARTBEAT_URL?: string;
+
+  // Modal.com Serverless Playwright Crawler
+  MODAL_CRAWLER_URL?: string;
+  MODAL_API_KEY?: string;
 }
 
 export interface CrawlJobMessage {
@@ -54,10 +58,18 @@ export interface CrawlResult {
   cleanText: string;
   sha256Hash: string;
   screenshotBuffer?: Uint8Array | ArrayBuffer;
+  diffMaskBuffer?: Uint8Array | ArrayBuffer;
+  screenshotError?: string;
   httpStatus: number;
   usedBrowser: boolean;
   visualDiff?: {
     visualDiffPercentage: number;
     isVisuallyChanged: boolean;
+    boundingBoxes?: Array<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }>;
   };
 }

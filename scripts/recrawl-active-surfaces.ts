@@ -57,55 +57,94 @@ async function main() {
     return;
   }
 
-  let totalTriggered = 0;
+  const HUB_PAGE_TYPES = new Set([
+    "pricing",
+    "changelog_hub",
+    "changelog",
+    "homepage",
+    "custom",
+  ]);
+
+  interface PendingSurface {
+    domainId: string;
+    canonicalDomain: string;
+    domainName: string;
+    pageId: string;
+    url: string;
+    pageType: string;
+    latestSnapshot: any;
+    hasValidScreenshot: boolean;
+  }
+
+  const pendingSurfaces: PendingSurface[] = [];
   let totalUpToDate = 0;
 
   for (const domain of domains) {
-    console.log(
-      `\nChecking Domain: ${domain.name} (${domain.canonicalDomain}) — ${domain.pages.length} active surfaces`,
-    );
-
     for (const page of domain.pages) {
       const latestSnapshot = page.snapshots[0];
       const hasValidScreenshot = Boolean(latestSnapshot?.screenshotUrl);
 
-      if (!latestSnapshot) {
-        console.log(
-          `  [MISSING BASELINE] ${page.url} (${page.pageType}) — 0 snapshots. Triggering crawl...`,
-        );
-      } else if (!hasValidScreenshot) {
-        console.log(
-          `  [MISSING SCREENSHOT] ${page.url} (${page.pageType}) — snapshot ${latestSnapshot.id} has null screenshot. Triggering fresh crawl...`,
-        );
-      } else {
-        console.log(
-          `  [OK] ${page.url} (${page.pageType}) — Screenshot present: ${latestSnapshot.screenshotUrl.slice(0, 50)}...`,
-        );
+      if (hasValidScreenshot) {
         totalUpToDate++;
         continue;
       }
 
-      await triggerWorkerCrawl({
+      pendingSurfaces.push({
         domainId: domain.id,
         canonicalDomain: domain.canonicalDomain,
         domainName: domain.name,
         pageId: page.id,
         url: page.url,
         pageType: page.pageType,
-        previousHash: hasValidScreenshot
-          ? latestSnapshot?.sha256Hash || null
-          : null,
-        previousText: hasValidScreenshot
-          ? latestSnapshot?.extractedText || null
-          : null,
-        previousScreenshotUrl: latestSnapshot?.screenshotUrl || null,
-        delaySeconds: totalTriggered * 25,
+        latestSnapshot,
+        hasValidScreenshot,
       });
-
-      totalTriggered++;
-      // Rate-limit outbound dispatch slightly to be courteous to crawler worker
-      await new Promise((r) => setTimeout(r, 250));
     }
+  }
+
+  // Priority sorting: High-intent hubs first, then secondary surfaces
+  pendingSurfaces.sort((a, b) => {
+    const aHub = HUB_PAGE_TYPES.has(a.pageType);
+    const bHub = HUB_PAGE_TYPES.has(b.pageType);
+    if (aHub && !bHub) return -1;
+    if (!aHub && bHub) return 1;
+    return a.canonicalDomain.localeCompare(b.canonicalDomain);
+  });
+
+  console.log(`[Queue Planning] Found ${pendingSurfaces.length} surfaces awaiting baseline screenshots.`);
+  console.log(`[Queue Planning] ${totalUpToDate} surfaces already have valid screenshots.\n`);
+
+  let totalTriggered = 0;
+
+  for (const surface of pendingSurfaces) {
+    const isHub = HUB_PAGE_TYPES.has(surface.pageType);
+    const delay = totalTriggered * 25;
+    const minutes = (delay / 60).toFixed(1);
+
+    console.log(
+      `[Dispatch ${totalTriggered + 1}/${pendingSurfaces.length}] [${isHub ? "HUB" : "SEC"}] ${surface.canonicalDomain} ${surface.url} (${surface.pageType}) — delay: ${delay}s (~${minutes}m)`,
+    );
+
+    const res = await triggerWorkerCrawl({
+      domainId: surface.domainId,
+      canonicalDomain: surface.canonicalDomain,
+      domainName: surface.domainName,
+      pageId: surface.pageId,
+      url: surface.url,
+      pageType: surface.pageType,
+      previousHash: null,
+      previousText: null,
+      previousScreenshotUrl: null,
+      delaySeconds: delay,
+    });
+
+    if (!res.success) {
+      console.warn(`  ↳ Dispatch warning: ${res.error}`);
+    }
+
+    totalTriggered++;
+    // Rate-limit outbound dispatch slightly to be courteous to crawler worker
+    await new Promise((r) => setTimeout(r, 200));
   }
 
   console.log(`\n======================================================`);
