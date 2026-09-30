@@ -186,7 +186,7 @@ Return JSON only (no markdown):
     }
 
     if (env.GEMINI_API_KEY) {
-      const geminiModel = env.GEMINI_MODEL || "gemini-2.5-flash";
+      const geminiModel = env.GEMINI_MODEL || "gemini-3.8-flash";
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${env.GEMINI_API_KEY}`,
         {
@@ -200,7 +200,13 @@ Return JSON only (no markdown):
         },
       );
 
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.error(
+          `[Crawler AI Error] Gemini ${geminiModel} request failed (${res.status}): ${errText}`,
+        );
+        return null;
+      }
       const json = (await res.json()) as any;
       const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!text) return null;
@@ -357,6 +363,7 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
           },
           visualDiff: result.visualDiff,
           aiOutput,
+          durationMs: Date.now() - startTime,
         }),
       });
 

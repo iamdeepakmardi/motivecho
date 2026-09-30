@@ -73,6 +73,7 @@ export async function POST(request: Request) {
       hasMeaningfulChange,
       diff,
       aiOutput,
+      durationMs,
     } = body;
 
     if (screenshotError) {
@@ -564,6 +565,7 @@ export async function POST(request: Request) {
                 httpStatus: httpStatus || 200,
                 hasChange: Boolean(createdChange),
                 screenshotCaptured: Boolean(screenshotUrl),
+                durationMs: typeof durationMs === "number" ? durationMs : null,
                 isBaseline: false,
               },
             })

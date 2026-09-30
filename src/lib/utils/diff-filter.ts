@@ -60,6 +60,14 @@ export const COPYRIGHT_RE =
 export const COOKIE_DISCLAIMER_RE =
   /\b(?:we use cookies|cookie policy|manage cookies|accept (?:all )?cookies|essential cookies|strictly necessary cookies|by continuing to browse|consent to our use of cookies)\b/i;
 
+export const CLIENT_CRASH_RE =
+  /\b(?:application error:\s*a client-side exception has occurred|this page couldn['’]t load|an unexpected error has occurred|502 bad gateway|503 service unavailable|504 gateway timeout)\b/i;
+
+export function isClientCrashContent(text: string): boolean {
+  if (!text) return false;
+  return CLIENT_CRASH_RE.test(text);
+}
+
 export function isVolatileLine(line: string): boolean {
   const trimmed = line.trim();
   if (
@@ -69,6 +77,12 @@ export function isVolatileLine(line: string): boolean {
     return true;
   }
   if (trimmed.startsWith("[spa_fingerprint:")) return true;
+  if (/^@(?:font-face|import|keyframes)\b/i.test(trimmed)) return true;
+  if (trimmed.includes("font-display:") || trimmed.includes("font-family:")) return true;
+  if (/data:font\/(?:woff2?|ttf|otf)/i.test(trimmed)) return true;
+  if (/base64,[A-Za-z0-9+/=]{30,}/.test(trimmed)) return true;
+  if (/^self\.__next_f\b/i.test(trimmed)) return true;
+  if (CLIENT_CRASH_RE.test(trimmed)) return true;
   if (VOLATILE_LINE_RE.test(trimmed)) return true;
   if (UUID_RE.test(trimmed)) return true;
   if (RELATIVE_TIME_RE.test(trimmed) || RELATIVE_TIME_SHORT_RE.test(trimmed))
@@ -112,6 +126,17 @@ export function computeFilteredDiff(
       removedLines: [],
       jaccardSimilarity: 1,
       suppressionReason: "Empty current crawl content",
+      isHighIntent: false,
+    };
+  }
+
+  if (isClientCrashContent(currentText)) {
+    return {
+      hasMeaningfulChange: false,
+      addedLines: [],
+      removedLines: [],
+      jaccardSimilarity: 1,
+      suppressionReason: "Client-side runtime error or crash on current page",
       isHighIntent: false,
     };
   }

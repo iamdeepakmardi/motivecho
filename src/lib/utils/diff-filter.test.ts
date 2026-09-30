@@ -180,4 +180,31 @@ describe("diff-filter noise suppression", () => {
     const result = computeFilteredDiff(prev, curr);
     expect(result.hasMeaningfulChange).toBe(false);
   });
+
+  it("suppresses leaked font-face declarations and base64 font CSS as volatile lines", () => {
+    const prev = "PostHog Product Analytics platform description.";
+    const curr =
+      "PostHog Product Analytics platform description.\n@font-face{font-display:swap;font-family:Source Code Pro;font-style:normal;font-weight:400;src:url(data:font/woff2;base64,d09GMgABAAAAAGaMABMAAAAA)}";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses Next.js RSC stream payload buildId scripts as volatile lines", () => {
+    const prev = "Bolna Voice AI platform description.";
+    const curr =
+      'Bolna Voice AI platform description.\nself.__next_f.push([1,"0:[\\"$\\",\\"buildId\\":\\"4Gugvvi4BzccRwBqBImQ9\\"]"])';
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses client-side hydration crashes as volatile lines", () => {
+    const prev = "Contact Bolna AI - Get in touch with our Voice AI team";
+    const curr =
+      "Application error: a client-side exception has occurred (see the browser console for more information).";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
 });

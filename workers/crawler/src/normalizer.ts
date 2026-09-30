@@ -101,6 +101,12 @@ export async function normalizeHtml(
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "")
+    // Strip Next.js App Router RSC stream payloads containing buildIds
+    .replace(/self\.__next_f\.push\([\s\S]*?\);?/gi, "")
+    // Strip inlined @font-face and @import CSS rules (whether inside or outside style tags)
+    .replace(/@font-face\s*\{[\s\S]*?\}/gi, "")
+    .replace(/@import\s+(?:url\([^)]+\)|['"][^'"]+['"])[^;]*;?/gi, "")
+    .replace(/@keyframes\s+[^{]+\{[\s\S]*?\}\s*\}/gi, "")
     // Edge Case 8: Preserve feature table checkmark/cross semantics before stripping SVGs
     .replace(/<svg\b[^>]*\baria-label="([^"]+)"[^>]*>[\s\S]*?<\/svg>/gi, " $1 ")
     .replace(
@@ -282,12 +288,13 @@ export async function normalizeHtml(
     }
   }
 
-  // 5. Convert block elements to line breaks
+  // 5. Convert all structural & block elements to line breaks to preserve natural layout text
   text = text
     .replace(
-      /<(?:p|br|div|section|article|li|tr|h[1-6]|header|footer)\b[^>]*>/gi,
+      /<(?:p|div|section|article|main|header|footer|nav|aside|li|tr|h[1-6]|form|fieldset|pre|blockquote|dl|dt|dd|figure|figcaption|table|thead|tbody|ul|ol|hr)\b[^>]*>/gi,
       "\n",
     )
+    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, " ");
 
   // 6. Normalize whitespace, scrub ephemeral timestamp/counter patterns, and deduplicate consecutive lines
@@ -341,6 +348,15 @@ export function normalizeExtractedText(rawText: string): string {
     .split("\n")
     .map((line) => decodeHtmlEntities(line).replace(/\s+/g, " ").trim())
     .filter((line) => line.length > 0)
+    // Strip leaked CSS font definitions, base64 data, and RSC stream payloads
+    .filter((line) => {
+      if (/^@(?:font-face|import|keyframes)\b/i.test(line)) return false;
+      if (line.includes("font-display:") || line.includes("font-family:")) return false;
+      if (/data:font\/(?:woff2?|ttf|otf)/i.test(line)) return false;
+      if (/base64,[A-Za-z0-9+/=]{30,}/.test(line)) return false;
+      if (/^self\.__next_f\b/i.test(line)) return false;
+      return true;
+    })
     // Block 1E: Strip ephemeral timestamp and counter patterns
     .map((line) =>
       line
@@ -477,3 +493,21 @@ export function isBotChallengeContent(content: string): boolean {
     isWafOrGenericChallenge
   );
 }
+
+/**
+ * Detects client-side runtime errors and hydration crashes (Next.js client exceptions,
+ * Linear SPA load errors, 502/503 error text) across both raw HTML and extracted text.
+ */
+export function isClientCrashContent(rawHtml: string, cleanText: string): boolean {
+  if (!rawHtml && !cleanText) return false;
+  const combined = `${(rawHtml || "").slice(0, 5000)} ${(cleanText || "").slice(0, 3000)}`;
+  return (
+    /application error:\s*a client-side exception has occurred/i.test(combined) ||
+    /this page couldn['’]t load/i.test(combined) ||
+    /an unexpected error has occurred/i.test(combined) ||
+    /502 bad gateway/i.test(combined) ||
+    /503 service unavailable/i.test(combined) ||
+    /504 gateway timeout/i.test(combined)
+  );
+}
+

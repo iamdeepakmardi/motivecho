@@ -376,7 +376,7 @@ export function CompetitorSurfacesView({
                   </div>
 
                   {/* Screenshot Thumbnail Preview */}
-                  <div className="relative aspect-[16/10] bg-neutral-950 border-b border-neutral-100 overflow-hidden flex items-center justify-center">
+                  <div className="relative aspect-16/10 bg-neutral-950 border-b border-neutral-100 overflow-hidden flex items-center justify-center">
                     {hasScreenshot ? (
                       <div
                         onClick={() => setSelectedPage(page)}

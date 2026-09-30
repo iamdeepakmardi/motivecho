@@ -7,7 +7,9 @@ import {
   normalizeExtractedText,
   isSoft404Content,
   isBotChallengeContent,
+  isClientCrashContent,
 } from "./normalizer";
+import { computeFilteredDiff } from "./diff-filter";
 import { injectStealthScripts } from "./stealth";
 
 export interface CrawlResult {
@@ -318,6 +320,8 @@ export async function captureScreenshot(
     try {
       await page.setExtraHTTPHeaders({
         "Accept-Language": "en-US,en;q=0.9",
+        Cookie:
+          "stripe_country=US; country=US; preferred_locale=en-US; locale=en; lang=en;",
       });
     } catch {}
     try {
@@ -617,6 +621,8 @@ export async function executeCrawl(
         Accept:
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9", // 2C: suppress geo-personalised content
+        Cookie:
+          "stripe_country=US; country=US; preferred_locale=en-US; locale=en; lang=en;",
         "ngrok-skip-browser-warning": "true",
       },
       signal: AbortSignal.timeout(10000),
@@ -679,6 +685,23 @@ export async function executeCrawl(
   let cleanText = normalized.cleanText;
   let sha256Hash = normalized.sha256Hash;
 
+  // Detect Client-Side Crashes (Next.js client exceptions, Linear load errors, 502/503 error text)
+  if (isClientCrashContent(rawHtml, cleanText)) {
+    console.warn(
+      `[Crawler] Client crash detected on ${job.url} — suppressing diff and preserving previous hash.`,
+    );
+    return {
+      rawHtml,
+      cleanText: job.previousText || cleanText,
+      sha256Hash: job.previousHash || sha256Hash,
+      screenshotBuffer: undefined,
+      screenshotError:
+        "Client-side exception / runtime error on competitor page",
+      httpStatus: 500, // Mark as error so change generation is suppressed
+      usedBrowser: false,
+    };
+  }
+
   // Treat confirmed soft-404 pages as HTTP 404 to trigger error backoff
   if (normalized.isSoft404 && httpStatus === 200) {
     console.warn(
@@ -710,10 +733,34 @@ export async function executeCrawl(
   let usedBrowser = false;
 
   const hasNoBaselineScreenshot = !job.previousScreenshotUrl;
+
+  // DOM Diff Pre-Check before Screenshot:
+  // If we have baseline text from a previous crawl, run noise-suppression diffing
+  // BEFORE deciding whether to launch the browser and capture a screenshot.
+  // This prevents expensive browser launches on raw hash mismatches caused by
+  // minor counter ticks, date formats, or non-semantic DOM shifts.
+  let hasMeaningfulDomChange = true;
+  let domDiffReason: string | undefined = undefined;
+
+  if (job.previousText && !hasNoBaselineScreenshot && !isClientRenderedSpa) {
+    const preDiff = computeFilteredDiff(job.previousText, cleanText);
+    hasMeaningfulDomChange = preDiff.hasMeaningfulChange;
+    domDiffReason = preDiff.suppressionReason;
+
+    if (!hasMeaningfulDomChange) {
+      console.log(
+        `[Crawler] Pre-screenshot DOM diff check: No meaningful change for ${job.url} (${domDiffReason || `Jaccard: ${(preDiff.jaccardSimilarity * 100).toFixed(1)}%`}). Skipping screenshot.`,
+      );
+      // Align hash & cleanText to previous snapshot so downstream doesn't trigger false diffs
+      sha256Hash = job.previousHash || sha256Hash;
+      cleanText = job.previousText;
+    }
+  }
+
   const isChangedOrInitial =
     !job.previousHash ||
-    job.previousHash !== sha256Hash ||
-    hasNoBaselineScreenshot;
+    hasNoBaselineScreenshot ||
+    hasMeaningfulDomChange;
 
   // SPA Bundle Fingerprint Caching (Free Tier 10 min/day browser quota guard):
   // If this is an SPA, we already have baseline text (>150 chars) and baseline screenshot,
