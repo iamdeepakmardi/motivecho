@@ -55,18 +55,29 @@ html {
     text-rendering: optimizeLegibility !important;
 }
 
-/* Force instant transitions and pause all animations */
+/* Force instant transitions and pause/disable all animations */
 html, body, * {
     scroll-behavior: auto !important;
-    animation-duration: 0.001s !important;
-    transition-duration: 0.001s !important;
+    animation: none !important;
+    transition: none !important;
+    -webkit-animation: none !important;
+    -webkit-transition: none !important;
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
     animation-delay: 0s !important;
     transition-delay: 0s !important;
-    animation-play-state: paused !important;
 }
 
 svg, svg * {
     animation: none !important;
+}
+
+/* Ensure elements starting at opacity:0 for fade-in animations are fully visible */
+[class*="fade" i],
+[class*="animate" i],
+[style*="transition" i],
+[style*="animation" i] {
+    opacity: 1 !important;
 }
 
 /* Hide dynamic live clocks, countdown timers and rotating banners */
@@ -77,16 +88,61 @@ svg, svg * {
 [class*="ticker" i] {
     visibility: hidden !important;
 }
+
+/* Hide moving media, 3D WebGL canvases, and video loops that cause continuous frame-by-frame visual diffs */
+canvas,
+video,
+spline-viewer,
+lottie-player,
+dotlottie-player,
+[data-spline],
+[class*="spline" i],
+[class*="canvas3d" i],
+[class*="lottie" i] {
+    visibility: hidden !important;
+    opacity: 0 !important;
+}
+
+/* Freeze marquees, tickers, and carousels */
+marquee,
+[class*="marquee" i],
+[class*="ticker" i],
+[class*="carousel" i],
+[class*="infinite-scroll" i],
+[class*="slider-track" i],
+[class*="slick-track" i],
+[class*="swiper-wrapper" i] {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
+}
+
+/* Hide cookie consent dialogs and chat popups */
+#onetrust-consent-sdk,
+#CybotCookiebotDialog,
+[id*="cookie-banner" i],
+[class*="cookie-banner" i],
+[id*="cookie-consent" i],
+[class*="cookie-consent" i],
+#intercom-container,
+#drift-widget,
+.crisp-client {
+    display: none !important;
+    visibility: hidden !important;
+}
 """
 
 
 def extract_clean_text(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(["script", "style", "noscript", "iframe", "svg", "header", "footer", "nav"]):
+    for tag in soup(["script", "style", "noscript", "iframe", "svg", "header", "footer", "nav", "canvas", "video"]):
         tag.decompose()
-    text = soup.get_text(separator=" ", strip=True)
-    text = re.sub(r"\s+", " ", text)
-    return text.strip()
+    # Add newlines after block tags to match TypeScript normalizer formatting
+    for block in soup.find_all(["p", "div", "section", "article", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr"]):
+        block.append("\n")
+    text = soup.get_text(separator="\n", strip=True)
+    lines = [line.strip() for line in text.split("\n") if len(line.strip()) > 0]
+    return "\n".join(lines)
 
 
 def compute_visual_diff(
@@ -251,13 +307,37 @@ async def crawl(payload: Dict[str, Any]) -> Dict[str, Any]:
                 user_agent=(
                     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    "Chrome/124.0.0.0 Safari/537.36"
+                    "Chrome/128.0.0.0 Safari/537.36"
                 ),
                 color_scheme="light",
                 device_scale_factor=1,
+                locale="en-US",
+                timezone_id="UTC",
+                extra_http_headers={
+                    "Accept-Language": "en-US,en;q=0.9",
+                },
             )
 
+            # Pin US geo cookies to prevent edge PoP multi-region translation flapping (e.g. Stripe, Linear)
+            try:
+                await context.add_cookies([
+                    {"name": "stripe_country", "value": "US", "url": url},
+                    {"name": "country", "value": "US", "url": url},
+                    {"name": "preferred_locale", "value": "en-US", "url": url},
+                    {"name": "locale", "value": "en-US", "url": url},
+                    {"name": "lang", "value": "en", "url": url},
+                    {"name": "OptanonAlertBoxClosed", "value": "true", "url": url},
+                ])
+            except Exception as ce:
+                print(f"[Modal] Cookie notice: {ce}")
+
             page = await context.new_page()
+
+            # Emulate reduced motion to skip transitions and animated SVG/canvas effects
+            try:
+                await page.emulate_media(reduced_motion="reduce", color_scheme="light")
+            except Exception:
+                pass
 
             # Apply stealth anti-bot evasion
             await stealth_async(page)
@@ -285,8 +365,25 @@ async def crawl(payload: Dict[str, Any]) -> Dict[str, Any]:
             dwell_ms = payload.get("waitForTimeoutMs", 2000)
             await page.wait_for_timeout(dwell_ms)
 
-            # Inject anti-flicker CSS
+            # Inject comprehensive anti-flicker and animation-disabling CSS
             await page.add_style_tag(content=ANTI_FLICKER_CSS)
+
+            # Pause all HTML5 video elements and finish running Web Animations
+            try:
+                await page.evaluate("""
+                    () => {
+                        document.querySelectorAll('video').forEach(v => {
+                            try { v.pause(); v.currentTime = 0; } catch(e) {}
+                        });
+                        if (document.getAnimations) {
+                            document.getAnimations().forEach(a => {
+                                try { a.finish(); } catch(e) {}
+                            });
+                        }
+                    }
+                """)
+            except Exception:
+                pass
 
             # Scroll through page to trigger lazy loaded images
             await page.evaluate("""
@@ -297,7 +394,7 @@ async def crawl(payload: Dict[str, Any]) -> Dict[str, Any]:
                     window.scrollTo(0, 0);
                 }
             """)
-            await page.wait_for_timeout(300)
+            await page.wait_for_timeout(400)
 
             # Capture screenshot
             full_page = payload.get("fullPage", True)

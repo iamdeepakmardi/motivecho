@@ -99,6 +99,37 @@ export function isVolatileLine(line: string): boolean {
   return false;
 }
 
+export function normalizeLinePunctuation(str: string): string {
+  return str
+    .replace(/[\u2018\u2019]/g, "'") // curly single quotes
+    .replace(/[\u201C\u201D]/g, '"') // curly double quotes
+    .replace(/[\u00A0\u2000-\u200B\u202F\u205F]/g, " ") // non-breaking & thin spaces
+    .replace(/\s*[\u2010-\u2015\u2212-]+\s*/g, " - ") // normalize all hyphens & dashes with consistent spacing
+    .replace(/[,;]/g, "") // ignore comma and semicolon shifts (e.g. Oxford comma)
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export const NON_ENGLISH_LOCALE_MARKERS = [
+  // Japanese Kanji/Hiragana/Katakana characters
+  /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/,
+  // Dutch common locale words
+  /\b(?:tarieven en kosten|financieele infrastructuur|financiële infrastructuur|maak gebruik van|eenvoudige pay-as-you-go)\b/i,
+  // Swedish common locale words
+  /\b(?:finansiell infrastruktur|ökade intäkter|global bnp|ta emot betalningar)\b/i,
+  // German common locale words
+  /\b(?:preise und gebühren|finanzielle infrastruktur|umsatz steigern)\b/i,
+  // French common locale words
+  /\b(?:tarifs et frais|infrastructure financière|développez vos revenus)\b/i,
+];
+
+export function isLocaleFlapping(prev: string, curr: string): boolean {
+  if (!prev || !curr) return false;
+  const prevHasMarker = NON_ENGLISH_LOCALE_MARKERS.some((re) => re.test(prev));
+  const currHasMarker = NON_ENGLISH_LOCALE_MARKERS.some((re) => re.test(curr));
+  return prevHasMarker !== currHasMarker;
+}
+
 export function computeFilteredDiff(
   previousText: string | null | undefined,
   currentText: string | null | undefined,
@@ -130,13 +161,27 @@ export function computeFilteredDiff(
     };
   }
 
-  if (isClientCrashContent(currentText)) {
+  if (isClientCrashContent(currentText) || isClientCrashContent(previousText)) {
     return {
       hasMeaningfulChange: false,
       addedLines: [],
       removedLines: [],
       jaccardSimilarity: 1,
-      suppressionReason: "Client-side runtime error or crash on current page",
+      suppressionReason: isClientCrashContent(currentText)
+        ? "Client-side runtime error or crash on current page"
+        : "Recovery from client-side runtime error on previous page",
+      isHighIntent: false,
+    };
+  }
+
+  if (isLocaleFlapping(previousText, currentText)) {
+    return {
+      hasMeaningfulChange: false,
+      addedLines: [],
+      removedLines: [],
+      jaccardSimilarity: 0,
+      suppressionReason:
+        "Multi-region geo-IP translation flapping (Dutch/Swedish/Japanese vs English)",
       isHighIntent: false,
     };
   }
@@ -152,13 +197,18 @@ export function computeFilteredDiff(
 
   const prevSet = new Set(prevLines);
   const currSet = new Set(currLines);
+  const prevPunctSet = new Set(prevLines.map(normalizeLinePunctuation));
+  const currPunctSet = new Set(currLines.map(normalizeLinePunctuation));
+
   for (const line of currLines) {
-    if (!prevSet.has(line) && line.length > 20 && !isVolatileLine(line)) {
+    const norm = normalizeLinePunctuation(line);
+    if (!prevSet.has(line) && !prevPunctSet.has(norm) && line.length > 20 && !isVolatileLine(line)) {
       addedLines.push(line);
     }
   }
   for (const line of prevLines) {
-    if (!currSet.has(line) && line.length > 20 && !isVolatileLine(line)) {
+    const norm = normalizeLinePunctuation(line);
+    if (!currSet.has(line) && !currPunctSet.has(norm) && line.length > 20 && !isVolatileLine(line)) {
       removedLines.push(line);
     }
   }

@@ -207,4 +207,45 @@ describe("diff-filter noise suppression", () => {
     expect(result.hasMeaningfulChange).toBe(false);
     expect(result.addedLines).toHaveLength(0);
   });
+
+  it("suppresses crash recovery when previousText was the client crash screen", () => {
+    const prev =
+      "Application error: a client-side exception has occurred (see the browser console for more information).";
+    const curr =
+      "Bolna Voice AI Pricing – Volume-based plans, pay-as-you-go, enterprise options for production workloads.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.suppressionReason).toContain("Recovery from client-side runtime error");
+  });
+
+  it("suppresses multi-region geo-IP translation flapping (Dutch vs English)", () => {
+    const prev =
+      "Pricing & Fees Standard Access a complete payments platform with simple, pay-as-you-go pricing.";
+    const curr =
+      "Tarieven en kosten Standaard Maak gebruik van een compleet betaalplatform met eenvoudige pay-as-you-go-tarieven.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.suppressionReason).toContain("Multi-region geo-IP translation flapping");
+  });
+
+  it("suppresses multi-region geo-IP translation flapping (Japanese vs English)", () => {
+    const prev =
+      "Stripe | Financial Infrastructure to Grow Your Revenue Global GDP running on Stripe.";
+    const curr =
+      "Stripe | 収益向上のための金融インフラ Stripe 上の決済額が全世界の GDP に占める割合。";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.suppressionReason).toContain("Multi-region geo-IP translation flapping");
+  });
+
+  it("suppresses typography and punctuation A/B flapping (em-dash vs en-dash)", () => {
+    const prev =
+      "Global financial services and implement custom revenue models – from your first transaction onwards.";
+    const curr =
+      "Global financial services, and implement custom revenue models—from your first transaction onwards.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+    expect(result.removedLines).toHaveLength(0);
+  });
 });

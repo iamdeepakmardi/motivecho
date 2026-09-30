@@ -74,11 +74,14 @@ export async function prepareAndCaptureScreenshot(
         /* Force instant, non-animated scrolling & zero transitions */
         html, body, * {
           scroll-behavior: auto !important;
-          animation-duration: 0.001s !important;
-          transition-duration: 0.001s !important;
+          animation: none !important;
+          transition: none !important;
+          -webkit-animation: none !important;
+          -webkit-transition: none !important;
+          animation-duration: 0s !important;
+          transition-duration: 0s !important;
           animation-delay: 0s !important;
           transition-delay: 0s !important;
-          animation-play-state: paused !important;
         }
 
         /* Prevent SVG animation shifts */
@@ -358,6 +361,17 @@ export async function prepareAndCaptureScreenshot(
               t.style.animation = "none";
             } catch {}
           });
+
+          // Finish all active Web Animations API instances
+          if (doc && doc.getAnimations) {
+            try {
+              doc.getAnimations().forEach((a: any) => {
+                try {
+                  a.finish();
+                } catch {}
+              });
+            } catch {}
+          }
 
           // Edge Case 11: Force lazy-loaded images to eager mode and swap data-src attributes
           const lazyImgs = doc.querySelectorAll("img");

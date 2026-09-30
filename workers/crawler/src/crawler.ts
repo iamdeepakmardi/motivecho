@@ -257,6 +257,7 @@ export async function captureScreenshot(
     await page.setBypassCSP(true).catch(() => {});
     await page.setExtraHTTPHeaders({
       "ngrok-skip-browser-warning": "true",
+      "Accept-Language": "en-US,en;q=0.9",
     });
 
     let targetHostname = "";
@@ -264,6 +265,20 @@ export async function captureScreenshot(
       targetHostname = new URL(url).hostname
         .replace(/^www\./, "")
         .toLowerCase();
+    } catch {}
+
+    // Set US geo cookies directly in the browser jar to prevent European/Asian PoP language switching
+    try {
+      if (targetHostname) {
+        await (page as any).setCookie?.(
+          { name: "stripe_country", value: "US", domain: `.${targetHostname}`, path: "/" },
+          { name: "country", value: "US", domain: `.${targetHostname}`, path: "/" },
+          { name: "preferred_locale", value: "en-US", domain: `.${targetHostname}`, path: "/" },
+          { name: "locale", value: "en-US", domain: `.${targetHostname}`, path: "/" },
+          { name: "lang", value: "en", domain: `.${targetHostname}`, path: "/" },
+          { name: "OptanonAlertBoxClosed", value: "true", domain: `.${targetHostname}`, path: "/" },
+        );
+      }
     } catch {}
 
     // SSRF & DNS rebinding protection (Item 20) + Layer 1 Noise & Media Interception
@@ -316,14 +331,6 @@ export async function captureScreenshot(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
     );
 
-    // Edge Case 4: Set deterministic US English locale & UTC timezone to eliminate geo-personalized pricing currency and date drift
-    try {
-      await page.setExtraHTTPHeaders({
-        "Accept-Language": "en-US,en;q=0.9",
-        Cookie:
-          "stripe_country=US; country=US; preferred_locale=en-US; locale=en; lang=en;",
-      });
-    } catch {}
     try {
       await (page as any).emulateTimezone?.("UTC");
     } catch {}
@@ -808,10 +815,14 @@ export async function executeCrawl(
           screenshotBuffer = modalRes.screenshotBuffer;
           diffMaskBuffer = modalRes.diffMaskBuffer;
           visualDiff = modalRes.visualDiff;
-          if (modalRes.rawHtml && modalRes.rawHtml.length > rawHtml.length) {
+          if (modalRes.rawHtml && modalRes.rawHtml.length > 50) {
             rawHtml = modalRes.rawHtml;
-          }
-          if (modalRes.cleanText && modalRes.cleanText.length > 50) {
+            // CRITICAL FIX: Run Modal HTML through the unified normalizeHtml TypeScript pipeline
+            // so text lines, stripped tags, and sha256Hash are 100% byte-for-byte identical with Fast Fetch!
+            const normalized = await normalizeHtml(rawHtml);
+            cleanText = normalized.cleanText;
+            sha256Hash = normalized.sha256Hash;
+          } else if (modalRes.cleanText && modalRes.cleanText.length > 50) {
             cleanText = modalRes.cleanText;
             sha256Hash = modalRes.sha256Hash;
           }

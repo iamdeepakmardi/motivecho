@@ -253,6 +253,7 @@ export async function POST(request: Request) {
                 httpStatus: httpStatus || 500,
                 hasChange: false,
                 screenshotCaptured: Boolean(screenshotUrl),
+                durationMs: typeof durationMs === "number" ? durationMs : null,
                 isBaseline: !previousSnapshot,
                 error: `HTTP ${httpStatus}`,
               },
@@ -310,6 +311,7 @@ export async function POST(request: Request) {
                 httpStatus: httpStatus || 200,
                 hasChange: false,
                 screenshotCaptured: Boolean(screenshotUrl),
+                durationMs: typeof durationMs === "number" ? durationMs : null,
                 isBaseline: true,
               },
             })
@@ -367,6 +369,7 @@ export async function POST(request: Request) {
                 httpStatus: httpStatus || 200,
                 hasChange: false,
                 screenshotCaptured: Boolean(screenshotUrl),
+                durationMs: typeof durationMs === "number" ? durationMs : null,
                 isBaseline: false,
               },
             })
@@ -429,6 +432,7 @@ export async function POST(request: Request) {
                 httpStatus: httpStatus || 200,
                 hasChange: false,
                 screenshotCaptured: Boolean(screenshotUrl),
+                durationMs: typeof durationMs === "number" ? durationMs : null,
                 isBaseline: false,
               },
             })
