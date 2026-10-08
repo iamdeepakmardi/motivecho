@@ -248,4 +248,52 @@ describe("diff-filter noise suppression", () => {
     expect(result.addedLines).toHaveLength(0);
     expect(result.removedLines).toHaveLength(0);
   });
+
+  it("suppresses leaked CSS rules, Tailwind tokens, and style class definitions", () => {
+    const prev = "Financial infrastructure to grow your revenue.";
+    const curr =
+      "Financial infrastructure to grow your revenue.\n:root,[data-radix-toast-viewport]{--viewport-padding:25px}\n.theme--LegacyDark,.theme--LegacyLight{--fontFamily:Camphor,\"Open Sans\";font-size:14px;}";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses leaked SVG path vectors and rotating logo carousel paths", () => {
+    const prev = "Trusted by leading high-growth technology companies.";
+    const curr =
+      "Trusted by leading high-growth technology companies.\n<path fill=\"var(--customerLogoColor, #0052ff)\" d=\"M65.83 17.64c-4109 0-7.32 3118-7.32 7293 0 4174\"/>";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses truncated or leaked HTML tags (e.g. A/B nav link flipping)", () => {
+    const prev = "Changelog and recent product announcements.";
+    const curr =
+      "Changelog and recent product announcements.\n<a class=\"RefreshedNavItem__link\" href=\"/blog\" data-js-controller=\"Analytics\"";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses dynamic marketing update counters and adjectives", () => {
+    const prev =
+      "Changelog product releases.\n14 show-stopping updates across analytics and infrastructure.";
+    const curr =
+      "Changelog product releases.\n21 spectacular updates across analytics and infrastructure.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+    expect(result.removedLines).toHaveLength(0);
+  });
+
+  it("suppresses bespoke cookie banners and in-house privacy notices", () => {
+    const prev = "PostHog open source product analytics platform.";
+    const curr =
+      "PostHog open source product analytics platform.\nLegally-required cookie banner\nPostHog.com doesn't use third-party cookies, only a single in-house cookie.\nNo data is sent to a third party. (Ursula von der Leyen would be so proud.)";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
 });
+

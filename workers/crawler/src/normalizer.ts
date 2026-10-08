@@ -71,8 +71,10 @@ export async function normalizeHtml(
   }
 
   // Block 1C: Unicode normalization — applied before any regex processing
-  // Eliminates byte-level hash divergence from invisible/composed characters
-  const input = (rawHtml.length > 120000 ? rawHtml.slice(0, 120000) : rawHtml)
+  // Eliminates byte-level hash divergence from invisible/composed characters.
+  // We allow up to 2MB for stripping heavy non-content tags (<style>, <script>, <svg>)
+  // so tags are never severed mid-attribute or missing their closing tags.
+  const input = (rawHtml.length > 2000000 ? rawHtml.slice(0, 2000000) : rawHtml)
     .normalize("NFC") // Normalize composed/decomposed Unicode (café vs cafe+combining accent)
     .replace(/[\u00AD]/g, "") // Soft hyphen (invisible, used in copy-pasted marketing text)
     .replace(/[\u200B-\u200D\uFEFF]/g, "") // Zero-width space/joiner/non-joiner/BOM
@@ -295,7 +297,8 @@ export async function normalizeHtml(
       "\n",
     )
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, " ");
+    .replace(/<[^>]+>/g, " ")
+    .replace(/<[^>]*$/g, " "); // Strip any trailing unclosed tag fragment
 
   // 6. Normalize whitespace, scrub ephemeral timestamp/counter patterns, and deduplicate consecutive lines
   const cleanText = normalizeExtractedText(text);
@@ -348,13 +351,59 @@ export function normalizeExtractedText(rawText: string): string {
     .split("\n")
     .map((line) => decodeHtmlEntities(line).replace(/\s+/g, " ").trim())
     .filter((line) => line.length > 0)
-    // Strip leaked CSS font definitions, base64 data, and RSC stream payloads
+    // Strip leaked CSS font definitions, base64 data, RSC stream payloads, leaked stylesheets, and SVG tags
     .filter((line) => {
-      if (/^@(?:font-face|import|keyframes)\b/i.test(line)) return false;
+      if (/^@(?:font-face|import|keyframes|layer)\b/i.test(line)) return false;
       if (line.includes("font-display:") || line.includes("font-family:")) return false;
       if (/data:font\/(?:woff2?|ttf|otf)/i.test(line)) return false;
       if (/base64,[A-Za-z0-9+/=]{30,}/.test(line)) return false;
       if (/^self\.__next_f\b/i.test(line)) return false;
+
+      // CSS leaked stylesheets and Tailwind tokens
+      if (
+        line.includes("--tw-") ||
+        line.includes("--viewport-padding") ||
+        line.includes("--fontFamily:")
+      ) {
+        return false;
+      }
+      if (/^[:.#][\w-]+\s*\{/i.test(line)) return false;
+      if (
+        /\b(?:font-family|font-size|background-color|box-sizing|border-radius)\s*:/i.test(line) &&
+        line.includes(";")
+      ) {
+        return false;
+      }
+      if (
+        line.includes("! tailwindcss") ||
+        line.includes("@layer base") ||
+        line.includes("@layer utilities")
+      ) {
+        return false;
+      }
+
+      // Leaked or truncated HTML / SVG tags and path vectors
+      if (/^<[a-z0-9_-]+/i.test(line) || /<\/[a-z0-9_-]+>$/i.test(line)) return false;
+      if (/\bd=["']M[\d.\s,-]+/i.test(line)) return false;
+
+      // Cookie notices
+      if (
+        /\b(?:legally-required cookie banner|single in-house cookie|no data is sent to a third party|cookie policy|we use cookies)\b/i.test(
+          line,
+        )
+      ) {
+        return false;
+      }
+
+      // Marketing release update counters & adjectives (e.g. "14 show-stopping updates")
+      if (
+        /\b\d+\s+(?:show-stopping|spectacular|mind-blowing|earth-shattering|game-changing|jaw-dropping|awe-inspiring|groundbreaking)\s+updates\b/i.test(
+          line,
+        )
+      ) {
+        return false;
+      }
+
       return true;
     })
     // Block 1E: Strip ephemeral timestamp and counter patterns

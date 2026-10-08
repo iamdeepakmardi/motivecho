@@ -58,7 +58,7 @@ export const COPYRIGHT_RE =
   /^(?:©|&copy;|\(c\)|copyright)\s*(?:\d{4}\s*[-–—]\s*)?\d{4}\b.*$/i;
 
 export const COOKIE_DISCLAIMER_RE =
-  /\b(?:we use cookies|cookie policy|manage cookies|accept (?:all )?cookies|essential cookies|strictly necessary cookies|by continuing to browse|consent to our use of cookies)\b/i;
+  /\b(?:we use cookies|cookie policy|manage cookies|accept (?:all )?cookies|essential cookies|strictly necessary cookies|by continuing to browse|consent to our use of cookies|legally-required cookie banner|single in-house cookie|no data is sent to a third party)\b/i;
 
 export const CLIENT_CRASH_RE =
   /\b(?:application error:\s*a client-side exception has occurred|this page couldn['’]t load|an unexpected error has occurred|502 bad gateway|503 service unavailable|504 gateway timeout)\b/i;
@@ -77,7 +77,7 @@ export function isVolatileLine(line: string): boolean {
     return true;
   }
   if (trimmed.startsWith("[spa_fingerprint:")) return true;
-  if (/^@(?:font-face|import|keyframes)\b/i.test(trimmed)) return true;
+  if (/^@(?:font-face|import|keyframes|layer)\b/i.test(trimmed)) return true;
   if (trimmed.includes("font-display:") || trimmed.includes("font-family:")) return true;
   if (/data:font\/(?:woff2?|ttf|otf)/i.test(trimmed)) return true;
   if (/base64,[A-Za-z0-9+/=]{30,}/.test(trimmed)) return true;
@@ -89,6 +89,43 @@ export function isVolatileLine(line: string): boolean {
     return true;
   if (COPYRIGHT_RE.test(trimmed)) return true;
   if (COOKIE_DISCLAIMER_RE.test(trimmed)) return true;
+
+  // Leaked CSS rules or Tailwind variables
+  if (
+    trimmed.includes("--tw-") ||
+    trimmed.includes("--viewport-padding") ||
+    trimmed.includes("--fontFamily:")
+  ) {
+    return true;
+  }
+  if (/^[:.#][\w-]+\s*\{/i.test(trimmed)) return true;
+  if (
+    /\b(?:font-family|font-size|background-color|box-sizing|border-radius)\s*:/i.test(trimmed) &&
+    trimmed.includes(";")
+  ) {
+    return true;
+  }
+  if (
+    trimmed.includes("! tailwindcss") ||
+    trimmed.includes("@layer base") ||
+    trimmed.includes("@layer utilities")
+  ) {
+    return true;
+  }
+
+  // Leaked or truncated HTML / SVG tags and path vectors
+  if (/^<[a-z0-9_-]+/i.test(trimmed) || /<\/[a-z0-9_-]+>$/i.test(trimmed)) return true;
+  if (/\bd=["']M[\d.\s,-]+/i.test(trimmed)) return true;
+
+  // Marketing release update counters & adjectives (e.g. "14 show-stopping updates")
+  if (
+    /\b\d+\s+(?:show-stopping|spectacular|mind-blowing|earth-shattering|game-changing|jaw-dropping|awe-inspiring|groundbreaking)\s+updates\b/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+
   if (
     /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\s*(?:[ap]m)?(?:\s+[a-z]{2,4})?)?$/i.test(
       trimmed,
