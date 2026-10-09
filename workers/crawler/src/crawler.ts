@@ -77,27 +77,41 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
     return false;
   }
 
-  if (
-    host === "::1" ||
-    host === "::" ||
-    host === "0000:0000:0000:0000:0000:0000:0001"
-  ) {
-    return true;
-  }
-  if (host.startsWith("fc") || host.startsWith("fd")) {
-    return true;
-  }
-  if (
-    host.startsWith("fe80:") ||
-    host.startsWith("fe90:") ||
-    host.startsWith("fea0:") ||
-    host.startsWith("feb0:")
-  ) {
-    return true;
-  }
-  if (host.startsWith("::ffff:")) {
-    const mappedIpv4 = host.replace(/^::ffff:/, "");
-    return isPrivateOrInternalHost(mappedIpv4);
+  // IPv6 format check (must contain at least one colon)
+  if (host.includes(":")) {
+    if (
+      host === "::1" ||
+      host === "::" ||
+      host === "0000:0000:0000:0000:0000:0000:0001"
+    ) {
+      return true;
+    }
+    // IPv6 Unique Local (fc00::/7 -> fc or fd)
+    if (/^f[cd][0-9a-f]{0,2}:/i.test(host)) {
+      return true;
+    }
+    // IPv6 Link-Local (fe80::/10)
+    if (/^fe[89ab][0-9a-f]{0,2}:/i.test(host)) {
+      return true;
+    }
+    if (host.startsWith("::ffff:")) {
+      const mapped = host.replace(/^::ffff:/, "");
+      if (mapped.includes(".")) {
+        return isPrivateOrInternalHost(mapped);
+      }
+      // Hex notation IPv4-mapped IPv6: ::ffff:7f00:1 or ::ffff:7f00:0001
+      const hexParts = mapped.split(":");
+      if (hexParts.length === 2) {
+        const p1 = parseInt(hexParts[0], 16);
+        const p2 = parseInt(hexParts[1], 16);
+        if (!isNaN(p1) && !isNaN(p2)) {
+          const ipStr = `${(p1 >> 8) & 255}.${p1 & 255}.${(p2 >> 8) & 255}.${p2 & 255}`;
+          return isPrivateOrInternalHost(ipStr);
+        }
+      }
+      return true;
+    }
+    return false;
   }
 
   return false;
@@ -182,18 +196,11 @@ async function acquireBrowserSession(env: Env): Promise<{
     );
   }
 
-  // 2. Launch a new browser session with intra-worker cooldown.
-  // If less than 20.5 seconds have elapsed since the prior launch in this isolate,
-  // sleep the remaining time to strictly adhere to Cloudflare's 1 launch / 20s rule.
-  const elapsedSinceLastLaunch = Date.now() - lastBrowserLaunchTime;
-  if (elapsedSinceLastLaunch < 20500) {
-    const sleepMs = 20500 - elapsedSinceLastLaunch;
-    console.log(
-      `[Crawler] Free Tier launch cooldown: sleeping ${sleepMs}ms to respect 20s/instance limit`,
-    );
-    await new Promise((r) => setTimeout(r, sleepMs));
-  }
-
+  // 2. Launch a new browser session.
+  // Fail-fast on 429 rate limit: On Cloudflare Workers Free Tier, new browser instances
+  // are limited to 1 every 20 seconds. Instead of holding the Worker thread asleep for 20s
+  // (which risks queue message timeouts), immediately throw BrowserRateLimitError so
+  // Cloudflare Queues delays redelivery cleanly via message retry.
   try {
     lastBrowserLaunchTime = Date.now();
     const browser = await puppeteer.launch(env.BROWSER);
@@ -212,9 +219,9 @@ async function acquireBrowserSession(env: Env): Promise<{
       );
     }
 
-    // For transient non-rate-limit errors, attempt one brief retry after 1s
+    // For transient non-rate-limit errors, attempt one brief retry after 500ms
     try {
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 500));
       lastBrowserLaunchTime = Date.now();
       const browser = await puppeteer.launch(env.BROWSER);
       return { browser, isReused: false };
@@ -248,7 +255,7 @@ export async function captureScreenshot(
     throw new Error(`Invalid or blocked target URL: ${urlErr.message}`);
   }
 
-  const { browser } = await acquireBrowserSession(env);
+  const { browser, isReused } = await acquireBrowserSession(env);
   let page: any;
   let browserCrashed = false;
 
@@ -386,10 +393,12 @@ export async function captureScreenshot(
       } catch {}
     }
     if (browser) {
-      // Explicitly close browser to release Cloudflare concurrency slots immediately
-      // and prevent burning the Free tier 10 min/day browser rendering quota.
       try {
-        await browser.close();
+        if (isReused) {
+          await browser.disconnect();
+        } else {
+          await browser.close();
+        }
       } catch {}
     }
   }
@@ -524,6 +533,63 @@ export async function crawlViaModal(
   }
 }
 
+/**
+ * Safe fetch wrapper that:
+ * 1. Validates destination hostname against SSRF / internal IP ranges.
+ * 2. Follows redirects manually (up to maxRedirects hops), re-validating
+ *    the hostname on every redirect hop to prevent SSRF via open redirects.
+ */
+export async function safeFetchWithSsrfCheck(
+  url: string,
+  init: RequestInit = {},
+  maxRedirects = 5,
+): Promise<{ response: Response; finalUrl: string }> {
+  let currentUrl = url;
+  let remainingRedirects = maxRedirects;
+
+  while (true) {
+    let parsed: URL;
+    try {
+      parsed = new URL(currentUrl);
+    } catch (err: any) {
+      throw new Error(`Invalid URL: ${currentUrl}`);
+    }
+
+    if (isPrivateOrInternalHost(parsed.hostname)) {
+      throw new Error(
+        `SSRF Guard: Target hostname "${parsed.hostname}" is a private or internal network address`,
+      );
+    }
+
+    const resp = await fetch(currentUrl, {
+      ...init,
+      redirect: "manual",
+    });
+
+    const isRedirect =
+      resp.status === 301 ||
+      resp.status === 302 ||
+      resp.status === 303 ||
+      resp.status === 307 ||
+      resp.status === 308;
+
+    if (isRedirect) {
+      const location = resp.headers.get("Location");
+      if (!location) {
+        return { response: resp, finalUrl: currentUrl };
+      }
+      if (remainingRedirects <= 0) {
+        throw new Error("Too many redirects (exceeded limit of 5)");
+      }
+      remainingRedirects--;
+      currentUrl = new URL(location, currentUrl).href;
+      continue;
+    }
+
+    return { response: resp, finalUrl: currentUrl };
+  }
+}
+
 export async function executeCrawl(
   job: CrawlJobMessage,
   env: Env,
@@ -571,7 +637,7 @@ export async function executeCrawl(
   // ---------------------------------------------------------------------------
   if (job.pageType === "sitemap" || job.pageType === "robots") {
     try {
-      const res = await fetch(targetUrl, {
+      const { response: res } = await safeFetchWithSsrfCheck(targetUrl, {
         headers: {
           "User-Agent": "MotivechoBot/1.0 (+https://motivecho.com)",
           Accept: "text/xml,text/plain,application/xml,*/*;q=0.8",
@@ -594,7 +660,6 @@ export async function executeCrawl(
       .join("");
 
     // Only capture a screenshot if the content actually changed AND browser is available
-    // Note: raw XML/text in browser is not visually rich — we still do it for visual evidence
     let screenshotBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
     const isChangedOrInitial =
       !job.previousHash || job.previousHash !== sha256Hash;
@@ -620,8 +685,9 @@ export async function executeCrawl(
   // ---------------------------------------------------------------------------
   // STANDARD PATH: Phase 1 — Fast HTTP Fetch (<200ms) with browser User-Agent
   // ---------------------------------------------------------------------------
+  let fastFetchFailed = false;
   try {
-    const res = await fetch(targetUrl, {
+    const { response: res } = await safeFetchWithSsrfCheck(targetUrl, {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -635,86 +701,89 @@ export async function executeCrawl(
       signal: AbortSignal.timeout(10000),
     });
     httpStatus = res.status;
-    // 2A: Treat rate-limiting and server errors as "no data" — do NOT hash error pages
-    if (res.status === 429 || res.status >= 500) {
+    // Treat 403, 429, 5xx as fast fetch failure that should fall through to browser/Modal
+    if (res.status === 403 || res.status === 429 || res.status >= 500) {
       console.warn(
-        `[Crawler] HTTP ${res.status} for ${job.url} — treating as no-data, keeping previous hash.`,
+        `[Crawler] HTTP ${res.status} for ${job.url} on fast fetch — falling through to browser rendering.`,
       );
       rawHtml = "";
+      fastFetchFailed = true;
     } else if (res.ok || res.status === 304) {
       rawHtml = await res.text();
     }
-  } catch (fetchErr) {
+  } catch (fetchErr: any) {
     console.warn(
       "[Crawler] Fast HTTP fetch notice, fallback to browser:",
-      fetchErr,
+      fetchErr?.message || fetchErr,
     );
     httpStatus = 502; // network-level failure
+    fastFetchFailed = true;
   }
 
   // Detect Bot Challenge Pages (Item 28: Cloudflare, DataDome, PerimeterX/HUMAN, Akamai, AWS WAF)
   const isBotChallenge = isBotChallengeContent(rawHtml);
-
   if (isBotChallenge) {
     console.warn(
-      `[Crawler] Anti-bot challenge detected for ${job.url}. Suppressing diff.`,
+      `[Crawler] Anti-bot challenge detected in fast fetch for ${job.url}. Falling through to browser rendering.`,
+    );
+    rawHtml = "";
+    fastFetchFailed = true;
+  }
+
+  const hasBrowserConfigured =
+    Boolean(env.MODAL_CRAWLER_URL) || Boolean(env.BROWSER);
+
+  // If fast fetch returned no body or failed AND browser is not available, preserve previous hash
+  if ((!rawHtml || fastFetchFailed) && !hasBrowserConfigured) {
+    console.log(
+      `[Crawler] Fast fetch failed/empty for ${job.url} and no browser configured. Preserving previous hash.`,
     );
     return {
       rawHtml: "",
       cleanText: "",
       sha256Hash: job.previousHash || "",
       screenshotBuffer: undefined,
-      screenshotError:
-        "Blocked by anti-bot challenge (Cloudflare/DataDome/PerimeterX/WAF)",
-      httpStatus: 429,
+      screenshotError: fastFetchFailed
+        ? `HTTP ${httpStatus} / challenge without browser configured`
+        : "Empty body",
+      httpStatus: httpStatus || 502,
       usedBrowser: false,
     };
   }
 
-  // 2B: Preserve previous hash when no meaningful content was fetched
-  if (!rawHtml && job.previousHash) {
-    console.log(
-      `[Crawler] Empty body for ${job.url} — preserving previous hash, no diff triggered.`,
-    );
-    return {
-      rawHtml: "",
-      cleanText: "",
-      sha256Hash: job.previousHash,
-      screenshotBuffer: undefined,
-      httpStatus,
-      usedBrowser: false,
-    };
-  }
+  // Normalize content using unified edge-safe normalizer if rawHtml is present
+  let cleanText = "";
+  let sha256Hash = job.previousHash || "";
 
-  // Normalize content using unified edge-safe normalizer — identical logic to
-  // src/lib/services/crawler/normalizer.ts so both produce the same SHA-256.
-  const normalized = await normalizeHtml(rawHtml);
-  let cleanText = normalized.cleanText;
-  let sha256Hash = normalized.sha256Hash;
+  if (rawHtml) {
+    const normalized = await normalizeHtml(rawHtml);
+    cleanText = normalized.cleanText;
+    sha256Hash = normalized.sha256Hash;
 
-  // Detect Client-Side Crashes (Next.js client exceptions, Linear load errors, 502/503 error text)
-  if (isClientCrashContent(rawHtml, cleanText)) {
-    console.warn(
-      `[Crawler] Client crash detected on ${job.url} — suppressing diff and preserving previous hash.`,
-    );
-    return {
-      rawHtml,
-      cleanText: job.previousText || cleanText,
-      sha256Hash: job.previousHash || sha256Hash,
-      screenshotBuffer: undefined,
-      screenshotError:
-        "Client-side exception / runtime error on competitor page",
-      httpStatus: 500, // Mark as error so change generation is suppressed
-      usedBrowser: false,
-    };
-  }
+    // Detect Client-Side Crashes (Next.js client exceptions, Linear load errors, 502/503 error text)
+    if (isClientCrashContent(rawHtml, cleanText)) {
+      console.warn(
+        `[Crawler] Client crash detected on ${job.url} — suppressing diff and preserving previous hash.`,
+      );
+      return {
+        rawHtml,
+        cleanText: job.previousText || cleanText,
+        sha256Hash: job.previousHash || sha256Hash,
+        screenshotBuffer: undefined,
+        screenshotError:
+          "Client-side exception / runtime error on competitor page",
+        httpStatus: 500, // Mark as error so change generation is suppressed
+        usedBrowser: false,
+      };
+    }
 
-  // Treat confirmed soft-404 pages as HTTP 404 to trigger error backoff
-  if (normalized.isSoft404 && httpStatus === 200) {
-    console.warn(
-      `[Crawler] Soft-404 detected for ${job.url}. Treating as HTTP 404.`,
-    );
-    httpStatus = 404;
+    // Treat confirmed soft-404 pages as HTTP 404 to trigger error backoff
+    if (normalized.isSoft404 && httpStatus === 200) {
+      console.warn(
+        `[Crawler] Soft-404 detected for ${job.url}. Treating as HTTP 404.`,
+      );
+      httpStatus = 404;
+    }
   }
 
   // SPA / Client-Side Rendered Detection:
@@ -795,7 +864,7 @@ export async function executeCrawl(
 
   const shouldRunBrowser =
     !isSpaBundleUnchanged &&
-    (isChangedOrInitial || isClientRenderedSpa) &&
+    (isChangedOrInitial || isClientRenderedSpa || fastFetchFailed || !rawHtml) &&
     captureScreenshotIfChanged &&
     (Boolean(env.MODAL_CRAWLER_URL) || Boolean(env.BROWSER));
 
@@ -823,7 +892,7 @@ export async function executeCrawl(
             cleanText = normalized.cleanText;
             sha256Hash = normalized.sha256Hash;
           } else if (modalRes.cleanText && modalRes.cleanText.length > 50) {
-            cleanText = modalRes.cleanText;
+            cleanText = normalizeExtractedText(modalRes.cleanText);
             sha256Hash = modalRes.sha256Hash;
           }
           if (modalRes.httpStatus && modalRes.httpStatus !== 200) {
@@ -864,11 +933,15 @@ export async function executeCrawl(
         } else {
           screenshotBuffer = capture.screenshotBuffer;
           visualDiff = capture.visualDiff;
-          if (capture.rawHtml && capture.rawHtml.length > rawHtml.length) {
+          if (capture.rawHtml && capture.rawHtml.length > 50) {
             rawHtml = capture.rawHtml;
-          }
-          if (capture.visibleText && capture.visibleText.length > 50) {
-            // Edge Case 1: Normalize browser innerText with unified cleaning pipeline
+            // CRITICAL FIX: Run DOM HTML through the unified normalizeHtml TypeScript pipeline
+            // so text lines, stripped tags, and sha256Hash are 100% byte-for-byte identical across Fast Fetch, Modal, and Browser!
+            const normalized = await normalizeHtml(rawHtml);
+            cleanText = normalized.cleanText;
+            sha256Hash = normalized.sha256Hash;
+          } else if (capture.visibleText && capture.visibleText.length > 50) {
+            // Edge Case 1: Normalize browser innerText with unified cleaning pipeline if rawHtml was unavailable
             cleanText = normalizeExtractedText(capture.visibleText);
             if (isClientRenderedSpa) {
               const fp =

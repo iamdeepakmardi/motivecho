@@ -303,6 +303,166 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
         }),
       );
     });
+
+    it("preserves previous baseline hash when change is suppressed by visual confirmation gate", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      (prisma.snapshot.findFirst as any).mockResolvedValueOnce({
+        id: "prev-snap-1",
+        sha256Hash: "old-baseline-hash-111",
+        createdAt: new Date(Date.now() - 3600 * 1000),
+      });
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/callback",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer valid-secret",
+          },
+          body: JSON.stringify({
+            domainId: "d1",
+            pageId: "p-1",
+            canonicalDomain: "stripe.com",
+            url: "https://stripe.com/pricing",
+            pageType: "pricing",
+            sha256Hash: "new-suppressed-hash-222",
+            httpStatus: 200,
+            hasMeaningfulChange: true,
+            diff: { isHighIntent: false },
+            visualDiff: {
+              visualDiffPercentage: 0.2,
+              isVisuallyChanged: false,
+            },
+          }),
+        },
+      );
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.isSuppressedVisualDiff).toBe(true);
+
+      // Verify that page.lastSha256 was NOT updated to new hash, but preserved the previous hash!
+      expect(prisma.page.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "p-1" },
+          data: expect.objectContaining({
+            lastSha256: "old-baseline-hash-111",
+          }),
+        }),
+      );
+    });
+
+    it("preserves previous baseline hash when change is suppressed by AI noise filter", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      (prisma.snapshot.findFirst as any).mockResolvedValueOnce({
+        id: "prev-snap-1",
+        sha256Hash: "old-baseline-hash-111",
+        createdAt: new Date(Date.now() - 3600 * 1000),
+      });
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/callback",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer valid-secret",
+          },
+          body: JSON.stringify({
+            domainId: "d1",
+            pageId: "p-1",
+            canonicalDomain: "stripe.com",
+            url: "https://stripe.com/pricing",
+            pageType: "pricing",
+            sha256Hash: "new-suppressed-hash-333",
+            httpStatus: 200,
+            hasMeaningfulChange: true,
+            aiOutput: {
+              isMeaningfulChange: false,
+              relevanceScore: 10,
+              threatScore: 5,
+            },
+          }),
+        },
+      );
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.isSuppressedAiNoise).toBe(true);
+
+      // Verify that page.lastSha256 was NOT updated to new hash, but preserved the previous hash!
+      expect(prisma.page.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "p-1" },
+          data: expect.objectContaining({
+            lastSha256: "old-baseline-hash-111",
+          }),
+        }),
+      );
+    });
+
+    it("allows high-intent changes (e.g. pricing edits) to pass through even if visualDiff indicates no visual change", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      (prisma.snapshot.findFirst as any).mockResolvedValueOnce({
+        id: "prev-snap-1",
+        sha256Hash: "old-baseline-hash-111",
+        createdAt: new Date(Date.now() - 3600 * 1000),
+      });
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/callback",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer valid-secret",
+          },
+          body: JSON.stringify({
+            domainId: "d1",
+            pageId: "p-1",
+            canonicalDomain: "stripe.com",
+            url: "https://stripe.com/pricing",
+            pageType: "pricing",
+            sha256Hash: "new-price-hash-444",
+            httpStatus: 200,
+            hasMeaningfulChange: true,
+            diff: {
+              isHighIntent: true,
+              addedLines: ["$39 / month"],
+              removedLines: ["$29 / month"],
+            },
+            visualDiff: {
+              visualDiffPercentage: 0.1, // tiny pixel delta
+              isVisuallyChanged: false,
+            },
+          }),
+        },
+      );
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.isSuppressedVisualDiff).toBeUndefined();
+      expect(json.success).toBe(true);
+
+      // Verify Change record was created!
+      expect(prisma.change.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            domainId: "d1",
+            pageId: "p-1",
+            addedLines: ["$39 / month"],
+            removedLines: ["$29 / month"],
+          }),
+        }),
+      );
+    });
   });
 
   describe("POST /api/internal/crawler/sync-sitemaps", () => {

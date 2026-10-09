@@ -149,9 +149,20 @@ describe("validateCandidateUrl", () => {
     // IPv6 loopback
     expect(validateCandidateUrl("http://[::1]:8080").isValid).toBe(false);
 
+    // IPv6 ULA and mapped addresses
+    expect(validateCandidateUrl("http://[fc00::1]").isValid).toBe(false);
+    expect(validateCandidateUrl("http://[::ffff:127.0.0.1]").isValid).toBe(false);
+    expect(validateCandidateUrl("http://[::ffff:7f00:1]").isValid).toBe(false);
+
     // Internal domains
     expect(validateCandidateUrl("http://intranet.local").isValid).toBe(false);
     expect(validateCandidateUrl("http://service.internal").isValid).toBe(false);
+  });
+
+  it("does not falsely block legitimate public domains starting with fc or fd (e.g. fda.gov, fcc.gov)", () => {
+    expect(validateCandidateUrl("https://fda.gov").isValid).toBe(true);
+    expect(validateCandidateUrl("https://fcc.gov").isValid).toBe(true);
+    expect(validateCandidateUrl("https://fdic.gov").isValid).toBe(true);
   });
 });
 

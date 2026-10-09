@@ -295,5 +295,112 @@ describe("diff-filter noise suppression", () => {
     expect(result.hasMeaningfulChange).toBe(false);
     expect(result.addedLines).toHaveLength(0);
   });
+
+  it("suppresses Retell AI cookie disclaimer flapping and action buttons", () => {
+    const prev =
+      "Retell AI Voice Agents platform description.\nReject All Accept All\nThe cookies that are categorised as \"Necessary\" are stored on your browser as they are essential for enabling the basic functionalities of the site. ... Show more\nFor more information on how Google's third-party cookies operate and handle your data, see: Google Privacy Policy";
+    const curr =
+      "Retell AI Voice Agents platform description.\nDo Not Share My Information Accept All\nWe use third-party cookies to analyse how you use this website, remember your preferences, and show personalised ads or content. To stop your information being shared, tick \"Do Not Share My Information\" and click \"Save My Preferences\". You can change this at any time.\nDo Not Share My Information";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+    expect(result.removedLines).toHaveLength(0);
+  });
+
+  it("suppresses Linear Vinext / RSC hydration JSON streams", () => {
+    const prev = "Linear – The system for product development.";
+    const curr =
+      "Linear – The system for product development.\n((self[Symbol.for(\"vinext.navigationRuntime\")]??={bootstrap:{routeManifest:null},functions:{}}).bootstrap.rsc??={rsc:[]}).rsc.push(\"18:[[\\\"$\\\",\\\"$L19\\\",null,{\\\"sidePanelContent\\\":[{\\\"_id\\\":\\\"f5b807ce-09d6-4631-85f3-a6505e522f65\\\",\\\"content\\\":[{\\\"_key\\\":\\\"e957e214b9b5\\\",\\\"_type\\\":\\\"block\\\"}]}]}]\")";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses Vapi Strapi CMS hydration payloads", () => {
+    const prev = "Vapi Enterprise Voice AI platform features.";
+    const curr =
+      "Vapi Enterprise Voice AI platform features.\nLoading draft mode toggle... \\\",\\\"icon\\\":{\\\"id\\\":382,\\\"documentId\\\":\\\"fafjwexszuw3sij3wsnuhoiq\\\",\\\"name\\\":\\\"1.svg\\\",\\\"provider\\\":\\\"strapi-provider-upload-strapi-cloud\\\"},{\\\"id\\\":274,\\\"title\\\":\\\"Webhook and custom model integrations\\\",\\\"snippet_code\\\":\\\"await vapi.assistants.create()\\\"}";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses Elevenlabs Astro islands and minified JavaScript bundles", () => {
+    const prev = "ElevenLabs Conversational AI documentation.";
+    const curr =
+      "ElevenLabs Conversational AI documentation.\n{var v=Object.create;var i=Object.defineProperty;var h=Object.getOwnPropertyDescriptor;var _=Object.getOwnPropertyNames;var y=Object.getPrototypeOf;return w(g);})();\n<astro-island uid=\"2nQ9ym\" prefix=\"r8\" component-url=\"/docs/_astro/ChangelogClassicIsland.js\" props=\"{\"node\":[0,{\"type\":[0,\"changelog\"],\"id\":[0,\"changelog:docs/changelog\"]}]\">";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses Vercel unclosed HTML span and Tailwind markup leaks", () => {
+    const prev = "Vercel Changelog and platform updates.";
+    const curr =
+      "Vercel Changelog and platform updates.\n<span aria-label=\"\" class=\"w-[var(--size)] h-[var(--size)] shrink-0 rounded-full inline-block overflow-hidden leading-0 align-top relative transition-[background] duration-200 ease-in-out after:content-[\"\"] after:w-full after:h-full after:absolute after:inset-0 after:rounded-full after:border after:border-[var(--ds-gray-alpha-400)] data-[mask=false";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  it("suppresses PostHog Radix toast and slider CSS leaked stylesheets", () => {
+    const prev = "PostHog product analytics platform description.";
+    const curr =
+      "PostHog product analytics platform description.\n:root,[data-radix-toast-viewport]{--viewport-padding:25px}.ToastRoot[data-swipe=move]{transform:translateX(var(--radix-toast-swipe-move-x))}.ToastRoot[data-swipe=cancel]{transform:translateX(0);transition:transform .2s ease-out}\n! tailwindcss  | MIT License | https://tailwindcss.com";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.addedLines).toHaveLength(0);
+  });
+
+  // Audit Regression Tests (Claude & ChatGPT findings)
+  it("detects short pricing line changes (<20 chars) like $29/mo -> $39/mo", () => {
+    const prev = "Acme Cloud Platform\n$29/mo\nIncludes unlimited bandwidth.";
+    const curr = "Acme Cloud Platform\n$39/mo\nIncludes unlimited bandwidth.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(true);
+    expect(result.isHighIntent).toBe(true);
+    expect(result.addedLines).toContain("$39/mo");
+    expect(result.removedLines).toContain("$29/mo");
+  });
+
+  it("detects bare price changes without currency symbol (e.g. 29.99 -> 39.99)", () => {
+    const prev = "Pricing Tier Standard\n29.99\nBilled monthly";
+    const curr = "Pricing Tier Standard\n39.99\nBilled monthly";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(true);
+    expect(result.addedLines).toContain("39.99");
+    expect(result.removedLines).toContain("29.99");
+  });
+
+  it("detects short feature changes like SSO -> SAML SSO", () => {
+    const prev = "Enterprise Plan\nSSO\nPriority Support";
+    const curr = "Enterprise Plan\nSAML SSO\nPriority Support";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(true);
+    expect(result.isHighIntent).toBe(true);
+    expect(result.addedLines).toContain("SAML SSO");
+    expect(result.removedLines).toContain("SSO");
+  });
+
+  it("correctly parses decimal suffix metrics in extractCounters (1.5K -> 1500, 2.4M -> 2400000)", () => {
+    const text = "Serving 1.5K teams and 2.4M customers globally";
+    const counters = extractCounters(text);
+    expect(counters).toEqual([1500, 2400000]);
+  });
+
+  it("suppresses decimal suffix metric fluctuations under 20% delta (1.5K -> 1.6K users)", () => {
+    const prev = "Trusted by 1.5K teams worldwide.";
+    const curr = "Trusted by 1.6K teams worldwide.";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.suppressionReason).toContain("Counter-only change");
+  });
+
+  it("distinguishes empty current text as an extraction failure rather than clean unchanged snapshot", () => {
+    const prev = "Stripe Payments Platform";
+    const result = computeFilteredDiff(prev, "");
+    expect(result.hasMeaningfulChange).toBe(false);
+    expect(result.suppressionReason).toContain("Empty current crawl content (extraction failure)");
+  });
 });
 

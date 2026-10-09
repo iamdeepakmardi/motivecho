@@ -200,29 +200,41 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
     return false;
   }
 
-  // IPv6 format check
-  if (
-    host === "::1" ||
-    host === "::" ||
-    host === "0000:0000:0000:0000:0000:0000:0000:0001"
-  ) {
-    return true;
-  }
-  if (host.startsWith("fc") || host.startsWith("fd")) {
-    return true; // IPv6 Unique Local (ULA)
-  }
-  if (
-    host.startsWith("fe80:") ||
-    host.startsWith("fe90:") ||
-    host.startsWith("fea0:") ||
-    host.startsWith("feb0:")
-  ) {
-    return true; // IPv6 Link-Local
-  }
-  if (host.startsWith("::ffff:")) {
-    // IPv4 mapped IPv6 address
-    const mappedIpv4 = host.replace(/^::ffff:/, "");
-    return isPrivateOrInternalHost(mappedIpv4);
+  // IPv6 format check (must contain at least one colon)
+  if (host.includes(":")) {
+    if (
+      host === "::1" ||
+      host === "::" ||
+      host === "0000:0000:0000:0000:0000:0000:0000:0001"
+    ) {
+      return true;
+    }
+    // IPv6 Unique Local (fc00::/7 -> fc or fd)
+    if (/^f[cd][0-9a-f]{0,2}:/i.test(host)) {
+      return true;
+    }
+    // IPv6 Link-Local (fe80::/10)
+    if (/^fe[89ab][0-9a-f]{0,2}:/i.test(host)) {
+      return true;
+    }
+    if (host.startsWith("::ffff:")) {
+      const mapped = host.replace(/^::ffff:/, "");
+      if (mapped.includes(".")) {
+        return isPrivateOrInternalHost(mapped);
+      }
+      // Hex notation IPv4-mapped IPv6: ::ffff:7f00:1 or ::ffff:7f00:0001
+      const hexParts = mapped.split(":");
+      if (hexParts.length === 2) {
+        const p1 = parseInt(hexParts[0], 16);
+        const p2 = parseInt(hexParts[1], 16);
+        if (!isNaN(p1) && !isNaN(p2)) {
+          const ipStr = `${(p1 >> 8) & 255}.${p1 & 255}.${(p2 >> 8) & 255}.${p2 & 255}`;
+          return isPrivateOrInternalHost(ipStr);
+        }
+      }
+      return true;
+    }
+    return false;
   }
 
   return false;

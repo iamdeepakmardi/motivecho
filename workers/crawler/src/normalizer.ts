@@ -103,8 +103,16 @@ export async function normalizeHtml(
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "")
-    // Strip Next.js App Router RSC stream payloads containing buildIds
+    .replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, "")
+    .replace(/<dialog\b[^>]*>[\s\S]*?<\/dialog>/gi, "")
+    .replace(/<astro-island\b[^>]*>[\s\S]*?<\/astro-island>/gi, "")
+    .replace(/<astro-island\b[^>]*>/gi, "")
+    // Strip Next.js App Router RSC stream payloads containing buildIds and Vinext streaming
     .replace(/self\.__next_f\.push\([\s\S]*?\);?/gi, "")
+    .replace(/(?:\(\(self\[Symbol\.for\("vinext[^)]*"\)\][\s\S]*?\.rsc\.push\([\s\S]*?\);?)/gi, "")
+    .replace(/\.rsc\.push\([\s\S]*?\);?/gi, "")
+    // Strip cookie consent / GDPR banners from raw HTML
+    .replace(/<([a-z][a-z0-9_-]*)\b[^>]*(?:id|class)=["'][^"']*\b(?:onetrust-banner|cookiebot|consent-banner|cookie-notice|cookie-banner)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi, "")
     // Strip inlined @font-face and @import CSS rules (whether inside or outside style tags)
     .replace(/@font-face\s*\{[\s\S]*?\}/gi, "")
     .replace(/@import\s+(?:url\([^)]+\)|['"][^'"]+['"])[^;]*;?/gi, "")
@@ -137,51 +145,57 @@ export async function normalizeHtml(
     .replace(/<dotlottie-player\b[^>]*>[\s\S]*?<\/dotlottie-player>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
 
-    // Part 1.4: Scope diffing away from boilerplate regions (nav, header, footer, aside)
+    // Part 1.4: Scope diffing away from boilerplate navigation and footer regions
+    // Note: <header> is preserved because modern SaaS landing pages contain hero headlines (H1) and pricing in <header>.
     .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
     .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, "")
-    .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, "")
-    .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, "")
     .replace(
-      /<[a-z]+\b[^>]*\brole="(?:navigation|banner|contentinfo|complementary)"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*\brole="(?:navigation|contentinfo)"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
 
     // Edge Case 10: Strip top announcement bars, promotional banners, and hiring tickers
     .replace(
-      /<(?:div|section|aside|header|p)\b[^>]*(?:class|id)="[^"]*(?:announcement-bar|announcement-banner|top-banner|banner-top|promo-banner|notification-bar|alert-banner|hiring-banner)[^"]*"[^>]*>[\s\S]*?<\/(?:div|section|aside|header|p)>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*(?:class|id)="[^"]*\b(?:announcement-bar|announcement-banner|top-banner|banner-top|promo-banner|notification-bar|alert-banner|hiring-banner)\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
 
-    // Layer 3: Dynamic marquees, tickers, and infinite-scroll partner tracks
+    // Layer 3: Dynamic marquees, tickers, and infinite-scroll partner tracks (ensuring "sticker" is not matched)
     .replace(
-      /<(?:div|section|aside|ul|marquee)\b[^>]*(?:class|id)="[^"]*(?:marquee|ticker|infinite-scroll|logo-cloud|partners-marquee)[^"]*"[^>]*>[\s\S]*?<\/(?:div|section|aside|ul|marquee)>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*(?:class|id)="[^"]*\b(?:marquee|ticker|infinite-scroll|logo-cloud|partners-marquee)\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
     .replace(/<marquee\b[^>]*>[\s\S]*?<\/marquee>/gi, "")
 
     // Layer 3: Rotating review carousels & social proof widgets (Trustpilot, G2, Capterra)
     .replace(
-      /<(?:div|section|aside)\b[^>]*(?:class|id)="[^"]*(?:trustpilot|g2-widget|capterra|testimonial-slider|review-slider|rotating-quote)[^"]*"[^>]*>[\s\S]*?<\/(?:div|section|aside)>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*(?:class|id)="[^"]*\b(?:trustpilot|g2-widget|capterra|testimonial-slider|review-slider|rotating-quote)\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
 
-    // Part 1.2: Strip hidden elements (display:none, visibility:hidden, hidden attribute, aria-hidden)
+    // Part 1.2: Strip genuinely hidden elements (display:none, visibility:hidden, hidden attribute, aria-hidden)
+    // Note: \bhidden(?:\s*=\s*["'][^"']*["'])? matches the HTML hidden attribute on tags without matching Tailwind overflow-hidden classes.
     .replace(
-      /<[a-z]+\b[^>]*\bstyle="[^"]*(?:display:\s*none|visibility:\s*hidden)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*\bstyle="[^"]*(?:display:\s*none|visibility:\s*hidden)[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
-    .replace(/<[a-z]+\b[^>]*\bhidden\b[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
-    .replace(/<[a-z]+\b[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    .replace(
+      /<([a-z][a-z0-9_-]*)\b(?=[^>]*?(?:\s+hidden(?=[\s>/])|\s+hidden=["'](?:hidden|true)?["']))[^>]*>[\s\S]*?<\/\1>/gi,
+      "",
+    )
+    .replace(
+      /<([a-z][a-z0-9_-]*)\b[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/\1>/gi,
+      "",
+    )
 
     // Layer 3: Chat and support widget iframes/scripts (Intercom, Zendesk, Freshdesk, Tidio, etc.)
     .replace(
-      /<[a-z]+\b[^>]*(?:zendesk|freshdesk|tidio|helpscout|zopim|tawkto|livechat)[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*(?:id|class)=["'][^"']*\b(?:zendesk|freshdesk|tidio|helpscout|zopim|tawkto|livechat)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
-    // Ephemeral cookie / chat / analytics widgets — full element strip
+    // Ephemeral cookie / chat / analytics widgets — target explicit widget containers so class="crisp-pricing" is not stripped
     .replace(
-      /<div\b[^>]*(?:onetrust|cookie|intercom|drift|hubspot|crisp|chatbot|gdpr)[^>]*>[\s\S]*?<\/div>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*(?:id|class)=["'][^"']*\b(?:onetrust-banner|cookie-notice|cookie-banner|intercom-frame|intercom-lightweight-app|drift-widget|crisp-chatbox|crisp-client|chatbot-frame|gdpr-banner)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
     // Ad slots & A/B testing containers (Google AdSense, GPT, Taboola, Outbrain, Optimizely, VWO)
@@ -190,26 +204,26 @@ export async function normalizeHtml(
       "",
     )
     .replace(
-      /<div\b[^>]*(?:google_ad|div-gpt-ad|ad-container|advertisement|outbrain|taboola|mediavine|optimizely|vwo)[^>]*>[\s\S]*?<\/div>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*(?:id|class)=["'][^"']*\b(?:google_ad|div-gpt-ad|ad-container|advertisement|outbrain|taboola|mediavine|optimizely|vwo)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
     // Live-region and modal overlays — source of animated captions, typewriter demos, alert tickers
-    .replace(/<[a-z]+\b[^>]*\baria-live\b[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
-    .replace(/<[a-z]+\b[^>]*\brole="alert"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
-    .replace(/<[a-z]+\b[^>]*\baria-modal="true"[^>]*>[\s\S]*?<\/[a-z]+>/gi, "")
+    .replace(/<([a-z][a-z0-9_-]*)\b[^>]*\baria-live\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<([a-z][a-z0-9_-]*)\b[^>]*\brole="alert"[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<([a-z][a-z0-9_-]*)\b[^>]*\baria-modal="true"[^>]*>[\s\S]*?<\/\1>/gi, "")
     // Common third-party widget root IDs
     .replace(
-      /<[a-z]+\b[^>]*\bid="(?:onetrust-banner-sdk|crisp-chatbox|intercom-lightweight-app)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*\bid="(?:onetrust-banner-sdk|crisp-chatbox|intercom-lightweight-app)[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
     // Cookie banner class names
     .replace(
-      /<[a-z]+\b[^>]*\bclass="[^"]*(?:cookie-banner|cookie-notice|gdpr-banner|consent-banner)[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*\bclass="[^"]*\b(?:cookie-banner|cookie-notice|gdpr-banner|consent-banner)\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
     // Extended consent, privacy, and feedback widget elements
     .replace(
-      /<[a-z]+\b[^>]*(?:didomi|trustarc|axeptio|klaro|quantcast|cookiebot|usercentrics|termly|hotjar|fullstory|userguiding|beamer|pendo|chameleon|appcues|walkme)[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*(?:id|class)=["'][^"']*\b(?:didomi|trustarc|axeptio|klaro|quantcast|cookiebot|usercentrics|termly|hotjar|fullstory|userguiding|beamer|pendo|chameleon|appcues|walkme)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
     // Strip anti-CSRF, nonce, and rotating session inputs (prevent false-positive diffs on every page load)
@@ -219,12 +233,12 @@ export async function normalizeHtml(
     )
     // Geo/currency/language selectors that introduce locale-dependent false-positive differences
     .replace(
-      /<(?:select|div|nav)\b[^>]*(?:currency|lang-selector|language-selector|country-selector|timezone-picker)[^>]*>[\s\S]*?<\/(?:select|div|nav)>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*(?:id|class)=["'][^"']*\b(?:currency-picker|lang-selector|language-selector|country-selector|timezone-picker)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )
     // data-testid cookie selectors
     .replace(
-      /<[a-z]+\b[^>]*\bdata-testid="[^"]*cookie[^"]*"[^>]*>[\s\S]*?<\/[a-z]+>/gi,
+      /<([a-z][a-z0-9_-]*)\b[^>]*\bdata-testid="[^"]*cookie[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     );
 
@@ -353,43 +367,118 @@ export function normalizeExtractedText(rawText: string): string {
     .filter((line) => line.length > 0)
     // Strip leaked CSS font definitions, base64 data, RSC stream payloads, leaked stylesheets, and SVG tags
     .filter((line) => {
-      if (/^@(?:font-face|import|keyframes|layer)\b/i.test(line)) return false;
-      if (line.includes("font-display:") || line.includes("font-family:")) return false;
-      if (/data:font\/(?:woff2?|ttf|otf)/i.test(line)) return false;
-      if (/base64,[A-Za-z0-9+/=]{30,}/.test(line)) return false;
-      if (/^self\.__next_f\b/i.test(line)) return false;
+      const trimmed = line.trim();
+      if (!trimmed) return false;
+      if (/^@(?:font-face|import|keyframes|layer|media)\b/i.test(trimmed)) return false;
+      if (trimmed.includes("font-display:") || trimmed.includes("font-family:")) return false;
+      if (/data:font\/(?:woff2?|ttf|otf)/i.test(trimmed)) return false;
+      if (/base64,[A-Za-z0-9+/=]{30,}/.test(trimmed)) return false;
+      if (
+        /(?:self\.__next_f|vinext\.navigationRuntime|bootstrap\.rsc|\.rsc\.push|Object\.defineProperty|Object\.getOwnPropertyDescriptor|MdxJsReact|useMDXComponents|_jsx_runtime|<astro-island|strapi-provider|strapiapp\.com|Loading draft mode toggle)/i.test(
+          trimmed,
+        )
+      ) {
+        return false;
+      }
 
       // CSS leaked stylesheets and Tailwind tokens
       if (
-        line.includes("--tw-") ||
-        line.includes("--viewport-padding") ||
-        line.includes("--fontFamily:")
+        trimmed.includes("--tw-") ||
+        trimmed.includes("--viewport-padding") ||
+        trimmed.includes("--fontFamily") ||
+        trimmed.includes("--ctaFont") ||
+        trimmed.includes("--iconHover") ||
+        trimmed.includes("--ds-") ||
+        trimmed.includes("! tailwindcss") ||
+        trimmed.includes("@layer base") ||
+        trimmed.includes("@layer utilities") ||
+        trimmed.includes("@layer components") ||
+        trimmed.includes("@media (prefers-reduced-motion") ||
+        trimmed.startsWith("/*") ||
+        trimmed.endsWith("*/") ||
+        trimmed.includes("ProductIcon--")
       ) {
         return false;
       }
-      if (/^[:.#][\w-]+\s*\{/i.test(line)) return false;
       if (
-        /\b(?:font-family|font-size|background-color|box-sizing|border-radius)\s*:/i.test(line) &&
-        line.includes(";")
+        /^[.#:*[\]\w,-]+\s*\{/i.test(trimmed) ||
+        /^(?:::backdrop|\*|body|html|:root)\b/i.test(trimmed)
       ) {
-        return false;
+        if (trimmed.includes(":") && (trimmed.includes(";") || trimmed.includes("}"))) {
+          return false;
+        }
       }
       if (
-        line.includes("! tailwindcss") ||
-        line.includes("@layer base") ||
-        line.includes("@layer utilities")
+        /\b(?:background-color|box-sizing|border-radius|font-size|line-height|text-align|margin-top|padding-left|z-index|pointer-events|transform|animation|transition)\s*:/i.test(
+          trimmed,
+        ) &&
+        (trimmed.includes(";") || trimmed.includes("}"))
       ) {
         return false;
       }
 
       // Leaked or truncated HTML / SVG tags and path vectors
-      if (/^<[a-z0-9_-]+/i.test(line) || /<\/[a-z0-9_-]+>$/i.test(line)) return false;
-      if (/\bd=["']M[\d.\s,-]+/i.test(line)) return false;
-
-      // Cookie notices
       if (
-        /\b(?:legally-required cookie banner|single in-house cookie|no data is sent to a third party|cookie policy|we use cookies)\b/i.test(
-          line,
+        /^<[a-z0-9_-]+/i.test(trimmed) ||
+        /<\/[a-z0-9_-]+>$/i.test(trimmed) ||
+        trimmed.includes("<path ") ||
+        trimmed.includes("<svg ") ||
+        trimmed.includes("</svg>") ||
+        trimmed.includes("<astro-island")
+      ) {
+        return false;
+      }
+      if (/\bd=["'][Mm][^"']{5,}/i.test(trimmed) || /\bd=["']M/i.test(trimmed)) {
+        return false;
+      }
+      if (
+        trimmed.includes("data-wf-") ||
+        (/\b(?:class|id|data-[a-z0-9_-]+|aria-[a-z0-9_-]+|style)=["']/i.test(trimmed) &&
+          (trimmed.includes("<") || trimmed.includes(">") || trimmed.includes("SiteMobileMenuSection") || trimmed.includes("RefreshedNavigation")))
+      ) {
+        return false;
+      }
+
+      // Leaked JSON CMS / Hydration state (Strapi, Sanity, Contentlayer, Next.js)
+      if (
+        (trimmed.includes('\\"_key\\"') ||
+          trimmed.includes('\\"_type\\"') ||
+          trimmed.includes('\\"_id\\"') ||
+          trimmed.includes('\\"provider\\"') ||
+          trimmed.includes('\\"snippet_code\\"') ||
+          trimmed.includes('\\"documentId\\"') ||
+          trimmed.includes('\\"sidePanelContent\\"') ||
+          trimmed.includes('\\"changelogEntry\\"') ||
+          trimmed.includes('\\"children\\":[')) &&
+        (trimmed.includes("\\\"") || trimmed.includes("{") || trimmed.includes("}"))
+      ) {
+        return false;
+      }
+      if (
+        (trimmed.startsWith("[{") || trimmed.startsWith('{"') || trimmed.includes('"node":[')) &&
+        (trimmed.includes('"_key":') ||
+          trimmed.includes('"_type":') ||
+          trimmed.includes('"_id":') ||
+          trimmed.includes('"provider":') ||
+          trimmed.includes('"canonicalSlug":') ||
+          trimmed.includes('"cl-entry:') ||
+          trimmed.includes('"cl-year:') ||
+          trimmed.includes('"title":'))
+      ) {
+        return false;
+      }
+
+      // Cookie notices & consent preferences
+      if (
+        /\b(?:we use (?:third-party |strictly necessary )?cookies|cookie (?:policy|notice|preferences|settings|banner)|manage cookies|accept (?:all )?cookies|reject (?:all )?cookies|essential cookies|strictly necessary cookies|do not share my information|save my preferences|consent to (?:our use of )?cookies|legally-required cookie banner|single in-house cookie|no data is sent to a third party|cookies that are categorised as|stored on your browser as they are essential|to stop your information being shared|preferences, and show personalised ads|third-party cookies operate and handle your data|cookie-policy|opt-out of cookies)\b/i.test(
+          trimmed,
+        )
+      ) {
+        return false;
+      }
+      if (
+        /^(?:do not share my information|do not sell my info(?:rmation)?|do not sell or share my personal information|save my preferences|save preferences|manage preferences|cookie settings|reject all|accept all)(?:\s*(?:reject all|accept all|save my preferences|save preferences))?$/i.test(
+          trimmed,
         )
       ) {
         return false;
@@ -398,7 +487,7 @@ export function normalizeExtractedText(rawText: string): string {
       // Marketing release update counters & adjectives (e.g. "14 show-stopping updates")
       if (
         /\b\d+\s+(?:show-stopping|spectacular|mind-blowing|earth-shattering|game-changing|jaw-dropping|awe-inspiring|groundbreaking)\s+updates\b/i.test(
-          line,
+          trimmed,
         )
       ) {
         return false;
@@ -438,13 +527,14 @@ export function normalizeExtractedText(rawText: string): string {
         )
         .replace(/\b\d{1,2}:\d{2}:\d{2}\b/g, "")
         // Layer 3: Vanity Metric Normalization — replaces dynamic counters with [METRIC_COUNTER]
-        // Eliminates false-positive diff alerts caused by live signup counters, API call totals, and uptime guarantees
+        // Eliminates false-positive diff alerts caused by live signup counters, API call totals, and uptime guarantees.
+        // Requires explicit social proof keywords so plan limits ("up to 5 users", "10 team members included") are never erased!
         .replace(
-          /\b(?:join(?:ed by)?|trusted by|loved by|used by|over|powering|serving|more than)?\s*[\d,\.]+[kmbt\+]*(?:\s*(?:\+|plus))?\s*(?:teams?|users?|companies|customers|developers?|businesses|enterprises|organizations?|clients?|members?|creators?)\b/gi,
+          /\b(?:join(?:ed by)?|trusted by|loved by|powering|serving|more than)\s+(?:over\s+)?\d[\d,\.]*[kmbt\+]*(?:\s*(?:\+|plus))?\s+(?:teams?|users?|companies|customers|developers?|businesses|enterprises|organizations?|clients?|members?|creators?)\b/gi,
           "[METRIC_COUNTER]",
         )
         .replace(
-          /\b(?:over|\$)?[\d,\.]+[kmbt\+]*(?:\s*(?:\+|plus))?\s*(?:api calls|events|messages|transactions|requests|stars|downloads|reviews|deployments|impressions)\b/gi,
+          /\b(?:over\s+)?\d[\d,\.]*[kmbt\+]*(?:\s*(?:\+|plus))?\s+(?:api calls|events|messages|transactions|requests|stars|downloads|reviews|deployments|impressions)\b/gi,
           "[METRIC_COUNTER]",
         )
         .replace(
@@ -467,9 +557,9 @@ export function normalizeExtractedText(rawText: string): string {
         // Standalone hashed CSS / build classes
         .replace(/\b(?:css|sc|jsx|style)[-_][a-zA-Z0-9_-]{5,}\b/g, "")
         .replace(/\b[a-zA-Z0-9_-]+__[a-zA-Z0-9_-]{5,}\b/g, "")
-        // Number normalization: strip digit-group separators so 10,000 (en-US) === 10.000 (de-DE)
-        .replace(/\b(\d{1,3})(?:[,\.](\d{3}))+\b/g, (match) =>
-          match.replace(/[,\.]/g, ""),
+        // Number normalization: strip comma digit-group separators so 10,000 === 10000
+        .replace(/\b(\d{1,3})(?:,(\d{3}))+\b/g, (match) =>
+          match.replace(/,/g, ""),
         )
         .replace(/^\[METRIC_COUNTER\](?:\s*\[METRIC_COUNTER\])*$/g, "")
         .trim(),
@@ -492,7 +582,7 @@ export function isSoft404Content(rawHtml: string, cleanText: string): boolean {
     : "";
 
   const notFoundRegex =
-    /(?:404|page\s*not\s*found|path\s*not\s*found|page\s*doesn't\s*exist|no\s*longer\s*exists|has\s*been\s*moved|resource\s*not\s*found)/i;
+    /(?:(?<![\$,\d])\b404\b(?![\d,])|page\s*not\s*found|path\s*not\s*found|page\s*doesn't\s*exist|no\s*longer\s*exists|has\s*been\s*moved|resource\s*not\s*found)/i;
   const titleIndicates404 = notFoundRegex.test(pageTitle);
   const h1Indicates404 = notFoundRegex.test(h1Text);
 
@@ -506,26 +596,34 @@ export function isSoft404Content(rawHtml: string, cleanText: string): boolean {
 /**
  * Edge Case 2: Detects anti-bot challenge and verification pages (Cloudflare Turnstile, DataDome,
  * PerimeterX/HUMAN, Akamai, AWS WAF, etc.) across both raw HTML and browser-rendered text.
+ * Requires genuine challenge indicator copy or small challenge wrappers, avoiding false positives on sites embedding SDKs.
  */
 export function isBotChallengeContent(content: string): boolean {
   if (!content) return false;
   const isCfChallenge =
-    content.includes("cf-browser-verification") ||
-    content.includes("cf-turnstile") ||
-    content.includes("Just a moment...") ||
-    content.includes("Attention Required! | Cloudflare") ||
-    (content.includes("_cf_chl") && content.length < 15000);
+    (content.includes("cf-browser-verification") ||
+      content.includes("cf-turnstile") ||
+      content.includes("_cf_chl")) &&
+    (content.includes("Just a moment...") ||
+      content.includes("Attention Required! | Cloudflare") ||
+      content.length < 25000);
 
   const isDataDomeChallenge =
-    content.includes("datadome.js") ||
-    content.includes("captcha-delivery.com") ||
-    content.includes("geo.captcha-delivery.com");
+    (content.includes("datadome.js") ||
+      content.includes("captcha-delivery.com") ||
+      content.includes("geo.captcha-delivery.com")) &&
+    (content.includes("DataDome") ||
+      content.includes("captcha") ||
+      content.length < 25000);
 
   const isPerimeterXChallenge =
-    content.includes("_pxCheck") ||
-    content.includes("px-captcha") ||
-    content.includes("px-client") ||
-    content.includes("client.perimeterx.net");
+    (content.includes("_pxCheck") ||
+      content.includes("px-captcha") ||
+      content.includes("px-client") ||
+      content.includes("client.perimeterx.net")) &&
+    (content.includes("Human Verification") ||
+      content.includes("Access to this page has been denied") ||
+      content.length < 25000);
 
   const isWafOrGenericChallenge =
     content.length < 25000 &&

@@ -328,11 +328,16 @@ export async function POST(request: Request) {
     }
 
     // Visual confirmation gate
+    // If visual comparison was executed and determined changes are visually near-identical (<0.8%),
+    // suppress only if NOT high-intent (pricing/tier/plan limits). High-intent copy changes are authoritative.
     const visualGatePasses =
-      !body.visualDiff || body.visualDiff.isVisuallyChanged;
+      !body.visualDiff ||
+      body.visualDiff.isVisuallyChanged ||
+      Boolean(diff?.isHighIntent);
+
     if (!visualGatePasses) {
       console.log(
-        `[Crawler Callback] Change suppressed by visual confirmation gate for ${url} (delta: ${body.visualDiff?.visualDiffPercentage}%). Snapshot recorded in Vault.`,
+        `[Crawler Callback] Change suppressed by visual confirmation gate for ${url} (delta: ${body.visualDiff?.visualDiffPercentage}%). Baseline preserved.`,
       );
       const snapshot = await executeTx(async (tx) => {
         const snap = await tx.snapshot.create({
@@ -349,7 +354,7 @@ export async function POST(request: Request) {
           data: {
             lastCrawledAt: new Date(),
             lastCrawlStatus: pageCrawlStatus,
-            lastSha256: sha256Hash,
+            lastSha256: previousSnapshot.sha256Hash, // PRESERVE BASELINE
           },
         });
         await tx.domain.update({
@@ -395,7 +400,7 @@ export async function POST(request: Request) {
 
     if (isAiNoiseSuppressed) {
       console.log(
-        `[Crawler Callback] Change rejected as noise by AI filter for ${url}. Snapshot preserved in Vault.`,
+        `[Crawler Callback] Change rejected as noise by AI filter for ${url}. Baseline preserved.`,
       );
       const snapshot = await executeTx(async (tx) => {
         const snap = await tx.snapshot.create({
@@ -412,7 +417,7 @@ export async function POST(request: Request) {
           data: {
             lastCrawledAt: new Date(),
             lastCrawlStatus: pageCrawlStatus,
-            lastSha256: sha256Hash,
+            lastSha256: previousSnapshot.sha256Hash, // PRESERVE BASELINE
           },
         });
         await tx.domain.update({

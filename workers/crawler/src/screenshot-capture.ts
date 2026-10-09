@@ -204,7 +204,17 @@ export async function prepareAndCaptureScreenshot(
         #hubspot-messages-iframe-container,
         iframe[title*="chat" i],
         iframe[id*="chat" i],
-        [aria-label*="cookie" i] {
+        [aria-label*="cookie" i],
+        [id*="consent" i],
+        [class*="consent" i],
+        [aria-label*="consent" i],
+        head,
+        script,
+        style,
+        noscript,
+        template,
+        dialog,
+        astro-island {
           display: none !important;
           visibility: hidden !important;
           opacity: 0 !important;
@@ -420,7 +430,7 @@ export async function prepareAndCaptureScreenshot(
 
       // Temporarily hide boilerplate navigation, footers, cookie banners, chat widgets, marquees & rotating review sliders
       const boilerplateEls = doc.querySelectorAll(
-        "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #onetrust-consent-sdk, .cookie-banner, .cookie-notice, #intercom-container, [class*='marquee' i], [class*='ticker' i], [class*='infinite-scroll' i], [class*='testimonial-slider' i], [class*='review-slider' i]",
+        "nav, header, footer, aside, [role='navigation'], [role='banner'], [role='contentinfo'], [role='complementary'], #onetrust-consent-sdk, .cookie-banner, .cookie-notice, #intercom-container, [class*='marquee' i], [class*='ticker' i], [class*='infinite-scroll' i], [class*='testimonial-slider' i], [class*='review-slider' i], #CybotCookiebotDialog, [id*='cookie' i], [class*='cookie-banner' i], [class*='cookie-consent' i], [class*='cookie-notice' i], [class*='consent-banner' i], [id*='consent' i], script, style, noscript, template, dialog, astro-island",
       );
       const originalDisplays: string[] = [];
       boilerplateEls.forEach((el: any, i: number) => {

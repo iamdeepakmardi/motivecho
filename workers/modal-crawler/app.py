@@ -117,13 +117,24 @@ marquee,
     transition: none !important;
 }
 
-/* Hide cookie consent dialogs and chat popups */
+/* Hide cookie consent dialogs, boilerplate overlays and scripts */
 #onetrust-consent-sdk,
 #CybotCookiebotDialog,
 [id*="cookie-banner" i],
 [class*="cookie-banner" i],
 [id*="cookie-consent" i],
 [class*="cookie-consent" i],
+[aria-label*="cookie" i],
+[id*="consent" i],
+[class*="consent" i],
+[aria-label*="consent" i],
+head,
+script,
+style,
+noscript,
+template,
+dialog,
+astro-island,
 #intercom-container,
 #drift-widget,
 .crisp-client {
@@ -135,13 +146,47 @@ marquee,
 
 def extract_clean_text(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(["script", "style", "noscript", "iframe", "svg", "header", "footer", "nav", "canvas", "video"]):
+    for tag in soup(["script", "style", "noscript", "template", "dialog", "iframe", "svg", "header", "footer", "nav", "canvas", "video", "astro-island"]):
         tag.decompose()
+    # Strip cookie banners and consent modals from DOM
+    for el in soup.find_all(lambda tag: tag.has_attr("id") and any(c in tag["id"].lower() for c in ["cookie", "consent", "onetrust", "cookiebot"])):
+        el.decompose()
+    for el in soup.find_all(lambda tag: tag.has_attr("class") and any(any(c in cls.lower() for c in ["cookie", "consent", "onetrust"]) for cls in tag.get("class", []))):
+        el.decompose()
     # Add newlines after block tags to match TypeScript normalizer formatting
     for block in soup.find_all(["p", "div", "section", "article", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr"]):
         block.append("\n")
     text = soup.get_text(separator="\n", strip=True)
-    lines = [line.strip() for line in text.split("\n") if len(line.strip()) > 0]
+    raw_lines = [line.strip() for line in text.split("\n") if len(line.strip()) > 0]
+
+    lines = []
+    for line in raw_lines:
+        trimmed = line.strip()
+        if not trimmed:
+            continue
+        # Skip leaked CSS rules / Tailwind / Radix
+        if any(tok in trimmed for tok in ["--tw-", "--viewport-padding", "--fontFamily", "--ctaFont", "--iconHover", "--ds-", "! tailwindcss", "@layer base", "@layer utilities", "ProductIcon--"]):
+            continue
+        if re.match(r"^[.#:*\[\]\w,-]+\s*\{", trimmed, re.I) and (":" in trimmed and (";" in trimmed or "}" in trimmed)):
+            continue
+        if re.search(r"\b(?:background-color|box-sizing|border-radius|font-size|line-height|text-align|margin-top|padding-left|z-index|pointer-events|transform|animation|transition)\s*:", trimmed, re.I) and (";" in trimmed or "}" in trimmed):
+            continue
+        # Skip leaked SVG or HTML tags
+        if re.match(r"^<[a-z0-9_-]+", trimmed, re.I) or trimmed.endswith(">") or "<path " in trimmed or "<svg " in trimmed or "<astro-island" in trimmed or "data-wf-" in trimmed:
+            continue
+        if re.search(r'\bd=["\'][Mm]', trimmed):
+            continue
+        # Skip CMS / Hydration state (Strapi, Sanity, Contentlayer, Next.js)
+        if any(tok in trimmed for tok in ['\\"_key\\"', '\\"_type\\"', '\\"_id\\"', '\\"provider\\"', '\\"documentId\\"', '\\"snippet_code\\"', '\\"sidePanelContent\\"', '\\"changelogEntry\\"', '"_key":', '"_type":', '"_id":', '"provider":', '"canonicalSlug":', '"cl-entry:', '"cl-year:']):
+            continue
+        if re.search(r'(?:self\.__next_f|vinext\.navigationRuntime|bootstrap\.rsc|\.rsc\.push|Object\.defineProperty|Object\.getOwnPropertyDescriptor|MdxJsReact|useMDXComponents|_jsx_runtime|strapi-provider|strapiapp\.com|Loading draft mode toggle)', trimmed, re.I):
+            continue
+        # Skip cookie disclaimers and action buttons
+        if re.search(r'\b(?:we use (?:third-party |strictly necessary )?cookies|cookie (?:policy|notice|preferences|settings|banner)|manage cookies|accept (?:all )?cookies|reject (?:all )?cookies|essential cookies|strictly necessary cookies|do not share my information|save my preferences|consent to (?:our use of )?cookies|legally-required cookie banner|single in-house cookie|no data is sent to a third party|cookies that are categorised as|stored on your browser as they are essential|to stop your information being shared|preferences, and show personalised ads|third-party cookies operate and handle your data|cookie-policy|opt-out of cookies)\b', trimmed, re.I):
+            continue
+        if re.match(r'^(?:do not share my information|do not sell my info(?:rmation)?|do not sell or share my personal information|save my preferences|save preferences|manage preferences|cookie settings|reject all|accept all)(?:\s*(?:reject all|accept all|save my preferences|save preferences))?$', trimmed, re.I):
+            continue
+        lines.append(trimmed)
     return "\n".join(lines)
 
 
@@ -343,8 +388,17 @@ async def crawl(payload: Dict[str, Any]) -> Dict[str, Any]:
             await stealth_async(page)
 
             # Block third-party tracking, chat widgets, cookie popups to prevent noise
+            # But NEVER abort root navigation or assets from the target domain being crawled!
+            import urllib.parse
+            target_parsed = urllib.parse.urlparse(url)
+            target_hostname = (target_parsed.hostname or "").lower().replace("www.", "")
+
             async def intercept_route(route):
                 req_url = route.request.url.lower()
+                if target_hostname and target_hostname in req_url:
+                    await route.continue_()
+                    return
+
                 if any(noise in req_url for noise in BLOCKED_URL_PATTERNS):
                     await route.abort()
                 else:
