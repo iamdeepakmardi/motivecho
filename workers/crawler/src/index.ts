@@ -186,27 +186,45 @@ Return JSON only (no markdown):
     }
 
     if (env.GEMINI_API_KEY) {
-      const geminiModel = env.GEMINI_MODEL || "gemini-2.5-flash";
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": env.GEMINI_API_KEY,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json" },
-          }),
-          signal: AbortSignal.timeout(12000),
-        },
+      const primaryModel = env.GEMINI_MODEL || "gemini-3.8-flash";
+      const candidateModels = [primaryModel, "gemini-2.5-flash"].filter(
+        (m, idx, arr) => arr.indexOf(m) === idx,
       );
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
+      let res: Response | null = null;
+      let usedModel = primaryModel;
+
+      for (const model of candidateModels) {
+        usedModel = model;
+        try {
+          res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": env.GEMINI_API_KEY,
+              },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseMimeType: "application/json" },
+              }),
+              signal: AbortSignal.timeout(12000),
+            },
+          );
+          if (res.ok) break;
+          console.warn(
+            `[Crawler AI Notice] Gemini ${model} returned ${res.status}. Trying next candidate model.`,
+          );
+        } catch (fetchErr) {
+          console.warn(`[Crawler AI Notice] Gemini ${model} fetch failed:`, fetchErr);
+        }
+      }
+
+      if (!res || !res.ok) {
+        const errText = res ? await res.text().catch(() => "") : "No response";
         console.error(
-          `[Crawler AI Error] Gemini ${geminiModel} request failed (${res.status}): ${errText}`,
+          `[Crawler AI Error] Gemini all model candidates failed (${res?.status ?? 500}): ${errText}`,
         );
         return null;
       }
@@ -296,20 +314,21 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
 
     // Part 1.3: Visual confirmation gate
     // If visual comparison was executed and determined changes are visually near-identical (<0.8%),
-    // only suppress if NOT high-intent (pricing/tier/plan limits).
-    // High-intent copy changes are authoritative even if pixel variation is low.
+    // only suppress if NOT an authoritative pricing/quota change (PRICING_AND_LIMITS_RE).
+    // Concrete pricing numbers and tier limits override low pixel delta. General copy changes MUST pass visual gate.
     const passesVisualGate =
       !result.visualDiff || result.visualDiff.isVisuallyChanged;
     let isActualMeaningfulChange = Boolean(
-      diff.hasMeaningfulChange &&
+      !result.isSuppressedMemo &&
+        diff.hasMeaningfulChange &&
         job.previousHash &&
-        (diff.isHighIntent || passesVisualGate),
+        (passesVisualGate || diff.isAuthoritativePricingChange),
     );
 
-    // 4. Run Gemini AI Motive Analysis ONLY if both text and visual confirmation gates pass
+    // 4. Run Gemini AI Motive Analysis ONLY if both text and visual confirmation gates pass and not suppressed memo
     let aiOutput = null;
     let aiSuppressionReason: string | null = null;
-    if (isActualMeaningfulChange && diff.addedLines.length > 0) {
+    if (isActualMeaningfulChange && diff.addedLines.length > 0 && !result.isSuppressedMemo) {
       aiOutput = await runGeminiMotiveAnalysis(
         job,
         diff.addedLines,
@@ -359,14 +378,19 @@ async function processCrawlJob(job: CrawlJobMessage, env: Env) {
           diffMaskUrl,
           screenshotError,
           hasMeaningfulChange: isActualMeaningfulChange,
+          isSuppressedMemo: result.isSuppressedMemo,
+          renderPipeline: result.renderPipeline,
           diff: {
             addedLines: diff.addedLines,
             removedLines: diff.removedLines,
             jaccardSimilarity: diff.jaccardSimilarity,
             isHighIntent: diff.isHighIntent,
-            suppressionReason: !passesVisualGate && !diff.isHighIntent
-              ? `Visually near-identical (${result.visualDiff?.visualDiffPercentage}% delta)`
-              : aiSuppressionReason || diff.suppressionReason,
+            isAuthoritativePricingChange: diff.isAuthoritativePricingChange,
+            suppressionReason: result.isSuppressedMemo
+              ? "Skipped by suppressed hash memo (identical to previously suppressed crawl)"
+              : !passesVisualGate && !diff.isAuthoritativePricingChange
+                ? `Visually near-identical (${result.visualDiff?.visualDiffPercentage}% delta)`
+                : aiSuppressionReason || diff.suppressionReason,
           },
           visualDiff: result.visualDiff,
           aiOutput,
@@ -682,19 +706,20 @@ export default Sentry.withSentry(
           const chunkSize = 5;
           for (let i = 0; i < jobs.length; i += chunkSize) {
             const chunk = jobs.slice(i, i + chunkSize);
-            // Stagger each job delivery by 25s: Free Tier allows 1 browser launch every 20s.
-            // Cap delay to 43200s (Cloudflare Queues maximum 12 hours)
+            // Review Fix 4: Stagger job deliveries gently (15s intervals) to smooth consumer throughput.
+            // Cap delay to 1200s (20 minutes) well within the 1-hour cron window, avoiding 12-hour 43200s stampedes.
+            // Queue consumer max_concurrency = 1 naturally serializes execution.
             await env.CRAWL_QUEUE.sendBatch(
               chunk.map((j, idx) => ({
                 body: j,
-                delaySeconds: Math.min((i + idx) * 25, 43200),
+                delaySeconds: Math.min((i + idx) * 15, 1200),
               })),
             );
           }
         } else if (env.CRAWL_QUEUE) {
           for (let idx = 0; idx < jobs.length; idx++) {
             await env.CRAWL_QUEUE.send(jobs[idx], {
-              delaySeconds: idx * 25,
+              delaySeconds: Math.min(idx * 15, 1200),
             });
           }
         } else {

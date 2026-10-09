@@ -59,6 +59,8 @@ model Page {
   lastCrawlStatus String       @default("idle")
   lastCrawledAt   DateTime?
   lastSha256      String?
+  suppressedSha256 String?
+  renderPipeline  String?      @default("fetch")
   isDiscovered    Boolean      @default(false)
 
   snapshots       Snapshot[]

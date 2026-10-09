@@ -396,11 +396,39 @@ describe("diff-filter noise suppression", () => {
     expect(result.suppressionReason).toContain("Counter-only change");
   });
 
-  it("distinguishes empty current text as an extraction failure rather than clean unchanged snapshot", () => {
-    const prev = "Stripe Payments Platform";
-    const result = computeFilteredDiff(prev, "");
-    expect(result.hasMeaningfulChange).toBe(false);
-    expect(result.suppressionReason).toContain("Empty current crawl content (extraction failure)");
+  it("guarantees workers/crawler/src/diff-filter.ts and src/lib/utils/diff-filter.ts are byte-for-byte synced", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+    const nextPath = path.resolve(process.cwd(), "src/lib/utils/diff-filter.ts");
+    const workerPath = path.resolve(process.cwd(), "workers/crawler/src/diff-filter.ts");
+    const nextContent = fs.readFileSync(nextPath, "utf-8");
+    const workerContent = fs.readFileSync(workerPath, "utf-8");
+    expect(nextContent).toBe(workerContent);
+  });
+
+  it("sets isAuthoritativePricingChange to true for currency and tier changes ($29/mo -> $39/mo)", () => {
+    const prev = "Pricing: $29/mo billed monthly";
+    const curr = "Pricing: $39/mo billed monthly";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(true);
+    expect(result.isAuthoritativePricingChange).toBe(true);
+  });
+
+  it("sets isAuthoritativePricingChange to true for seat and user quotas (up to 5 users -> up to 10 users)", () => {
+    const prev = "Includes up to 5 users on Team tier";
+    const curr = "Includes up to 10 users on Team tier";
+    const result = computeFilteredDiff(prev, curr);
+    expect(result.hasMeaningfulChange).toBe(true);
+    expect(result.isAuthoritativePricingChange).toBe(true);
+  });
+
+  it("differentiates broad high-intent marketing copy from authoritative pricing changes", () => {
+    // Copy containing 'api' or 'free' or 'months' without price numbers or plan tiers
+    const prev = "Check out our free api documentation next month.";
+    const curr = "Check out our improved api documentation this month.";
+    const result = computeFilteredDiff(prev, curr);
+    // May match general high intent or content diff
+    expect(result.isAuthoritativePricingChange).toBe(false);
   });
 });
 

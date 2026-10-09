@@ -344,12 +344,13 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
       const json = await res.json();
       expect(json.isSuppressedVisualDiff).toBe(true);
 
-      // Verify that page.lastSha256 was NOT updated to new hash, but preserved the previous hash!
+      // Verify that page.lastSha256 was NOT updated to new hash, but preserved the previous hash, and saved suppressedSha256!
       expect(prisma.page.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: "p-1" },
           data: expect.objectContaining({
             lastSha256: "old-baseline-hash-111",
+            suppressedSha256: "new-suppressed-hash-222",
           }),
         }),
       );
@@ -395,12 +396,62 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
       const json = await res.json();
       expect(json.isSuppressedAiNoise).toBe(true);
 
-      // Verify that page.lastSha256 was NOT updated to new hash, but preserved the previous hash!
+      // Verify that page.lastSha256 was NOT updated to new hash, but preserved the previous hash and saved memo!
       expect(prisma.page.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: "p-1" },
           data: expect.objectContaining({
             lastSha256: "old-baseline-hash-111",
+            suppressedSha256: "new-suppressed-hash-333",
+          }),
+        }),
+      );
+    });
+
+    it("handles isSuppressedMemo: true idempotently without creating snapshots or changes", async () => {
+      process.env.INTERNAL_API_SECRET = "valid-secret";
+
+      (prisma.snapshot.create as any).mockClear();
+      (prisma.change.create as any).mockClear();
+
+      const req = new Request(
+        "http://localhost:3000/api/internal/crawler/callback",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer valid-secret",
+          },
+          body: JSON.stringify({
+            domainId: "d1",
+            pageId: "p-1",
+            canonicalDomain: "stripe.com",
+            url: "https://stripe.com/pricing",
+            pageType: "pricing",
+            sha256Hash: "known-suppressed-memo-hash",
+            httpStatus: 200,
+            hasMeaningfulChange: false,
+            isSuppressedMemo: true,
+          }),
+        },
+      );
+
+      const res = await postCallback(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.success).toBe(true);
+      expect(json.isSuppressedMemo).toBe(true);
+
+      // Verify no snapshot or change created
+      expect(prisma.snapshot.create).not.toHaveBeenCalled();
+      expect(prisma.change.create).not.toHaveBeenCalled();
+
+      // Verify lastCrawledAt was updated
+      expect(prisma.page.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "p-1" },
+          data: expect.objectContaining({
+            lastCrawlStatus: "success",
           }),
         }),
       );
@@ -459,6 +510,17 @@ describe("Internal Crawler API Auth (Fail-Closed Security)", () => {
             pageId: "p-1",
             addedLines: ["$39 / month"],
             removedLines: ["$29 / month"],
+          }),
+        }),
+      );
+
+      // Verify page.lastSha256 was updated and suppressedSha256 cleared to null
+      expect(prisma.page.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "p-1" },
+          data: expect.objectContaining({
+            lastSha256: "new-price-hash-444",
+            suppressedSha256: null,
           }),
         }),
       );

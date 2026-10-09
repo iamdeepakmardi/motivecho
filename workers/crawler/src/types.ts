@@ -48,6 +48,8 @@ export interface CrawlJobMessage {
   previousHash?: string;
   previousText?: string;
   previousScreenshotUrl?: string | null;
+  suppressedHash?: string | null;
+  renderPipeline?: "fetch" | "browser" | null;
   targetSelector?: string;
   relevancePrompt?: string;
   delaySeconds?: number;
@@ -62,6 +64,8 @@ export interface CrawlResult {
   screenshotError?: string;
   httpStatus: number;
   usedBrowser: boolean;
+  isSuppressedMemo?: boolean;
+  renderPipeline?: "fetch" | "browser";
   visualDiff?: {
     visualDiffPercentage: number;
     isVisuallyChanged: boolean;

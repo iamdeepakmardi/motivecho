@@ -3,6 +3,7 @@ import {
   normalizeHtml,
   isSoft404Content,
   isBotChallengeContent,
+  stripBalancedElements,
 } from "../../../workers/crawler/src/normalizer";
 
 describe("Crawler Normalizer Audit Regressions", () => {
@@ -154,5 +155,115 @@ describe("Crawler Normalizer Audit Regressions", () => {
       </html>
     `;
     expect(isBotChallengeContent(challengeHtml)).toBe(true);
+  });
+
+  it("strips nested same-name tags in cookie banners without residue leakage", () => {
+    const html = `
+      <main>
+        <h1>Platform Pricing</h1>
+        <div class="cookie-banner-wrapper">
+          <div class="cookie-inner-header">
+            <h3>Cookie Settings</h3>
+          </div>
+          <div class="cookie-inner-body">
+            <p>We use cookies to improve your experience.</p>
+            <div class="button-group">
+              <button>Accept All</button>
+            </div>
+          </div>
+        </div>
+        <p>Pro Plan: $49/mo</p>
+      </main>
+    `;
+    const cleaned = stripBalancedElements(
+      html,
+      /<div\b[^>]*class=["'][^"']*\bcookie\b[^"']*["'][^>]*>/gi,
+    );
+    expect(cleaned).toContain("Platform Pricing");
+    expect(cleaned).toContain("Pro Plan: $49/mo");
+    expect(cleaned).not.toContain("Cookie Settings");
+    expect(cleaned).not.toContain("We use cookies");
+    expect(cleaned).not.toContain("Accept All");
+  });
+
+  it("detects price change $29/mo -> $39/mo when inline SVG precedes the pricing card", async () => {
+    const { computeFilteredDiff } = await import("../utils/diff-filter");
+    const prevHtml = `
+      <div>
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="red" /></svg>
+        <section class="pricing">
+          <h2>Starter</h2>
+          <span class="price">$29 / mo</span>
+          <p>Up to 5 team members</p>
+        </section>
+      </div>
+    `;
+    const currHtml = `
+      <div>
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="blue" /></svg>
+        <section class="pricing">
+          <h2>Starter</h2>
+          <span class="price">$39 / mo</span>
+          <p>Up to 5 team members</p>
+        </section>
+      </div>
+    `;
+
+    const normPrev = await normalizeHtml(prevHtml);
+    const normCurr = await normalizeHtml(currHtml);
+
+    const diff = computeFilteredDiff(normPrev.cleanText, normCurr.cleanText);
+    expect(diff.hasMeaningfulChange).toBe(true);
+    expect(diff.isAuthoritativePricingChange).toBe(true);
+    expect(diff.addedLines).toContain("$39 / mo");
+    expect(diff.removedLines).toContain("$29 / mo");
+  });
+
+  describe("SSRF Protection (isPrivateOrInternalHost)", () => {
+    it("blocks IPv4-mapped IPv6 addresses (dot-decimal and hex)", async () => {
+      const { isPrivateOrInternalHost } = await import("../utils/canonicalize");
+      // Loopback
+      expect(isPrivateOrInternalHost("::ffff:127.0.0.1")).toBe(true);
+      expect(isPrivateOrInternalHost("::ffff:7f00:1")).toBe(true);
+      expect(isPrivateOrInternalHost("0:0:0:0:0:ffff:127.0.0.1")).toBe(true);
+
+      // AWS metadata service 169.254.169.254 (0xa9fe:0xa9fe)
+      expect(isPrivateOrInternalHost("::ffff:169.254.169.254")).toBe(true);
+      expect(isPrivateOrInternalHost("::ffff:a9fe:a9fe")).toBe(true);
+
+      // Private RFC 1918
+      expect(isPrivateOrInternalHost("::ffff:10.0.0.1")).toBe(true);
+      expect(isPrivateOrInternalHost("::ffff:192.168.1.1")).toBe(true);
+      expect(isPrivateOrInternalHost("::ffff:172.16.0.1")).toBe(true);
+    });
+
+    it("blocks integer DWORD and octal IP representations", async () => {
+      const { isPrivateOrInternalHost } = await import("../utils/canonicalize");
+      // 127.0.0.1 as decimal DWORD: 2130706433
+      expect(isPrivateOrInternalHost("2130706433")).toBe(true);
+      // 127.0.0.1 as hex DWORD: 0x7f000001
+      expect(isPrivateOrInternalHost("0x7f000001")).toBe(true);
+      // 127.0.0.1 in octal notation: 0177.0.0.1
+      expect(isPrivateOrInternalHost("0177.0.0.1")).toBe(true);
+    });
+
+    it("blocks internal hostnames and cloud metadata endpoints", async () => {
+      const { isPrivateOrInternalHost } = await import("../utils/canonicalize");
+      expect(isPrivateOrInternalHost("localhost")).toBe(true);
+      expect(isPrivateOrInternalHost("metadata.google.internal")).toBe(true);
+      expect(isPrivateOrInternalHost("169.254.169.254")).toBe(true);
+      expect(isPrivateOrInternalHost("kubernetes.default.svc")).toBe(true);
+      expect(isPrivateOrInternalHost("app.local")).toBe(true);
+      expect(isPrivateOrInternalHost("db.internal")).toBe(true);
+    });
+
+    it("allows public legitimate websites and public IPv4 addresses", async () => {
+      const { isPrivateOrInternalHost } = await import("../utils/canonicalize");
+      expect(isPrivateOrInternalHost("stripe.com")).toBe(false);
+      expect(isPrivateOrInternalHost("google.com")).toBe(false);
+      expect(isPrivateOrInternalHost("github.com")).toBe(false);
+      expect(isPrivateOrInternalHost("104.26.10.1")).toBe(false);
+      expect(isPrivateOrInternalHost("142.250.190.46")).toBe(false);
+    });
   });
 });

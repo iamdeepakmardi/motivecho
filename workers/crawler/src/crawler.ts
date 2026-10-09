@@ -1,5 +1,7 @@
 import puppeteer from "@cloudflare/puppeteer";
-import { Env, CrawlJobMessage } from "./types";
+import { Env, CrawlJobMessage, CrawlResult } from "./types";
+
+export type { CrawlResult };
 
 import { prepareAndCaptureScreenshot } from "./screenshot-capture";
 import {
@@ -11,27 +13,6 @@ import {
 } from "./normalizer";
 import { computeFilteredDiff } from "./diff-filter";
 import { injectStealthScripts } from "./stealth";
-
-export interface CrawlResult {
-  rawHtml: string;
-  cleanText: string;
-  sha256Hash: string;
-  screenshotBuffer?: Uint8Array | ArrayBuffer;
-  diffMaskBuffer?: Uint8Array | ArrayBuffer;
-  screenshotError?: string;
-  httpStatus: number;
-  usedBrowser: boolean;
-  visualDiff?: {
-    visualDiffPercentage: number;
-    isVisuallyChanged: boolean;
-    boundingBoxes?: Array<{
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    }>;
-  };
-}
 
 export function isPrivateOrInternalHost(rawHost: string): boolean {
   if (!rawHost) return true;
@@ -48,31 +29,62 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
     host.endsWith(".internal") ||
     host.endsWith(".lan") ||
     host.endsWith(".home.arpa") ||
+    host.endsWith(".svc") ||
+    host.endsWith(".cluster.local") ||
+    host.endsWith(".corp") ||
     host === "metadata.google.internal"
   ) {
     return true;
   }
 
-  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const octets = [
-      parseInt(ipv4Match[1], 10),
-      parseInt(ipv4Match[2], 10),
-      parseInt(ipv4Match[3], 10),
-      parseInt(ipv4Match[4], 10),
-    ];
-    if (octets.some((o) => o < 0 || o > 255)) return true;
+  // Integer DWORD notation (e.g. 2130706433 for 127.0.0.1)
+  if (/^\d+$/.test(host)) {
+    const num = Number(host);
+    if (!isNaN(num) && num >= 0 && num <= 4294967295) {
+      const a = (num >>> 24) & 255;
+      const b = (num >>> 16) & 255;
+      const c = (num >>> 8) & 255;
+      const d = num & 255;
+      return isPrivateOrInternalHost(`${a}.${b}.${c}.${d}`);
+    }
+    return true;
+  }
+
+  // Hex DWORD notation (e.g. 0x7f000001)
+  if (/^0x[0-9a-f]+$/i.test(host)) {
+    const num = parseInt(host, 16);
+    if (!isNaN(num) && num >= 0 && num <= 4294967295) {
+      const a = (num >>> 24) & 255;
+      const b = (num >>> 16) & 255;
+      const c = (num >>> 8) & 255;
+      const d = num & 255;
+      return isPrivateOrInternalHost(`${a}.${b}.${c}.${d}`);
+    }
+    return true;
+  }
+
+  // IPv4 format check (including octal/hex octets like 0177.0.0.1 or 0x7f.0.0.1)
+  const ipv4Parts = host.split(".");
+  if (ipv4Parts.length === 4) {
+    const octets = ipv4Parts.map((part) => {
+      if (/^0x[0-9a-f]+$/i.test(part)) return parseInt(part, 16);
+      if (/^0[0-7]+$/.test(part)) return parseInt(part, 8);
+      if (/^\d+$/.test(part)) return parseInt(part, 10);
+      return NaN;
+    });
+
+    if (octets.some((o) => isNaN(o) || o < 0 || o > 255)) return true;
 
     const [a, b] = octets;
-    if (a === 0) return true;
-    if (a === 10) return true;
-    if (a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-    if (a === 198 && (b === 18 || b === 19)) return true;
-    if (a >= 224) return true;
+    if (a === 0) return true; // 0.0.0.0/8
+    if (a === 10) return true; // 10.0.0.0/8
+    if (a === 127) return true; // 127.0.0.0/8
+    if (a === 169 && b === 254) return true; // 169.254.0.0/16
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+    if (a === 192 && b === 168) return true; // 192.168.0.0/16
+    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15
+    if (a >= 224) return true; // multicast / reserved
 
     return false;
   }
@@ -82,7 +94,7 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
     if (
       host === "::1" ||
       host === "::" ||
-      host === "0000:0000:0000:0000:0000:0000:0001"
+      /^0*(?::0*)*:1$/.test(host)
     ) {
       return true;
     }
@@ -94,12 +106,13 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
     if (/^fe[89ab][0-9a-f]{0,2}:/i.test(host)) {
       return true;
     }
-    if (host.startsWith("::ffff:")) {
-      const mapped = host.replace(/^::ffff:/, "");
+    // IPv4-mapped IPv6 (::ffff:w.x.y.z or 0:0:0:0:0:ffff:w.x.y.z or ::ffff:hex:hex)
+    if (/(?:^|:)ffff:(?:[0-9a-f]+(?::|\.))/i.test(host) || host.startsWith("::ffff:")) {
+      const idx = host.toLowerCase().lastIndexOf("ffff:");
+      const mapped = host.slice(idx + 5);
       if (mapped.includes(".")) {
         return isPrivateOrInternalHost(mapped);
       }
-      // Hex notation IPv4-mapped IPv6: ::ffff:7f00:1 or ::ffff:7f00:0001
       const hexParts = mapped.split(":");
       if (hexParts.length === 2) {
         const p1 = parseInt(hexParts[0], 16);
@@ -144,10 +157,6 @@ export class BrowserRateLimitError extends Error {
     this.name = "BrowserRateLimitError";
   }
 }
-
-// Cloudflare Free Tier limits new browser instances to 1 every 20 seconds.
-// Track the last launch timestamp within the isolate to prevent self-collision.
-let lastBrowserLaunchTime = 0;
 
 /**
  * Acquire a browser session from Cloudflare Browser Run.
@@ -202,7 +211,6 @@ async function acquireBrowserSession(env: Env): Promise<{
   // (which risks queue message timeouts), immediately throw BrowserRateLimitError so
   // Cloudflare Queues delays redelivery cleanly via message retry.
   try {
-    lastBrowserLaunchTime = Date.now();
     const browser = await puppeteer.launch(env.BROWSER);
     return { browser, isReused: false };
   } catch (launchErr: any) {
@@ -222,7 +230,6 @@ async function acquireBrowserSession(env: Env): Promise<{
     // For transient non-rate-limit errors, attempt one brief retry after 500ms
     try {
       await new Promise((r) => setTimeout(r, 500));
-      lastBrowserLaunchTime = Date.now();
       const browser = await puppeteer.launch(env.BROWSER);
       return { browser, isReused: false };
     } catch (retryErr: any) {
@@ -394,10 +401,12 @@ export async function captureScreenshot(
     }
     if (browser) {
       try {
-        if (isReused) {
-          await browser.disconnect();
+        if (browserCrashed) {
+          await browser.close().catch(() => {});
         } else {
-          await browser.close();
+          // Both reused and freshly launched sessions are disconnected to keep the remote
+          // Chromium instance warm in Cloudflare's pool for the next queued crawl job.
+          await browser.disconnect().catch(() => browser.close().catch(() => {}));
         }
       } catch {}
     }
@@ -685,53 +694,77 @@ export async function executeCrawl(
   // ---------------------------------------------------------------------------
   // STANDARD PATH: Phase 1 — Fast HTTP Fetch (<200ms) with browser User-Agent
   // ---------------------------------------------------------------------------
-  let fastFetchFailed = false;
-  try {
-    const { response: res } = await safeFetchWithSsrfCheck(targetUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9", // 2C: suppress geo-personalised content
-        Cookie:
-          "stripe_country=US; country=US; preferred_locale=en-US; locale=en; lang=en;",
-        "ngrok-skip-browser-warning": "true",
-      },
-      signal: AbortSignal.timeout(10000),
-    });
-    httpStatus = res.status;
-    // Treat 403, 429, 5xx as fast fetch failure that should fall through to browser/Modal
-    if (res.status === 403 || res.status === 429 || res.status >= 500) {
+  const hasBrowserConfigured =
+    Boolean(env.MODAL_CRAWLER_URL) || Boolean(env.BROWSER);
+
+  // Review Fix 3: Pipeline affinity guard ("pipeline: fetch" | "browser")
+  // If this surface was previously confirmed to require the browser pipeline (e.g. client-hydrated SPA),
+  // skip fast-fetch DOM comparison so browser-built baselines are diffed like-with-like against browser DOM!
+  const isDirectBrowserPipeline =
+    job.renderPipeline === "browser" && hasBrowserConfigured;
+
+  let fastFetchFailed = isDirectBrowserPipeline;
+  if (!isDirectBrowserPipeline) {
+    try {
+      const { response: res } = await safeFetchWithSsrfCheck(targetUrl, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          Accept:
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9", // 2C: suppress geo-personalised content
+          Cookie:
+            "stripe_country=US; country=US; preferred_locale=en-US; locale=en; lang=en;",
+          "ngrok-skip-browser-warning": "true",
+        },
+        signal: AbortSignal.timeout(10000),
+      });
+      httpStatus = res.status;
+
+      // Review Fix 2: 401/403/challenges fall through to browser/Modal stealth.
+      // 429 (rate-limit) and 5xx (server down) MUST NOT fall through to browser to protect browser quota!
+      if (res.status === 401 || res.status === 403) {
+        console.warn(
+          `[Crawler] HTTP ${res.status} for ${job.url} on fast fetch — falling through to browser rendering with stealth/cookies.`,
+        );
+        rawHtml = "";
+        fastFetchFailed = true;
+      } else if (res.status === 429 || res.status >= 500) {
+        console.warn(
+          `[Crawler] HTTP ${res.status} for ${job.url} on fast fetch — server error/rate-limit. Bypassing browser fallback to preserve quota.`,
+        );
+        return {
+          rawHtml: "",
+          cleanText: job.previousText || "",
+          sha256Hash: job.previousHash || "",
+          screenshotBuffer: undefined,
+          screenshotError: `Target returned HTTP ${res.status} on fast fetch (preserving baseline for queue retry)`,
+          httpStatus: res.status,
+          usedBrowser: false,
+          renderPipeline: "fetch",
+        };
+      } else if (res.ok || res.status === 304) {
+        rawHtml = await res.text();
+      }
+    } catch (fetchErr: any) {
       console.warn(
-        `[Crawler] HTTP ${res.status} for ${job.url} on fast fetch — falling through to browser rendering.`,
+        "[Crawler] Fast HTTP fetch notice, fallback to browser:",
+        fetchErr?.message || fetchErr,
+      );
+      httpStatus = 502; // network-level failure
+      fastFetchFailed = true;
+    }
+
+    // Detect Bot Challenge Pages (Item 28: Cloudflare, DataDome, PerimeterX/HUMAN, Akamai, AWS WAF)
+    const isBotChallenge = isBotChallengeContent(rawHtml);
+    if (isBotChallenge) {
+      console.warn(
+        `[Crawler] Anti-bot challenge detected in fast fetch for ${job.url}. Falling through to browser rendering.`,
       );
       rawHtml = "";
       fastFetchFailed = true;
-    } else if (res.ok || res.status === 304) {
-      rawHtml = await res.text();
     }
-  } catch (fetchErr: any) {
-    console.warn(
-      "[Crawler] Fast HTTP fetch notice, fallback to browser:",
-      fetchErr?.message || fetchErr,
-    );
-    httpStatus = 502; // network-level failure
-    fastFetchFailed = true;
   }
-
-  // Detect Bot Challenge Pages (Item 28: Cloudflare, DataDome, PerimeterX/HUMAN, Akamai, AWS WAF)
-  const isBotChallenge = isBotChallengeContent(rawHtml);
-  if (isBotChallenge) {
-    console.warn(
-      `[Crawler] Anti-bot challenge detected in fast fetch for ${job.url}. Falling through to browser rendering.`,
-    );
-    rawHtml = "";
-    fastFetchFailed = true;
-  }
-
-  const hasBrowserConfigured =
-    Boolean(env.MODAL_CRAWLER_URL) || Boolean(env.BROWSER);
 
   // If fast fetch returned no body or failed AND browser is not available, preserve previous hash
   if ((!rawHtml || fastFetchFailed) && !hasBrowserConfigured) {
@@ -759,6 +792,24 @@ export async function executeCrawl(
     const normalized = await normalizeHtml(rawHtml);
     cleanText = normalized.cleanText;
     sha256Hash = normalized.sha256Hash;
+
+    // Review Fix 1: Suppressed Hash Memo check on fast fetch
+    // If the hash matches the suppressedHash memo from a prior crawl, skip re-evaluating the diff!
+    if (job.suppressedHash && sha256Hash === job.suppressedHash) {
+      console.log(
+        `[Crawler Memo] Content hash (${sha256Hash}) matches previously suppressed hash memo for ${job.url}. Skipping diff re-evaluation and browser launch.`,
+      );
+      return {
+        rawHtml,
+        cleanText,
+        sha256Hash,
+        screenshotBuffer: undefined,
+        httpStatus: httpStatus || 200,
+        usedBrowser: false,
+        isSuppressedMemo: true,
+        renderPipeline: "fetch",
+      };
+    }
 
     // Detect Client-Side Crashes (Next.js client exceptions, Linear load errors, 502/503 error text)
     if (isClientCrashContent(rawHtml, cleanText)) {
@@ -818,7 +869,12 @@ export async function executeCrawl(
   let hasMeaningfulDomChange = true;
   let domDiffReason: string | undefined = undefined;
 
-  if (job.previousText && !hasNoBaselineScreenshot && !isClientRenderedSpa) {
+  if (
+    job.previousText &&
+    !hasNoBaselineScreenshot &&
+    !isClientRenderedSpa &&
+    !isDirectBrowserPipeline
+  ) {
     const preDiff = computeFilteredDiff(job.previousText, cleanText);
     hasMeaningfulDomChange = preDiff.hasMeaningfulChange;
     domDiffReason = preDiff.suppressionReason;
@@ -864,9 +920,13 @@ export async function executeCrawl(
 
   const shouldRunBrowser =
     !isSpaBundleUnchanged &&
-    (isChangedOrInitial || isClientRenderedSpa || fastFetchFailed || !rawHtml) &&
+    (isDirectBrowserPipeline ||
+      isChangedOrInitial ||
+      isClientRenderedSpa ||
+      fastFetchFailed ||
+      !rawHtml) &&
     captureScreenshotIfChanged &&
-    (Boolean(env.MODAL_CRAWLER_URL) || Boolean(env.BROWSER));
+    hasBrowserConfigured;
 
   let diffMaskBuffer: Uint8Array | ArrayBuffer | undefined = undefined;
 
@@ -1035,5 +1095,7 @@ export async function executeCrawl(
     httpStatus,
     usedBrowser,
     visualDiff,
+    isSuppressedMemo: Boolean(job.suppressedHash && sha256Hash === job.suppressedHash),
+    renderPipeline: usedBrowser || isClientRenderedSpa || job.renderPipeline === "browser" ? "browser" : "fetch",
   };
 }

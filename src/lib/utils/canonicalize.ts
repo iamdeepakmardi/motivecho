@@ -170,21 +170,51 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
     host.endsWith(".internal") ||
     host.endsWith(".lan") ||
     host.endsWith(".home.arpa") ||
+    host.endsWith(".svc") ||
+    host.endsWith(".cluster.local") ||
+    host.endsWith(".corp") ||
     host === "metadata.google.internal"
   ) {
     return true;
   }
 
-  // IPv4 format check
-  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const octets = [
-      parseInt(ipv4Match[1], 10),
-      parseInt(ipv4Match[2], 10),
-      parseInt(ipv4Match[3], 10),
-      parseInt(ipv4Match[4], 10),
-    ];
-    if (octets.some((o) => o < 0 || o > 255)) return true; // Malformed IP
+  // Integer DWORD notation (e.g. 2130706433 for 127.0.0.1)
+  if (/^\d+$/.test(host)) {
+    const num = Number(host);
+    if (!isNaN(num) && num >= 0 && num <= 4294967295) {
+      const a = (num >>> 24) & 255;
+      const b = (num >>> 16) & 255;
+      const c = (num >>> 8) & 255;
+      const d = num & 255;
+      return isPrivateOrInternalHost(`${a}.${b}.${c}.${d}`);
+    }
+    return true;
+  }
+
+  // Hex DWORD notation (e.g. 0x7f000001)
+  if (/^0x[0-9a-f]+$/i.test(host)) {
+    const num = parseInt(host, 16);
+    if (!isNaN(num) && num >= 0 && num <= 4294967295) {
+      const a = (num >>> 24) & 255;
+      const b = (num >>> 16) & 255;
+      const c = (num >>> 8) & 255;
+      const d = num & 255;
+      return isPrivateOrInternalHost(`${a}.${b}.${c}.${d}`);
+    }
+    return true;
+  }
+
+  // IPv4 format check (including octal/hex octets like 0177.0.0.1 or 0x7f.0.0.1)
+  const ipv4Parts = host.split(".");
+  if (ipv4Parts.length === 4) {
+    const octets = ipv4Parts.map((part) => {
+      if (/^0x[0-9a-f]+$/i.test(part)) return parseInt(part, 16);
+      if (/^0[0-7]+$/.test(part)) return parseInt(part, 8);
+      if (/^\d+$/.test(part)) return parseInt(part, 10);
+      return NaN;
+    });
+
+    if (octets.some((o) => isNaN(o) || o < 0 || o > 255)) return true; // Malformed IP
 
     const [a, b] = octets;
     if (a === 0) return true; // 0.0.0.0/8 (current network)
@@ -205,7 +235,7 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
     if (
       host === "::1" ||
       host === "::" ||
-      host === "0000:0000:0000:0000:0000:0000:0000:0001"
+      /^0*(?::0*)*:1$/.test(host)
     ) {
       return true;
     }
@@ -217,12 +247,13 @@ export function isPrivateOrInternalHost(rawHost: string): boolean {
     if (/^fe[89ab][0-9a-f]{0,2}:/i.test(host)) {
       return true;
     }
-    if (host.startsWith("::ffff:")) {
-      const mapped = host.replace(/^::ffff:/, "");
+    // IPv4-mapped IPv6 (::ffff:w.x.y.z or 0:0:0:0:0:ffff:w.x.y.z or ::ffff:hex:hex)
+    if (/(?:^|:)ffff:(?:[0-9a-f]+(?::|\.))/i.test(host) || host.startsWith("::ffff:")) {
+      const idx = host.toLowerCase().lastIndexOf("ffff:");
+      const mapped = host.slice(idx + 5);
       if (mapped.includes(".")) {
         return isPrivateOrInternalHost(mapped);
       }
-      // Hex notation IPv4-mapped IPv6: ::ffff:7f00:1 or ::ffff:7f00:0001
       const hexParts = mapped.split(":");
       if (hexParts.length === 2) {
         const p1 = parseInt(hexParts[0], 16);

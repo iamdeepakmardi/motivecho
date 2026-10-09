@@ -47,6 +47,56 @@ function decodeHtmlEntities(str: string): string {
 }
 
 /**
+ * Strips matched elements including arbitrarily nested children of the same tag name.
+ * Prevents regex backreference truncation vulnerabilities where `<div class="cookie"><div>...</div></div>`
+ * stops at the first inner `</div>` and leaks the remaining DOM into the diff.
+ */
+export function stripBalancedElements(
+  html: string,
+  selectorPattern: RegExp,
+): string {
+  let result = html;
+  let m: RegExpExecArray | null;
+  let iterations = 0;
+  const re = new RegExp(selectorPattern.source, selectorPattern.flags);
+  while ((m = re.exec(result)) !== null && iterations++ < 50) {
+    const startIdx = m.index;
+    const openTag = m[0];
+    const tagMatch = openTag.match(/^<([a-z0-9_-]+)/i);
+    if (!tagMatch) break;
+    const tagName = tagMatch[1].toLowerCase();
+
+    let depth = 1;
+    let cursor = startIdx + openTag.length;
+    const scanRegex = new RegExp(`<\/?${tagName}\\b[^>]*>`, "gi");
+    scanRegex.lastIndex = cursor;
+
+    let nextTag: RegExpExecArray | null;
+    let endIdx = -1;
+    while ((nextTag = scanRegex.exec(result)) !== null) {
+      if (nextTag[0].startsWith("</")) {
+        depth--;
+        if (depth === 0) {
+          endIdx = nextTag.index + nextTag[0].length;
+          break;
+        }
+      } else if (!nextTag[0].endsWith("/>")) {
+        depth++;
+      }
+    }
+
+    if (endIdx !== -1) {
+      result = result.slice(0, startIdx) + result.slice(endIdx);
+      re.lastIndex = 0;
+    } else {
+      result = result.slice(0, startIdx) + result.slice(startIdx + openTag.length);
+      re.lastIndex = 0;
+    }
+  }
+  return result;
+}
+
+/**
  * High-performance, edge-safe HTML normalization.
  * Consumes <2ms CPU time (well under Cloudflare Workers 10ms limit)
  * and avoids V8 heap exhaustion from large Cheerio DOM trees.
@@ -111,8 +161,6 @@ export async function normalizeHtml(
     .replace(/self\.__next_f\.push\([\s\S]*?\);?/gi, "")
     .replace(/(?:\(\(self\[Symbol\.for\("vinext[^)]*"\)\][\s\S]*?\.rsc\.push\([\s\S]*?\);?)/gi, "")
     .replace(/\.rsc\.push\([\s\S]*?\);?/gi, "")
-    // Strip cookie consent / GDPR banners from raw HTML
-    .replace(/<([a-z][a-z0-9_-]*)\b[^>]*(?:id|class)=["'][^"']*\b(?:onetrust-banner|cookiebot|consent-banner|cookie-notice|cookie-banner)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi, "")
     // Strip inlined @font-face and @import CSS rules (whether inside or outside style tags)
     .replace(/@font-face\s*\{[\s\S]*?\}/gi, "")
     .replace(/@import\s+(?:url\([^)]+\)|['"][^'"]+['"])[^;]*;?/gi, "")
@@ -144,38 +192,36 @@ export async function normalizeHtml(
     .replace(/<lottie-player\b[^>]*>[\s\S]*?<\/lottie-player>/gi, "")
     .replace(/<dotlottie-player\b[^>]*>[\s\S]*?<\/dotlottie-player>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<marquee\b[^>]*>[\s\S]*?<\/marquee>/gi, "");
 
-    // Part 1.4: Scope diffing away from boilerplate navigation and footer regions
-    // Note: <header> is preserved because modern SaaS landing pages contain hero headlines (H1) and pricing in <header>.
-    .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
-    .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, "")
-    .replace(
-      /<([a-z][a-z0-9_-]*)\b[^>]*\brole="(?:navigation|contentinfo)"[^>]*>[\s\S]*?<\/\1>/gi,
-      "",
-    )
-
-    // Edge Case 10: Strip top announcement bars, promotional banners, and hiring tickers
-    .replace(
-      /<([a-z][a-z0-9_-]*)\b[^>]*(?:class|id)="[^"]*\b(?:announcement-bar|announcement-banner|top-banner|banner-top|promo-banner|notification-bar|alert-banner|hiring-banner)\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
-      "",
-    )
-
-    // Layer 3: Dynamic marquees, tickers, and infinite-scroll partner tracks (ensuring "sticker" is not matched)
-    .replace(
-      /<([a-z][a-z0-9_-]*)\b[^>]*(?:class|id)="[^"]*\b(?:marquee|ticker|infinite-scroll|logo-cloud|partners-marquee)\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
-      "",
-    )
-    .replace(/<marquee\b[^>]*>[\s\S]*?<\/marquee>/gi, "")
-
-    // Layer 3: Rotating review carousels & social proof widgets (Trustpilot, G2, Capterra)
-    .replace(
-      /<([a-z][a-z0-9_-]*)\b[^>]*(?:class|id)="[^"]*\b(?:trustpilot|g2-widget|capterra|testimonial-slider|review-slider|rotating-quote)\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
-      "",
-    )
+  // Balanced tag stripping: eliminates nested tag residue leakage for banners, navs, and footers
+  text = stripBalancedElements(
+    text,
+    /<(?:div|section|aside|dialog|form)\b[^>]*(?:id|class)=["'][^"']*\b(?:onetrust-banner|cookiebot|consent-banner|cookie-notice|cookie-banner)\b[^"']*>/gi,
+  );
+  text = stripBalancedElements(text, /<nav\b[^>]*>/gi);
+  text = stripBalancedElements(text, /<footer\b[^>]*>/gi);
+  text = stripBalancedElements(
+    text,
+    /<(?:div|section|aside)\b[^>]*\brole=["'](?:navigation|contentinfo)["'][^>]*>/gi,
+  );
+  text = stripBalancedElements(
+    text,
+    /<(?:div|section|aside|header|p)\b[^>]*(?:class|id)=["'][^"']*\b(?:announcement-bar|announcement-banner|top-banner|banner-top|promo-banner|notification-bar|alert-banner|hiring-banner)\b[^"']*>/gi,
+  );
+  text = stripBalancedElements(
+    text,
+    /<(?:div|section|aside)\b[^>]*(?:class|id)=["'][^"']*\b(?:marquee|ticker|infinite-scroll|logo-cloud|partners-marquee)\b[^"']*>/gi,
+  );
+  text = stripBalancedElements(
+    text,
+    /<(?:div|section|aside)\b[^>]*(?:class|id)=["'][^"']*\b(?:trustpilot|g2-widget|capterra|testimonial-slider|review-slider|rotating-quote)\b[^"']*>/gi,
+  );
 
     // Part 1.2: Strip genuinely hidden elements (display:none, visibility:hidden, hidden attribute, aria-hidden)
     // Note: \bhidden(?:\s*=\s*["'][^"']*["'])? matches the HTML hidden attribute on tags without matching Tailwind overflow-hidden classes.
-    .replace(
+    text = text
+      .replace(
       /<([a-z][a-z0-9_-]*)\b[^>]*\bstyle="[^"]*(?:display:\s*none|visibility:\s*hidden)[^"]*"[^>]*>[\s\S]*?<\/\1>/gi,
       "",
     )

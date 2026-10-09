@@ -21,6 +21,8 @@ export interface CrawlJob {
   previousHash?: string | null;
   previousText?: string | null;
   previousScreenshotUrl?: string | null;
+  suppressedHash?: string | null;
+  renderPipeline?: "fetch" | "browser" | null;
   relevancePrompt?: string;
 }
 
@@ -37,6 +39,8 @@ export async function triggerWorkerCrawl(params: {
   previousHash?: string | null;
   previousText?: string | null;
   previousScreenshotUrl?: string | null;
+  suppressedHash?: string | null;
+  renderPipeline?: "fetch" | "browser" | null;
   delaySeconds?: number;
 }): Promise<{ success: boolean; error?: string }> {
   const crawlerUrl =
@@ -64,6 +68,8 @@ export async function triggerWorkerCrawl(params: {
           ? params.previousText.slice(0, 25000)
           : undefined,
         previousScreenshotUrl: params.previousScreenshotUrl || undefined,
+        suppressedHash: params.suppressedHash || undefined,
+        renderPipeline: params.renderPipeline || undefined,
         delaySeconds: params.delaySeconds,
       }),
       signal: AbortSignal.timeout(15000),
@@ -306,26 +312,74 @@ export async function getActivePagesForCrawling({
     }
   }
 
-  // Item 12: Fetch extractedText only for the selected finalBatch pages' latest snapshots
-  const latestSnapshotIds = finalBatch
-    .map((p) => p.snapshots[0]?.id)
-    .filter((id): id is string => Boolean(id));
+  // Resolve baseline snapshot IDs for the selected finalBatch pages.
+  // CRITICAL: Ensure previousHash, previousText, and previousScreenshotUrl ALWAYS
+  // originate from the exact same snapshot record (preventing diff base and hash base drift).
+  // If page.lastSha256 is present, find the snapshot matching lastSha256; fallback to snapshots[0].
+  const baselineSnapIdByPageId = new Map<string, string>();
+  const missingPageIds: string[] = [];
 
-  const extractedTextMap = new Map<string, string>();
-  if (latestSnapshotIds.length > 0) {
+  for (const p of finalBatch) {
+    if (!p.lastSha256) {
+      if (p.snapshots[0]?.id) {
+        baselineSnapIdByPageId.set(p.id, p.snapshots[0].id);
+      }
+      continue;
+    }
+    const matchingSnap = p.snapshots.find((s) => s.sha256Hash === p.lastSha256);
+    if (matchingSnap) {
+      baselineSnapIdByPageId.set(p.id, matchingSnap.id);
+    } else {
+      missingPageIds.push(p.id);
+    }
+  }
+
+  if (missingPageIds.length > 0) {
+    const missingPages = finalBatch.filter((p) => missingPageIds.includes(p.id));
+    await Promise.all(
+      missingPages.map(async (p) => {
+        const found = await prisma.snapshot.findFirst({
+          where: { pageId: p.id, sha256Hash: p.lastSha256! },
+          orderBy: { createdAt: "desc" },
+          select: { id: true },
+        });
+        if (found) {
+          baselineSnapIdByPageId.set(p.id, found.id);
+        } else if (p.snapshots[0]?.id) {
+          baselineSnapIdByPageId.set(p.id, p.snapshots[0].id);
+        }
+      }),
+    );
+  }
+
+  const targetSnapshotIds = Array.from(baselineSnapIdByPageId.values());
+  const snapshotDataMap = new Map<
+    string,
+    { sha256Hash: string; extractedText: string; screenshotUrl: string | null }
+  >();
+
+  if (targetSnapshotIds.length > 0) {
     const snapshotsWithText = await prisma.snapshot.findMany({
-      where: { id: { in: latestSnapshotIds } },
-      select: { id: true, extractedText: true },
+      where: { id: { in: targetSnapshotIds } },
+      select: {
+        id: true,
+        sha256Hash: true,
+        extractedText: true,
+        screenshotUrl: true,
+      },
     });
     for (const snap of snapshotsWithText) {
-      if (snap.extractedText) {
-        extractedTextMap.set(snap.id, snap.extractedText);
-      }
+      snapshotDataMap.set(snap.id, {
+        sha256Hash: snap.sha256Hash,
+        extractedText: snap.extractedText || "",
+        screenshotUrl: snap.screenshotUrl || null,
+      });
     }
   }
 
   return finalBatch.map((page) => {
-    const latestSnap = page.snapshots[0];
+    const snapId = baselineSnapIdByPageId.get(page.id);
+    const snapData = snapId ? snapshotDataMap.get(snapId) : null;
     return {
       jobId: `job-${page.id}-${Date.now()}`,
       domainId: page.domain.id,
@@ -334,11 +388,13 @@ export async function getActivePagesForCrawling({
       pageId: page.id,
       url: page.url,
       pageType: page.pageType,
-      previousHash: latestSnap?.sha256Hash,
-      previousText: latestSnap
-        ? (extractedTextMap.get(latestSnap.id) || "").slice(0, 25000) || null
+      previousHash: snapData?.sha256Hash || page.lastSha256 || null,
+      previousText: snapData?.extractedText
+        ? snapData.extractedText.slice(0, 25000)
         : null,
-      previousScreenshotUrl: latestSnap?.screenshotUrl,
+      previousScreenshotUrl: snapData?.screenshotUrl || null,
+      suppressedHash: page.suppressedSha256 || null,
+      renderPipeline: (page.renderPipeline as "fetch" | "browser" | null) || null,
       relevancePrompt:
         page.domain.trackedBy?.find((t) => t.relevancePrompt)
           ?.relevancePrompt || undefined,

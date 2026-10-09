@@ -12,6 +12,13 @@
 export const HIGH_INTENT_RE =
   /[\$€£₹]|\b(?:pric(?:ing|e|es)?|plans?|tiers?|months?|years?|annual|free|enterprise|pro|starter)\b|\b(?:feat(?:ure|ures)?|launch(?:ed|es|ing)?|announc(?:ed|ing|ement)?|introduc(?:ed|ing)?|integrat(?:ion|ions|ed|es)?|changelog|capabilities|capability|api|sdk|webhooks?|sso|scim|compliance|soc\s*2|hipaa|deprecat(?:ed|ing|ion)?|preview|rollout|(?:public|closed|in)[- ]beta)\b/i;
 
+/**
+ * Concrete numeric pricing, plan limits, and tier definitions that strictly override
+ * visual comparison thresholds (<0.8% screen pixel delta).
+ */
+export const PRICING_AND_LIMITS_RE =
+  /(?:[\$€£₹]\s*\d|\d\s*[\$€£₹]|\b\d+[\d,\.]*\s*(?:usd|eur|gbp|inr|cad|aud)\b|\b\d+\s*(?:seats?|users?|members?|credits?|tokens?|queries|requests?|events?|gb|tb|projects?|domains?)\b|\b(?:free|starter|pro|growth|enterprise|business)\s+(?:plan|tier)\b|^\s*\d{1,5}(?:\.\d{2})?\s*\/\s*(?:mo|month|yr|year|seat|user|dev)\b)/i;
+
 export const URL_OR_VERSION_RE =
   /^(?:https?:\/\/\S+|v\d+\.\d+(?:\.[\d.]*)*|\d+\.\d+\.\d+[\d.]*|\d{10,})$/i;
 
@@ -25,6 +32,7 @@ export interface DiffResult {
   jaccardSimilarity: number;
   suppressionReason?: string;
   isHighIntent: boolean;
+  isAuthoritativePricingChange: boolean;
 }
 
 export function parseCounterNumber(raw: string): number {
@@ -294,6 +302,7 @@ export function computeFilteredDiff(
       suppressionReason:
         "Initial baseline crawl (no previous snapshot to compare against)",
       isHighIntent: false,
+      isAuthoritativePricingChange: false,
     };
   }
 
@@ -305,6 +314,7 @@ export function computeFilteredDiff(
       jaccardSimilarity: 1,
       suppressionReason: "Empty current crawl content (extraction failure)",
       isHighIntent: false,
+      isAuthoritativePricingChange: false,
     };
   }
 
@@ -318,6 +328,7 @@ export function computeFilteredDiff(
         ? "Client-side runtime error or crash on current page"
         : "Recovery from client-side runtime error on previous page",
       isHighIntent: false,
+      isAuthoritativePricingChange: false,
     };
   }
 
@@ -330,6 +341,7 @@ export function computeFilteredDiff(
       suppressionReason:
         "Multi-region geo-IP translation flapping (Dutch/Swedish/Japanese vs English)",
       isHighIntent: false,
+      isAuthoritativePricingChange: false,
     };
   }
 
@@ -376,6 +388,10 @@ export function computeFilteredDiff(
     addedLines.some((l) => HIGH_INTENT_RE.test(l)) ||
     removedLines.some((l) => HIGH_INTENT_RE.test(l));
 
+  const isAuthoritativePricingChange =
+    addedLines.some((l) => PRICING_AND_LIMITS_RE.test(l)) ||
+    removedLines.some((l) => PRICING_AND_LIMITS_RE.test(l));
+
   if (jaccardSimilarity >= 0.97 && !diffHasHighIntent) {
     return {
       hasMeaningfulChange: false,
@@ -384,6 +400,7 @@ export function computeFilteredDiff(
       jaccardSimilarity,
       suppressionReason: `High Jaccard similarity (${(jaccardSimilarity * 100).toFixed(1)}%) with no high-intent keywords`,
       isHighIntent: false,
+      isAuthoritativePricingChange: false,
     };
   }
 
@@ -402,6 +419,7 @@ export function computeFilteredDiff(
       jaccardSimilarity,
       suppressionReason: "Structural-only diff (URLs/versions)",
       isHighIntent: false,
+      isAuthoritativePricingChange: false,
     };
   }
 
@@ -433,6 +451,7 @@ export function computeFilteredDiff(
           jaccardSimilarity,
           suppressionReason: "Counter-only change (<20% numeric delta)",
           isHighIntent: false,
+          isAuthoritativePricingChange: false,
         };
       }
     }
@@ -447,6 +466,7 @@ export function computeFilteredDiff(
       jaccardSimilarity,
       suppressionReason: "Zero added lines with no high-intent content changed",
       isHighIntent: false,
+      isAuthoritativePricingChange: false,
     };
   }
 
@@ -458,5 +478,6 @@ export function computeFilteredDiff(
     removedLines,
     jaccardSimilarity,
     isHighIntent: diffHasHighIntent,
+    isAuthoritativePricingChange,
   };
 }

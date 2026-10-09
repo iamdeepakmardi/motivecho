@@ -71,6 +71,8 @@ export async function POST(request: Request) {
       screenshotUrl,
       screenshotError,
       hasMeaningfulChange,
+      isSuppressedMemo,
+      renderPipeline,
       diff,
       aiOutput,
       durationMs,
@@ -91,10 +93,17 @@ export async function POST(request: Request) {
 
     // Resolve and validate Page ownership (Item 17)
     let resolvedPageId = pageId;
+    let existingPage = null;
     if (resolvedPageId) {
-      const existingPage = await prisma.page.findUnique({
+      existingPage = await prisma.page.findUnique({
         where: { id: resolvedPageId },
-        select: { id: true, domainId: true },
+        select: {
+          id: true,
+          domainId: true,
+          lastSha256: true,
+          suppressedSha256: true,
+          renderPipeline: true,
+        },
       });
       if (
         !existingPage ||
@@ -142,9 +151,17 @@ export async function POST(request: Request) {
 
       const page = await prisma.page.findUnique({
         where: { domainId_url: { domainId, url: normalizedUrl } },
+        select: {
+          id: true,
+          domainId: true,
+          lastSha256: true,
+          suppressedSha256: true,
+          renderPipeline: true,
+        },
       });
       if (page) {
         resolvedPageId = page.id;
+        existingPage = page;
       } else {
         // Enforce maximum page cap per domain (2,000 pages) (Item 18)
         const domainPageCount = await prisma.page.count({
@@ -168,17 +185,86 @@ export async function POST(request: Request) {
             pageType: pageType || "custom",
             isDiscovered: true,
             crawlFrequency: 1440,
+            renderPipeline: renderPipeline || "fetch",
           },
         });
         resolvedPageId = newPage.id;
+        existingPage = {
+          id: newPage.id,
+          domainId: newPage.domainId,
+          lastSha256: null,
+          suppressedSha256: null,
+          renderPipeline: newPage.renderPipeline,
+        };
       }
     }
 
-    // Fetch latest snapshot to inspect previous hash and enforce idempotency (Item 11)
+    // Early exit for memoized suppressed hashes:
+    // If the crawler confirmed this content matches page.suppressedSha256,
+    // touch lastCrawledAt, keep baseline intact, and avoid redundant change creation.
+    if (isSuppressedMemo) {
+      console.log(
+        `[Crawler Callback] Page ${resolvedPageId} matches suppressed hash memo (${sha256Hash}). Preserving baseline and skipping re-analysis.`,
+      );
+      await executeTx(async (tx) => {
+        await tx.page.update({
+          where: { id: resolvedPageId },
+          data: {
+            lastCrawledAt: new Date(),
+            lastCrawlStatus: "success",
+          },
+        });
+        await tx.domain.update({
+          where: { id: domainId },
+          data: {
+            lastCrawledAt: new Date(),
+            crawlStatus: "active",
+          },
+        });
+        if (tx.crawlMetric) {
+          await tx.crawlMetric
+            .create({
+              data: {
+                domainId,
+                pageId: resolvedPageId,
+                httpStatus: httpStatus || 200,
+                hasChange: false,
+                screenshotCaptured: false,
+                durationMs: typeof durationMs === "number" ? durationMs : null,
+                isBaseline: false,
+              },
+            })
+            .catch(() => {});
+        }
+      });
+
+      return NextResponse.json({
+        success: true,
+        isSuppressedMemo: true,
+      });
+    }
+
+    // Resolve authoritative baseline snapshot matching page.lastSha256 (Item 1)
+    // Ensures previousText, previousHash, and screenshot baseline never drift
+    let previousSnapshot = null;
+    if (existingPage?.lastSha256) {
+      previousSnapshot = await prisma.snapshot.findFirst({
+        where: {
+          pageId: resolvedPageId,
+          sha256Hash: existingPage.lastSha256,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    }
+
     const latestSnapshot = await prisma.snapshot.findFirst({
       where: { pageId: resolvedPageId },
       orderBy: { createdAt: "desc" },
     });
+
+    if (!previousSnapshot) {
+      previousSnapshot = latestSnapshot;
+    }
 
     // Idempotency guard (Item 11):
     // If the latest snapshot has the exact same hash and was created recently (< 15 mins),
@@ -197,8 +283,6 @@ export async function POST(request: Request) {
         snapshotId: latestSnapshot.id,
       });
     }
-
-    const previousSnapshot = latestSnapshot;
 
     // HTTP Status mapping
     const isHttpStatusSuccess =
@@ -292,6 +376,8 @@ export async function POST(request: Request) {
             lastCrawledAt: new Date(),
             lastCrawlStatus: pageCrawlStatus,
             lastSha256: sha256Hash,
+            suppressedSha256: null,
+            renderPipeline: renderPipeline || "fetch",
           },
         });
         await tx.domain.update({
@@ -329,15 +415,15 @@ export async function POST(request: Request) {
 
     // Visual confirmation gate
     // If visual comparison was executed and determined changes are visually near-identical (<0.8%),
-    // suppress only if NOT high-intent (pricing/tier/plan limits). High-intent copy changes are authoritative.
+    // suppress only if NOT an authoritative pricing/tier/limits change (Item 5).
     const visualGatePasses =
       !body.visualDiff ||
       body.visualDiff.isVisuallyChanged ||
-      Boolean(diff?.isHighIntent);
+      Boolean(diff?.isAuthoritativePricingChange ?? diff?.isHighIntent);
 
     if (!visualGatePasses) {
       console.log(
-        `[Crawler Callback] Change suppressed by visual confirmation gate for ${url} (delta: ${body.visualDiff?.visualDiffPercentage}%). Baseline preserved.`,
+        `[Crawler Callback] Change suppressed by visual confirmation gate for ${url} (delta: ${body.visualDiff?.visualDiffPercentage}%). Baseline preserved, memo saved.`,
       );
       const snapshot = await executeTx(async (tx) => {
         const snap = await tx.snapshot.create({
@@ -355,6 +441,7 @@ export async function POST(request: Request) {
             lastCrawledAt: new Date(),
             lastCrawlStatus: pageCrawlStatus,
             lastSha256: previousSnapshot.sha256Hash, // PRESERVE BASELINE
+            suppressedSha256: sha256Hash, // STORE SUPPRESSED MEMO
           },
         });
         await tx.domain.update({
@@ -400,7 +487,7 @@ export async function POST(request: Request) {
 
     if (isAiNoiseSuppressed) {
       console.log(
-        `[Crawler Callback] Change rejected as noise by AI filter for ${url}. Baseline preserved.`,
+        `[Crawler Callback] Change rejected as noise by AI filter for ${url}. Baseline preserved, memo saved.`,
       );
       const snapshot = await executeTx(async (tx) => {
         const snap = await tx.snapshot.create({
@@ -418,6 +505,7 @@ export async function POST(request: Request) {
             lastCrawledAt: new Date(),
             lastCrawlStatus: pageCrawlStatus,
             lastSha256: previousSnapshot.sha256Hash, // PRESERVE BASELINE
+            suppressedSha256: sha256Hash, // STORE SUPPRESSED MEMO
           },
         });
         await tx.domain.update({
@@ -490,6 +578,8 @@ export async function POST(request: Request) {
             lastCrawledAt: new Date(),
             lastCrawlStatus: pageCrawlStatus,
             lastSha256: sha256Hash,
+            suppressedSha256: null,
+            renderPipeline: renderPipeline || existingPage?.renderPipeline || "fetch",
           },
         });
 
