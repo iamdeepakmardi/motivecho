@@ -141,6 +141,34 @@ astro-island,
     display: none !important;
     visibility: hidden !important;
 }
+
+/* Neutralize modal scroll-locking and unconstrain SPA containers (#__next, #root, #app, main) */
+html,
+body,
+#__next,
+#root,
+#app,
+main,
+div[id="__next"],
+div[id="root"],
+div[id="app"],
+body > div:first-child {
+    overflow: visible !important;
+    position: static !important;
+    height: auto !important;
+    min-height: 100% !important;
+    max-height: none !important;
+}
+
+body > div[class*="overflow-hidden"],
+body > div[class*="overflow-x-hidden"],
+body > div > div[class*="overflow-hidden"],
+body > div > div[class*="overflow-x-hidden"],
+[data-scroll-container] {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+}
 """
 
 
@@ -439,24 +467,90 @@ async def crawl(payload: Dict[str, Any]) -> Dict[str, Any]:
             except Exception:
                 pass
 
-            # Scroll through page to trigger lazy loaded images
+            # Progressive scroll to trigger lazy loading observers
             await page.evaluate("""
                 async () => {
-                    const scrollHeight = document.body.scrollHeight;
-                    window.scrollTo(0, Math.min(scrollHeight / 2, 2000));
-                    await new Promise(r => setTimeout(r, 200));
-                    window.scrollTo(0, 0);
+                    await new Promise((resolve) => {
+                        const scrollStep = 800;
+                        const maxScroll = 16000;
+                        const startTime = Date.now();
+                        let lastY = -1;
+                        let stuck = 0;
+
+                        const timer = setInterval(() => {
+                            const scrollEl = document.scrollingElement || document.documentElement || document.body;
+                            const scrollHeight = scrollEl ? scrollEl.scrollHeight : 1000;
+                            const currentY = window.scrollY || (scrollEl ? scrollEl.scrollTop : 0);
+
+                            if (currentY === lastY) {
+                                stuck++;
+                            } else {
+                                stuck = 0;
+                                lastY = currentY;
+                            }
+
+                            if (
+                                (currentY + window.innerHeight >= scrollHeight - 30 && stuck >= 2) ||
+                                currentY >= maxScroll ||
+                                stuck >= 5 ||
+                                Date.now() - startTime >= 3500
+                            ) {
+                                clearInterval(timer);
+                                setTimeout(() => {
+                                    window.scrollTo(0, 0);
+                                    if (scrollEl) scrollEl.scrollTop = 0;
+                                    resolve();
+                                }, 200);
+                            } else {
+                                window.scrollBy(0, scrollStep);
+                            }
+                        }, 80);
+                    });
                 }
             """)
-            await page.wait_for_timeout(400)
+            await page.wait_for_timeout(300)
+
+            # Measure true layout height and unconstrain viewport if needed
+            full_page = payload.get("fullPage", True)
+            if full_page:
+                try:
+                    true_height = await page.evaluate("""
+                        () => {
+                            const doc = document;
+                            const body = doc.body;
+                            const html = doc.documentElement;
+                            const scrollEl = doc.scrollingElement;
+                            let maxH = Math.max(
+                                scrollEl ? scrollEl.scrollHeight : 0,
+                                body ? body.scrollHeight : 0,
+                                html ? html.scrollHeight : 0,
+                                body ? body.offsetHeight : 0,
+                                html ? html.offsetHeight : 0,
+                            );
+                            const containers = doc.querySelectorAll('#__next, #root, #app, main, body > div');
+                            containers.forEach(el => {
+                                if (el) maxH = Math.max(maxH, el.scrollHeight || 0, el.offsetHeight || 0);
+                            });
+                            return Math.min(Math.max(900, maxH), 16000);
+                        }
+                    """)
+                    await page.set_viewport_size({"width": 1440, "height": int(true_height)})
+                    await page.wait_for_timeout(150)
+                except Exception:
+                    pass
 
             # Capture screenshot
-            full_page = payload.get("fullPage", True)
             screenshot_bytes = await page.screenshot(
                 full_page=full_page,
                 type="jpeg",
                 quality=80,
             )
+
+            # Reset viewport
+            try:
+                await page.set_viewport_size({"width": 1440, "height": 900})
+            except Exception:
+                pass
 
             # Extract rendered HTML and clean text
             raw_html = await page.content()

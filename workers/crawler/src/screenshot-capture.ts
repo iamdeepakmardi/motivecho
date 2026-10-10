@@ -112,12 +112,36 @@ export async function prepareAndCaptureScreenshot(
           content-visibility: visible !important;
         }
 
-        /* Edge Case 6: Neutralize modal scroll-locking (body { position: fixed }) while allowing natural full-page height */
-        html, body {
+        /* Edge Case 6 & SPA Layout Unconstrain:
+           Neutralize modal scroll-locking (body { position: fixed }) and unconstrain
+           SPA root containers (#__next, #root, #app, main) and wrapper divs with
+           overflow-hidden or fixed heights so the full document flows naturally to its true height. */
+        html,
+        body,
+        #__next,
+        #root,
+        #app,
+        main,
+        div[id="__next"],
+        div[id="root"],
+        div[id="app"],
+        body > div:first-child {
           overflow: visible !important;
           position: static !important;
           height: auto !important;
           min-height: 100% !important;
+          max-height: none !important;
+        }
+
+        /* Unconstrain top-level wrapper divs with overflow-hidden / overflow-x-hidden that clip full-page scroll */
+        body > div[class*="overflow-hidden"],
+        body > div[class*="overflow-x-hidden"],
+        body > div > div[class*="overflow-hidden"],
+        body > div > div[class*="overflow-x-hidden"],
+        [data-scroll-container] {
+          overflow: visible !important;
+          height: auto !important;
+          max-height: none !important;
         }
 
         /* Stabilize sticky & fixed headers so they do not duplicate across stitched fullpage captures */
@@ -225,21 +249,24 @@ export async function prepareAndCaptureScreenshot(
     });
   } catch {}
 
-  // 3. Fast auto-scroll to footer to trigger lazy images and observers
+  // 3. Fast progressive auto-scroll to footer to trigger lazy images and observers
   if (fullPage) {
     try {
       await page.evaluate(async () => {
         await new Promise<void>((resolve) => {
           const scrollStep = 800;
-          const maxScrollHeight = 15000;
-          const maxTimeMs = 3500;
+          const maxScrollHeight = 16000;
+          const maxTimeMs = 4000;
           const startTime = Date.now();
+          let lastScrollY = -1;
+          let consecutiveStuck = 0;
 
           const win = globalThis as unknown as {
             document?: {
-              scrollingElement?: { scrollHeight?: number };
-              documentElement?: { scrollHeight?: number };
-              body?: { scrollHeight?: number };
+              scrollingElement?: { scrollHeight?: number; scrollTop?: number };
+              documentElement?: { scrollHeight?: number; scrollTop?: number };
+              body?: { scrollHeight?: number; scrollTop?: number };
+              querySelectorAll: (sel: string) => any;
             };
             scrollY?: number;
             innerHeight?: number;
@@ -252,11 +279,33 @@ export async function prepareAndCaptureScreenshot(
             const scrollEl =
               doc?.scrollingElement || doc?.documentElement || doc?.body;
             const scrollHeight = scrollEl?.scrollHeight || 1000;
-            const currentScroll = (win.scrollY || 0) + (win.innerHeight || 900);
+            const currentY = win.scrollY || scrollEl?.scrollTop || 0;
+            const currentScroll = currentY + (win.innerHeight || 900);
+
+            // Check if stuck (scroll didn't advance)
+            if (currentY === lastScrollY) {
+              consecutiveStuck++;
+            } else {
+              consecutiveStuck = 0;
+              lastScrollY = currentY;
+            }
+
+            // Also attempt to scroll inner containers if window scroll is stuck
+            if (consecutiveStuck >= 2 && doc) {
+              const innerScrollables = doc.querySelectorAll(
+                '#__next, #root, main, [data-scroll-container], div[class*="overflow-y"]',
+              );
+              innerScrollables.forEach((el: any) => {
+                if (el && typeof el.scrollBy === "function") {
+                  el.scrollBy(0, scrollStep);
+                }
+              });
+            }
 
             if (
-              currentScroll >= scrollHeight - 30 ||
-              (win.scrollY || 0) >= maxScrollHeight ||
+              (currentScroll >= scrollHeight - 30 && consecutiveStuck >= 2) ||
+              currentY >= maxScrollHeight ||
+              consecutiveStuck >= 5 ||
               Date.now() - startTime >= maxTimeMs
             ) {
               clearInterval(timer);
@@ -265,11 +314,17 @@ export async function prepareAndCaptureScreenshot(
                 if (typeof win.scrollTo === "function") {
                   win.scrollTo(0, 0);
                 }
+                if (scrollEl && typeof scrollEl.scrollTop === "number") {
+                  scrollEl.scrollTop = 0;
+                }
                 resolve();
               }, 250);
             } else {
               if (typeof win.scrollBy === "function") {
                 win.scrollBy(0, scrollStep);
+              }
+              if (scrollEl && typeof scrollEl.scrollTop === "number") {
+                scrollEl.scrollTop += scrollStep;
               }
             }
           }, 80);
@@ -493,66 +548,128 @@ export async function prepareAndCaptureScreenshot(
   }
 
   if (!selectorCaptured) {
-    let pageHeight = 1800;
+    let measuredHeight = 1800;
     try {
-      pageHeight = await page.evaluate(() => {
-        const body = (globalThis as any).document?.body;
-        const html = (globalThis as any).document?.documentElement;
-        return Math.max(
+      measuredHeight = await page.evaluate(() => {
+        const win = globalThis as any;
+        const doc = win.document;
+        if (!doc) return 1800;
+
+        const body = doc.body;
+        const html = doc.documentElement;
+        const scrollEl = doc.scrollingElement;
+
+        let maxH = Math.max(
+          scrollEl?.scrollHeight || 0,
+          scrollEl?.offsetHeight || 0,
           body?.scrollHeight || 0,
           body?.offsetHeight || 0,
           html?.clientHeight || 0,
           html?.scrollHeight || 0,
           html?.offsetHeight || 0,
         );
+
+        // Check common SPA root containers (#__next, #root, #app, main)
+        const containers = doc.querySelectorAll(
+          "#__next, #root, #app, main, [data-scroll-container], body > div",
+        );
+        containers.forEach((el: any) => {
+          if (el) {
+            maxH = Math.max(
+              maxH,
+              el.scrollHeight || 0,
+              el.offsetHeight || 0,
+              el.clientHeight || 0,
+            );
+          }
+        });
+
+        // Scan all top-level children bottom positions to catch uncontained visual content
+        const children = body ? Array.from(body.children) : [];
+        children.forEach((child: any) => {
+          try {
+            const rect = child.getBoundingClientRect();
+            const bottom = Math.ceil(rect.bottom + (win.scrollY || 0));
+            if (bottom > maxH && bottom < 50000) {
+              maxH = bottom;
+            }
+          } catch {}
+        });
+
+        return Math.max(900, Math.ceil(maxH));
       });
     } catch {}
 
-    // Edge Case 12: Capping max height to 4500px prevents Chromium texture allocation crashes
-    // on massive/infinite-scroll archive pages (like changelogs), while capturing
-    // generous visual depth for competitor comparison.
-    const MAX_CAPTURE_HEIGHT = 4500;
-    const captureHeight = Math.max(
+    // Chromium GPU texture limit is 16384px. Capping to 15000px prevents texture allocation crashes
+    // on infinite-scroll feeds while capturing full, generous depth for any SaaS landing/pricing page.
+    const MAX_CAPTURE_HEIGHT = 15000;
+    const targetHeight = Math.max(
       900,
-      Math.min(pageHeight, MAX_CAPTURE_HEIGHT),
+      Math.min(measuredHeight, MAX_CAPTURE_HEIGHT),
     );
 
-    try {
-      if (fullPage) {
-        // Enforce explicit bounded clip to guarantee memory safety and avoid texture OOM
-        screenshot = (await page.screenshot({
-          clip: {
-            x: 0,
-            y: 0,
-            width: 1440,
-            height: captureHeight,
-          },
-          type: "jpeg",
-          quality: 80,
-        })) as unknown as Uint8Array;
-      } else {
-        screenshot = (await page.screenshot({
-          fullPage: false,
-          type: "jpeg",
-          quality: 80,
-        })) as unknown as Uint8Array;
-      }
-    } catch (shotErr) {
-      console.warn(
-        `[Crawler] Full/clipped screenshot failed (${shotErr}), falling back to standard viewport:`,
-      );
+    if (fullPage) {
       try {
+        // Expand viewport height so the entire page layout is fully rasterized and rendered
+        await page.setViewport({
+          width: 1440,
+          height: targetHeight,
+          deviceScaleFactor: 1,
+        });
+
+        // Brief dwell for layout reflow at expanded dimensions
+        await new Promise((r) => setTimeout(r, 150));
+
+        // Attempt Puppeteer fullPage screenshot
         screenshot = (await page.screenshot({
-          fullPage: false,
+          fullPage: true,
           type: "jpeg",
           quality: 80,
         })) as unknown as Uint8Array;
-      } catch (vpErr) {
-        console.error(
-          "[Crawler] Viewport screenshot fallback also failed:",
-          vpErr,
+      } catch (fullPageErr) {
+        console.warn(
+          `[Crawler] FullPage screenshot with expanded viewport failed (${fullPageErr}), attempting clipped capture:`,
         );
+        try {
+          screenshot = (await page.screenshot({
+            clip: {
+              x: 0,
+              y: 0,
+              width: 1440,
+              height: targetHeight,
+            },
+            type: "jpeg",
+            quality: 80,
+          })) as unknown as Uint8Array;
+        } catch (clipErr) {
+          console.error(
+            `[Crawler] Clipped capture also failed (${clipErr}), falling back to viewport:`,
+          );
+          try {
+            screenshot = (await page.screenshot({
+              fullPage: false,
+              type: "jpeg",
+              quality: 80,
+            })) as unknown as Uint8Array;
+          } catch (vpErr) {
+            console.error(
+              "[Crawler] Viewport screenshot fallback also failed:",
+              vpErr,
+            );
+          }
+        }
+      } finally {
+        // Restore standard 1440x900 viewport
+        try {
+          await page.setViewport({ width: 1440, height: 900 });
+        } catch {}
       }
+    } else {
+      screenshot = (await page.screenshot({
+        fullPage: false,
+        type: "jpeg",
+        quality: 80,
+      })) as unknown as Uint8Array;
     }
 
     // Secondary safety: if buffer is still empty, force viewport capture
