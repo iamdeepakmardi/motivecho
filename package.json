@@ -5,8 +5,6 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "deploy:crawler": "cd workers/crawler && wrangler deploy --config ./wrangler.toml",
-    "deploy:modal": "python3 -m modal deploy workers/modal-crawler/app.py",
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",

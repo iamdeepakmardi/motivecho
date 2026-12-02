@@ -1,7 +1,28 @@
-import { type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 
+const PRIMARY_HOSTS = new Set([
+  "motivecho.com",
+  "www.motivecho.com",
+  "localhost:3000",
+  "localhost",
+]);
+
 export async function middleware(request: NextRequest) {
+  const host = request.headers.get("host")?.split(":")[0]?.toLowerCase();
+  const rawHost = request.headers.get("host")?.toLowerCase() || "";
+
+  if (
+    host &&
+    !PRIMARY_HOSTS.has(rawHost) &&
+    !PRIMARY_HOSTS.has(host) &&
+    !host.endsWith(".vercel.app")
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/c/_domain/${host}${url.pathname === "/" ? "" : url.pathname}`;
+    return NextResponse.rewrite(url);
+  }
+
   return await updateSession(request);
 }
 

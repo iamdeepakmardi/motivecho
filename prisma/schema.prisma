@@ -9,202 +9,108 @@ generator client {
 }
 
 model User {
-  id                   String          @id // Matches Supabase auth.users UUID
-  email                String          @unique
+  id                   String    @id // Matches Supabase auth.users UUID
+  email                String    @unique
   name                 String?
-  plan                 String          @default("free") // "free" | "pro"
-  subscriptionStatus   String          @default("none") // "none" | "active" | "past_due" | "canceled"
+  plan                 String    @default("free") // "free" | "starter" | "growth" | "scale"
+  subscriptionStatus   String    @default("none") // "none" | "active" | "past_due" | "canceled"
   dodoCustomerId       String?
   dodoSubscriptionId   String?
   currentPeriodEnd     DateTime?
-  cancelAtPeriodEnd    Boolean         @default(false)
-  webhookUrl           String?         // Outgoing Slack or Discord webhook URL
-  emailAlertsEnabled   Boolean         @default(true)
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
+  cancelAtPeriodEnd    Boolean   @default(false)
+  webhookUrl           String?   // Outgoing Slack or Discord webhook URL
+  emailAlertsEnabled   Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
-  trackedDomains       TrackedDomain[]
-  trackedPages         TrackedPage[]
-  analyses             UserAnalysis[]
+  projects             Project[]
 }
 
-model Domain {
-  id              String          @id @default(cuid())
-  canonicalDomain String          @unique // e.g. "stripe.com" (lowercased, stripped of protocol & www)
-  name            String          // e.g. "Stripe"
-  faviconUrl      String?
-  firstSeenAt     DateTime        @default(now())
-  crawlStatus     String          @default("idle") // "idle" | "crawling" | "active" | "paused" | "failed"
-  lastCrawledAt       DateTime?
-  lastError           String?
-  sitemapUrl          String?
-  lastSitemapSyncAt   DateTime?
-
-  pages           Page[]
-  changes         Change[]
-  trackedBy       TrackedDomain[]
-  trackedPages    TrackedPage[]
-
-  @@index([canonicalDomain])
-  @@index([crawlStatus])
-}
-
-model Page {
-  id              String       @id @default(cuid())
-  domainId        String
-  domain          Domain       @relation(fields: [domainId], references: [id], onDelete: Cascade)
-  url             String       // e.g. "https://stripe.com/pricing"
-  pageType        String       // "pricing" | "changelog" | "security" | "terms" | "homepage" | "features" | "custom"
-  crawlFrequency  Int          @default(1440) // Minutes: 60 (hourly, pro) or 1440 (daily, free)
-  lastCrawlStatus String       @default("idle")
-  lastCrawledAt   DateTime?
-  lastSha256      String?
-  suppressedSha256 String?
-  renderPipeline  String?      @default("fetch")
-  isDiscovered    Boolean      @default(false)
-
-  snapshots       Snapshot[]
-  changes         Change[]
-  trackedPages    TrackedPage[]
-
-  @@unique([domainId, url])
-  @@index([domainId])
-  @@index([crawlFrequency, lastCrawledAt])
-}
-
-model Snapshot {
-  id              String       @id @default(cuid())
-  pageId          String
-  page            Page         @relation(fields: [pageId], references: [id], onDelete: Cascade)
-  createdAt       DateTime     @default(now())
-  screenshotUrl   String?
-  extractedText   String?      @db.Text
-  sha256Hash      String
-  httpStatus      Int          @default(200)
-
-  changesBefore   Change[]     @relation("PreviousSnapshot")
-  changesAfter    Change[]     @relation("CurrentSnapshot")
-
-  @@index([pageId, createdAt])
-}
-
-model Change {
-  id                  String       @id @default(cuid())
-  domainId            String
-  domain              Domain       @relation(fields: [domainId], references: [id], onDelete: Cascade)
-  pageId              String
-  page                Page         @relation(fields: [pageId], references: [id], onDelete: Cascade)
-  previousSnapshotId  String?
-  currentSnapshotId   String
-  previousSnapshot    Snapshot?    @relation("PreviousSnapshot", fields: [previousSnapshotId], references: [id], onDelete: SetNull)
-  currentSnapshot     Snapshot     @relation("CurrentSnapshot", fields: [currentSnapshotId], references: [id], onDelete: Cascade)
-  detectedAt          DateTime     @default(now())
-  title               String
-  category            String       // "pricing" | "product" | "messaging" | "content"
-  impact              String       // "low" | "medium" | "high"
-  diffSummary         String?
-  addedLines          Json?        // string[]
-  removedLines        Json?        // string[]
-  isSilent            Boolean      @default(false) // Stored silently in Vault if below relevance threshold
-  relevanceScore      Int?         // 0 - 100 evaluated by AI
-  relevanceReason     String?      @db.Text // AI justification of relevance assessment
-
-  userAnalyses        UserAnalysis[]
-
-  @@index([domainId, detectedAt])
-  @@index([pageId])
-  @@index([isSilent])
-}
-
-model TrackedDomain {
-  id                  String       @id @default(cuid())
-  userId              String
-  user                User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  domainId            String
-  domain              Domain       @relation(fields: [domainId], references: [id], onDelete: Cascade)
-  trackedPageTypes    Json         // string[] e.g. ["pricing", "changelog"]
-  relevancePrompt     String?      @db.Text // Custom user criteria: e.g. "Alert on pricing tiers or SOC2"
-  relevanceThreshold  Int          @default(70) // Minimum score (0-100) to trigger active notifications
-  addedAt             DateTime     @default(now())
-  removedAt           DateTime?    // Soft untrack
-
-  trackedPages        TrackedPage[]
-
-  @@unique([userId, domainId])
-  @@index([userId, removedAt])
-  @@index([domainId, removedAt])
-}
-
-model TrackedPage {
-  id              String        @id @default(cuid())
+model Project {
+  id              String             @id @default(cuid())
   userId          String
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  domainId        String
-  domain          Domain        @relation(fields: [domainId], references: [id], onDelete: Cascade)
-  pageId          String
-  page            Page          @relation(fields: [pageId], references: [id], onDelete: Cascade)
-  trackedDomainId String
-  trackedDomain   TrackedDomain @relation(fields: [trackedDomainId], references: [id], onDelete: Cascade)
-  createdAt       DateTime      @default(now())
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  slug            String             @unique
+  customDomain    String?            @unique
+  domainVerified  Boolean            @default(false)
+  brandVoice      String?            @db.Text
+  slackWebhookUrl String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
-  @@unique([userId, pageId])
-  @@index([userId, domainId])
-  @@index([pageId])
-  @@index([trackedDomainId])
-}
+  integrations    Integration[]
+  pullRequests    PullRequestEvent[]
+  entries         ChangelogEntry[]
+  subscribers     Subscriber[]
 
-model UserAnalysis {
-  id                  String       @id @default(cuid())
-  userId              String
-  user                User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  changeId            String
-  change              Change       @relation(fields: [changeId], references: [id], onDelete: Cascade)
-  threatScore         Int?         // 0 - 100
-  motiveDecoded       String?      @db.Text // Why the competitor made this move
-  salesCounterScript  String?      @db.Text // Prospect objection handling script
-  counterMove         String?      @db.Text // Actionable product/marketing counter-action
-  aiExplanation       String?      @db.Text
-  whyItMatters        String?      @db.Text
-  recommendedAction   String?      @db.Text
-  createdAt           DateTime     @default(now())
-
-  @@unique([userId, changeId])
   @@index([userId])
-  @@index([changeId])
+  @@index([slug])
 }
 
-model WebhookEvent {
-  id           String       @id // Dodo webhook ID for idempotency
-  eventType    String
-  processedAt  DateTime     @default(now())
-  payload      Json
+model Integration {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  provider    String   @default("github") // "github" | "linear"
+  repoOwner   String
+  repoName    String
+  branch      String   @default("main")
+  accessToken String?  @db.Text
+  webhookId   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([projectId, provider, repoOwner, repoName])
+  @@index([repoOwner, repoName])
 }
 
-model CronRunAudit {
-  id                String       @id @default(cuid())
-  triggeredAt       DateTime     @default(now())
-  jobCount          Int
-  stuckDomainsReset Int          @default(0)
-  executionMs       Int
-  status            String       @default("success") // "success" | "error"
-  error             String?
+model PullRequestEvent {
+  id               String          @id @default(cuid())
+  projectId        String
+  project          Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  externalId       String
+  prNumber         Int
+  title            String
+  body             String?         @db.Text
+  commits          Json?           // string[]
+  author           String?
+  mergedAt         DateTime
+  processed        Boolean         @default(false)
+  changelogEntryId String?
+  changelogEntry   ChangelogEntry? @relation(fields: [changelogEntryId], references: [id], onDelete: SetNull)
+  createdAt        DateTime        @default(now())
 
-  @@index([triggeredAt])
+  @@unique([projectId, externalId])
+  @@index([projectId, processed])
 }
 
-model CrawlMetric {
-  id                 String       @id @default(cuid())
-  timestamp          DateTime     @default(now())
-  domainId           String
-  pageId             String?
-  httpStatus         Int
-  hasChange          Boolean      @default(false)
-  screenshotCaptured Boolean      @default(false)
-  isBaseline         Boolean      @default(false)
-  durationMs         Int?
-  error              String?
+model ChangelogEntry {
+  id              String             @id @default(cuid())
+  projectId       String
+  project         Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title           String
+  summary         String             @db.Text
+  slackGtmSummary String?            @db.Text
+  category        String             @default("feature") // "feature" | "improvement" | "fix"
+  status          String             @default("draft") // "draft" | "published"
+  publishedAt     DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
-  @@index([timestamp])
-  @@index([domainId])
+  pullRequests    PullRequestEvent[]
+
+  @@index([projectId, status, publishedAt])
 }
 
+model Subscriber {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  email     String
+  verified  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([projectId, email])
+  @@index([projectId])
+}
